@@ -1,333 +1,276 @@
 'use strict';
-(()=>{
-const $=s=>document.querySelector(s),face=voxFace,stage=$('#stage'),caption=$('#caption');
-const wait=ms=>new Promise(done=>setTimeout(done,ms)),now=()=>performance.now();
-let mode='',linked=false,online=false,quiet=false,asleep=false,busy=false,pending=null,status={},last=now(),hintTimer,activeUntil=0;
-let ctx,stream,worklet,source,playing,playID=0,started=false,loaded=false,session=0,hearing=false;
-const matchWake=/^\s*(?:hey|hay|hei|해이|헤이|헤|헤에이|헤잇|에이|해이이)[\s,!.，-]*(?:vox|fox|box|voks|vokes|폭스|복스|벅스|박스|보이스|복쓰|복수|복즈|폭쓰|폭수|폭즈|복시|복쑤|보크스|복스야|브록스)(?:야)?[\s,!.?:，-]*/i;
-function show(name){
- mode=name;stage.dataset.mode=name;
- for(const id of ['commands','composer','pair','approval','preview'])$('#'+id).hidden=id!==name;
- $('#face').disabled=!linked||name==='approval';
- $('#sound').hidden=!linked;
+(() => {
+const $ = id => document.getElementById(id), body = document.body, caption = $('caption');
+const now = () => performance.now(), wait = ms => new Promise(r => setTimeout(r, ms));
+let ws, linked = false, tries = 0, ready = {}, server = 'idle', asking = null, quietVoice = false;
+let calmAt = now(), restAt = now(), openUntil = 0, asleep = false, closing = false;
+
+// ------------------------------------------------ 화면 배치
+function mode(name) { body.dataset.mode = name; layout(); }
+function layout() {
+  const v = window.visualViewport;
+  body.style.setProperty('--h', (v ? v.height : innerHeight) + 'px');
+  if (v) body.style.top = v.offsetTop + 'px';
+  const r = $('space').getBoundingClientRect(), side = body.dataset.mode === 'pin' && innerWidth > innerHeight;
+  // 자막과 버튼은 얼굴 아래쪽과 조금 겹쳐도 괜찮아서 그만큼 크게 앉는다
+  face.sit({left: r.left, top: r.top, width: r.width, height: Math.max(90, r.height + (side ? 0 : 8))});
 }
-function say(text='',hint=false,ms=0){
- clearTimeout(hintTimer);caption.textContent=text;caption.classList.toggle('hint',hint);
- caption.scrollTop=0;stage.classList.toggle('long',text.length>46||text.split('\n').length>2);
- if(ms)hintTimer=setTimeout(()=>say(),ms);
+new ResizeObserver(layout).observe($('panel'));
+for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, layout);
+addEventListener('resize', layout);
+
+let capTimer;
+function say(text = '', {dim = false, ms = 0, list = false} = {}) {
+  clearTimeout(capTimer); caption.classList.remove('gone'); caption.textContent = text;
+  caption.classList.toggle('dim', dim); caption.classList.toggle('list', list); caption.scrollTop = 0;
+  if (ms && text) capTimer = setTimeout(() => { caption.classList.add('gone'); capTimer = setTimeout(() => say(), 350); }, ms);
 }
-function fit(){
- const v=window.visualViewport;
- if(!v)return;
- stage.style.height=v.height+'px';stage.style.top=v.offsetTop+'px';
- stage.classList.toggle('compact',v.height<innerHeight*.77||v.height<270);
+function stir() { calmAt = restAt = now(); body.classList.remove('calm'); }
+
+// ------------------------------------------------ 표정 27개 둘러보기 (주소 뒤에 ?preview)
+if (location.search === '?preview') {
+  let i = 0; const show = () => { const n = face.names[i]; face.set(n); say(`${i + 1} / ${face.names.length}  ${n}`, {dim: true}); };
+  const next = d => { i = (i + d + face.names.length) % face.names.length; show(); };
+  $('face').onclick = e => next(e.clientX < innerWidth / 3 ? -1 : 1);
+  onkeydown = e => next(e.key === 'ArrowLeft' ? -1 : 1);
+  mode('preview'); show(); return;
 }
-window.visualViewport?.addEventListener('resize',fit);
-window.visualViewport?.addEventListener('scroll',fit);fit();
-if(new URLSearchParams(location.search).has('preview')||location.protocol==='file:'){
- show('preview');let i=0;
- function change(by){i=(i+by+face.names.length)%face.names.length;face.set(face.names[i]);$('output').textContent=(i+1)+' / 27    '+face.names[i]}
- $('#next').onclick=()=>change(1);$('#prev').onclick=()=>change(-1);
- window.onkeydown=e=>change(e.key==='ArrowLeft'?-1:1);change(0);return;
+
+// ------------------------------------------------ 소리 내기
+let ctx, out, meter, clips = [], speech = null;
+function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+    out = ctx.createDynamicsCompressor(); const gain = ctx.createGain(); gain.gain.value = 1.5;
+    meter = ctx.createAnalyser(); meter.fftSize = 512;
+    gain.connect(out); out.connect(meter); meter.connect(ctx.destination); out.input = gain;
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
 }
-function resting(){
- last=now();
- face.set(!online?'disconnected':asleep?'sleeping':!stream?'muted':activeUntil>now()?'listening':'idle');
+function chirp(up = true) {
+  if (!ctx || ctx.state !== 'running' || quietVoice) return;
+  const o = ctx.createOscillator(), a = ctx.createGain(), t = ctx.currentTime;
+  o.frequency.setValueAtTime(up ? 620 : 880, t); o.frequency.exponentialRampToValueAtTime(up ? 930 : 620, t + .11);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.07, t + .02); a.gain.exponentialRampToValueAtTime(.0001, t + .17);
+  o.connect(a); a.connect(ctx.destination); o.start(t); o.stop(t + .2);
 }
-function failure(e){
- if(!linked)return;
- face.set(online?'error':'disconnected');say(e.message||'다시 시도해 줘.');last=now();
-}
-async function api(path,data={},bytes=false){
- const control=new AbortController();
- const timer=setTimeout(()=>control.abort(),path==='decision'?230000:path==='plan'?99000:path==='tts'?22000:path==='asr'?15000:7000);
- let r;
- try{
-  r=await fetch('/'+path,{signal:control.signal,method:'POST',headers:{'X-Vox':'1','Content-Type':data instanceof ArrayBuffer?'application/octet-stream':'application/json'},body:data instanceof ArrayBuffer?data:JSON.stringify(data),cache:'no-store'});
- }catch(e){
-  if(e.name==='AbortError')throw new Error(path==='decision'?'응답이 늦어지고 있어. 다시 시키기 전에 PC에서 결과를 확인해 줘.':'응답 시간이 지났어. 잠시 후 다시 말해 줘.');
-  online=false;throw new Error('PC와 연결이 끊겼어. 인터넷과 PC의 최신 접속 주소를 확인해 줘.')
- }finally{clearTimeout(timer)}
- online=true;
- if(r.status===401){
-  linked=false;stopAudio();stopMic();show('pair');face.set('idle');say();throw new Error('PIN을 입력해 줘.');
- }
- if(!r.ok){
-  let msg='요청을 처리하지 못했어.';
-  try{msg=(await r.json()).error||msg}catch{}
-  throw new Error(msg);
- }
- return bytes?r.arrayBuffer():r.json();
-}
-async function connect(code){
- face.set('connecting');
- try{
-  if(code)await api('pair',{code});
-  status=await api('status');linked=true;show('commands');asleep=false;stage.classList.remove('asleep');
-  face.set('wake');last=now();
-  say(status.stt==='loading'?'목소리를 준비하고 있어.':status.stt==='ready'?'마이크를 켜고 “Hey, Vox”라고 불러 줘.':'키보드로 말해 줘.',true,6500);
- }catch(e){show('pair');face.set(online?'idle':'disconnected');if(code||!online)say(e.message,true,6500)}
-}
-$('#pair').onsubmit=e=>{e.preventDefault();let val=$('#code').value;$('#code').value='';connect(val)};
-setTimeout(()=>connect(),620);
-let polling=false;
-setInterval(async()=>{
- if(polling||!linked||document.hidden)return;
- polling=true;
- const old=online,was=status.stt;
- try{
-  status=await api('status');
-  if(!old&&!busy){resting();say('다시 연결됐어.',true,2500)}
-  if(was==='loading'&&status.stt==='ready'&&!busy&&!stream)say('이제 마이크를 켤 수 있어.',true,4500);
- }catch(e){if(!busy)failure(e)}finally{polling=false}
-},5500);
-function audio(){
- if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
- if(ctx.state!=='running')ctx.resume().catch(()=>{});
- return ctx;
-}
-function chirp(){
- if(!ctx||quiet)return;
- const o=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;
- o.frequency.setValueAtTime(587,t);o.frequency.exponentialRampToValueAtTime(880,t+.115);
- gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.055,t+.03);gain.gain.exponentialRampToValueAtTime(.001,t+.18);
- o.connect(gain);gain.connect(ctx.destination);o.start();o.stop(t+.2);
-}
-function stopAudio(){
- playID++;
- if(playing){try{playing.stop()}catch{}playing=null}
- if(window.speechSynthesis)window.speechSynthesis.cancel();
- face.react(0);
-}
-$('#sound').onclick=()=>{
- quiet=!quiet;$('#sound').classList.toggle('quiet',quiet);
- $('#sound').setAttribute('aria-label',quiet?'목소리 켜기':'목소리 끄기');
- if(quiet)stopAudio();else{audio();chirp()}
-};
-async function speak(text){
- if(quiet||!text||document.hidden)return;
- const id=++playID;const short=text.length>220?text.slice(0,202)+'… 나머지는 화면에서 확인해 줘.':text;
- if(status.tts==='ready'&&ctx){
-  try{
-   const wave=await api('tts',{text:short},true);
-   const buffer=await ctx.decodeAudioData(wave);
-   if(id!==playID||quiet||document.hidden)return;
-   if(ctx.state!=='running')throw Error('audio suspended');
-   face.set('speaking');
-   await new Promise(done=>{
-    const clip=ctx.createBufferSource(),meter=ctx.createAnalyser(),data=new Float32Array(512);
-    playing=clip;meter.fftSize=512;clip.buffer=buffer;clip.connect(meter);meter.connect(ctx.destination);
-    function read(){
-     if(clip!==playing)return;
-     meter.getFloatTimeDomainData(data);let sum=0;for(let v of data)sum+=v*v;
-     face.react(Math.sqrt(sum/data.length)*6);requestAnimationFrame(read);
+function hush() { for (const c of clips) { c.onended = null; try { c.stop(); } catch {} } clips = []; speech = null; face.react(0); }
+const wave = new Float32Array(512);
+(function pulse() {
+  requestAnimationFrame(pulse);
+  if (!clips.length) return;
+  meter.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v;
+  face.react(Math.min(1, Math.sqrt(s / wave.length) * 5.5));
+})();
+async function sound(buf) {
+  const head = new DataView(buf), id = head.getUint32(0), end = head.getUint8(5) === 1, me = speech;
+  if (!me || me.id !== id) return;
+  const order = me.chain = me.chain.then(async () => {
+    let clip = null;
+    if (buf.byteLength > 6 && ctx && ctx.state === 'running' && !quietVoice) try { clip = await ctx.decodeAudioData(buf.slice(6)); } catch {}
+    if (speech !== me) return;
+    if (clip) {
+      const node = ctx.createBufferSource(); node.buffer = clip; node.connect(out.input);
+      const at = Math.max(ctx.currentTime + .02, me.next || 0); me.next = at + clip.duration + .06; clips.push(node);
+      node.onended = () => { clips = clips.filter(c => c !== node); if (!clips.length) face.react(0); if (me.done && !clips.length) finish(me); };
+      node.start(at);
+      if (!me.began) { me.began = true; setTimeout(() => speech === me && show(me), Math.max(0, (at - ctx.currentTime) * 1000)); }
     }
-    const timer=setTimeout(()=>{try{clip.stop()}catch{}done()},buffer.duration*1000+1600);
-    clip.onended=()=>{clearTimeout(timer);if(playing===clip)playing=null;face.react(0);done()};
-    clip.start();read();
-   });
-   return;
-  }catch(e){if(id!==playID)return}
- }
- if(!('speechSynthesis' in window)||id!==playID||!linked)return;
- // Use a device voice only if available. Word boundary callbacks are the fallback signal.
- const local=speechSynthesis.getVoices().find(v=>v.lang.startsWith('ko')&&v.localService);
- if(!local)return;
- const utter=new SpeechSynthesisUtterance(short);utter.voice=local;utter.lang='ko-KR';
- await new Promise(done=>{
-  const timer=setTimeout(()=>{if(id===playID)speechSynthesis.cancel();done()},Math.min(50000,2500+short.length*230));
-  utter.onstart=()=>face.set('speaking');
-  utter.onboundary=()=>{face.react(.75);setTimeout(()=>face.react(0),120)};
-  utter.onend=utter.onerror=()=>{clearTimeout(timer);face.react(0);done()};
-  speechSynthesis.speak(utter);
- });
+    if (end) { me.done = true; if (!clips.length) finish(me); }
+  });
+  return order;
 }
-let approvalTimer;
-async function process(path,body){
- if(!linked||busy)return;
- busy=true;last=now();resetFrames();face.react(0);activeUntil=0;
- face.set(path==='plan'?'thinking':'working');
- say(path==='plan'?body.text:(body.approve?'작업 중…':''),true);
- try{
-  const [result]=await Promise.all([api(path,body),wait(380)]);
-  if(!linked)return;
-  if(result.id){
-   pending=result.id;
-   $('#steps').textContent=result.steps.map((s,i)=>result.steps.length>1?(i+1)+'. '+s:s).join('\n');
-   $('#steps').scrollTop=0;$('#warning').textContent=result.warning;
-   say();show('approval');face.set('confirmation');
-   approvalTimer=setTimeout(()=>decide(false),118000);
-   return;
+const show = m => { restAt = now(); face.set(m.emotion === 'idle' ? 'speaking' : m.emotion); };
+function finish(m) { if (speech !== m) return; speech = null; face.react(0); send({t: 'played', id: m.id}); }
+
+// ------------------------------------------------ 듣기
+let stream, source, node, starting = false, noise = .003, before = [], open = false, silent = 0, voiced = 0, wantMic = true;
+function heard(chunk) {
+  let s = 0; for (const v of chunk) s += v * v;
+  const rms = Math.sqrt(s / chunk.length) / 32768, loud = rms > Math.max(.0035, noise * 2.4);
+  if (!loud || rms < noise) noise += (rms - noise) * (rms < noise ? .12 : .015);
+  if (!clips.length && (server === 'listening' || openUntil > now())) face.react(Math.min(1, rms * 9));
+  if (!open) {
+    before.push(chunk); if (before.length > 18) before.shift();
+    voiced = loud ? voiced + 1 : 0;
+    if (voiced < 2) return;
+    open = true; silent = 0; const all = new Int16Array(before.length * 320); before.forEach((c, i) => all.set(c, i * 320)); before = []; bytes(all.buffer);
+    return;
   }
-  face.set(result.state);say(result.reply);
-  if(body.approve!==false){
-   await wait(560);await speak(result.reply);
-   if(linked)face.set(result.state==='idle'?'happy':result.state);
-  }
-  if(stream)activeUntil=now()+8500;
- }catch(e){failure(e)}finally{last=now();busy=false;resetFrames()}
+  bytes(chunk.buffer); silent = loud ? 0 : silent + 1;
+  if (silent > 45) { open = false; voiced = 0; send({t: 'gate'}); }    // 조용하면 보내지 않아서 데이터를 아낀다
 }
-function decide(approve){
- if(!pending||busy)return;
- clearTimeout(approvalTimer);const id=pending;pending=null;show('commands');
- audio();process('decision',{id,approve});
+function micOff() {
+  source?.disconnect(); node?.disconnect(); if (node) node.port.onmessage = null;
+  stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = source = node = null; open = false; before = []; voiced = 0;
+  $('mic').classList.remove('live'); send({t: 'mic', on: false});
 }
-$('#allow').onclick=()=>decide(true);$('#cancel').onclick=()=>decide(false);
-function wake(){
- asleep=false;stage.classList.remove('asleep');activeUntil=now()+10000;
- last=now();face.set('wake');say('듣고 있어.',true,3800);chirp();
- setTimeout(()=>{if(!busy&&mode==='commands'&&stream&&face.state==='wake')face.set('listening')},410);
+async function micOn() {
+  if (stream || starting) return !!stream;
+  starting = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), {name: 'Insecure'});
+    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';   // 아이폰에서 큰 스피커로 나오게
+    const got = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+    if (document.hidden) { got.getTracks().forEach(t => t.stop()); return false; }
+    stream = got; const ac = audio();
+    if (!ac.micReady) { await ac.audioWorklet.addModule('mic.js'); ac.micReady = true; }
+    if (ac.state !== 'running') await Promise.race([ac.resume(), wait(800)]);
+    source = ac.createMediaStreamSource(stream); node = new AudioWorkletNode(ac, 'vox-mic', {numberOfOutputs: 1});
+    node.port.onmessage = e => heard(e.data); source.connect(node); node.connect(ac.destination);
+    stream.getAudioTracks()[0].onended = () => { micOff(); rest(); };
+    $('mic').classList.add('live'); send({t: 'mic', on: true}); return true;
+  } catch (e) {
+    micOff();
+    say(e.name === 'NotAllowedError' ? '마이크를 못 쓰고 있어. 주소창 왼쪽 버튼 → 웹사이트 설정 → 마이크를 "허용"으로 바꿔 줘.'
+      : e.name === 'Insecure' ? 'https 주소로 열어야 마이크를 쓸 수 있어.' : '마이크를 켜지 못했어. 다시 눌러 줘.', {dim: true, ms: 9000});
+    return false;
+  } finally { starting = false; }
 }
-function sleep(){
- stopAudio();asleep=true;activeUntil=0;resetFrames();stage.classList.add('asleep');face.set('sleeping');
- say(stream?'“Hey, Vox”로 깨워 줘.':'눈을 탭해서 깨워 줘.',true,3500);
+let lock;
+async function keepOn() { try { if (!document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }
+
+// ------------------------------------------------ 연결
+const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+const bytes = b => { if (ws?.readyState === 1 && ws.bufferedAmount < 262144) ws.send(b); };
+function connect() {
+  if (closing) return;
+  clearTimeout(connect.timer); face.set(tries > 2 ? 'disconnected' : 'connecting');
+  let opened = false; const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  sock.binaryType = 'arraybuffer';
+  const slow = setTimeout(() => sock.readyState === 0 && sock.close(), 9000);
+  sock.onopen = () => { opened = true; clearTimeout(slow); };
+  sock.onmessage = e => { if (sock !== ws) return; sock.seen = now(); typeof e.data === 'string' ? told(JSON.parse(e.data)) : sound(e.data); };
+  sock.onclose = async () => {
+    clearTimeout(slow); if (sock !== ws || closing) return;
+    const was = linked; linked = false; hush(); asking = null;
+    if (!opened && !was && !(await alive())) { tries++; }
+    else if (!opened) { const ok = await alive(); if (ok) { pin(); return; } tries++; }   // 서버는 살아 있는데 거절 = 로그인 필요
+    if (was) { face.set('disconnected'); say('PC랑 연결이 끊겼어. 다시 잡는 중이야.', {dim: true}); }
+    else if (tries === 3) say('PC에 닿지 않아. VOX가 켜져 있는지 봐 줘.', {dim: true});
+    connect.timer = setTimeout(connect, Math.min(8000, 700 * 1.7 ** tries));
+  };
 }
-let holdTimer,held=false;
-$('#sleep').addEventListener('pointerdown',()=>{
- held=false;
- if(busy)return;
- holdTimer=setTimeout(async()=>{
-  if(busy||mode!=='commands')return;
-  held=true;stopMic();stopAudio();face.set('shutdown');say('연결 해제 중…',true);
-  try{
-   await Promise.all([api('unpair'),wait(950)]);
-   linked=false;asleep=false;stage.classList.remove('asleep');show('pair');face.set('idle');say();
-  }catch(e){failure(e)}
- },1600);
+async function alive() { try { const c = new AbortController(); setTimeout(() => c.abort(), 6000); return (await fetch('/style.css', {cache: 'no-store', signal: c.signal})).ok; } catch { return false; } }
+setInterval(() => {
+  if (!linked) return;
+  if (ws.seen && now() - ws.seen > 14000) { ws.close(); return; }
+  send({t: 'ping'});
+}, 5000);
+
+// ------------------------------------------------ PC가 알려 준 것
+function told(m) {
+  if (m.t === 'hello') {
+    const first = !linked; linked = true; tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice});
+    mode('home'); stir(); say();
+    if (first) greet(m.busy);
+  } else if (m.t === 'state') {
+    server = m.s; if (m.s !== 'sleeping') asleep = false; stir();
+    if (m.s === 'wake') { chirp(); say(); openUntil = now() + 10000; }
+    if (m.s === 'idle') { openUntil = 0; rest(); return; }
+    if (m.s === 'sleeping') asleep = true;
+    if (!speech?.began) face.set(m.s);
+    if (m.label) say(m.label, {dim: true});
+  } else if (m.t === 'hear') { stir(); say(m.text, {dim: true}); }
+  else if (m.t === 'heard') { stir(); say(m.text, {dim: true}); openUntil = 0; }
+  else if (m.t === 'say') {
+    stir(); hush(); speech = {id: m.id, emotion: m.emotion, chain: Promise.resolve()};
+    say(m.detail ? `${m.text}\n\n${m.detail}` : m.text, {list: !!m.detail});
+    if (!m.parts) { show(speech); speech = null; } else face.set(m.emotion === 'idle' ? 'speaking' : m.emotion);
+  } else if (m.t === 'open') {
+    // 말이 끝난 뒤 표정을 잠깐 남겼다가 다시 귀를 기울인다
+    openUntil = now() + m.seconds * 1000; stir(); server = 'idle';
+    const n = face.state; setTimeout(() => { if (server === 'idle' && face.state === n) rest(); }, 1500);
+    clearTimeout(capTimer); capTimer = setTimeout(() => { if (server === 'idle') { caption.classList.add('gone'); capTimer = setTimeout(() => say(), 350); } }, 9000 + caption.textContent.length * 60);
+  } else if (m.t === 'confirm') { asking = m.id; stir(); say(m.text); mode('ask'); face.set('confirmation'); }
+  else if (m.t === 'confirmed') { asking = null; mode('home'); }
+  else if (m.t === 'quiet') hush();
+  else if (m.t === 'hint') say(m.text, {dim: true, ms: 4000});
+  else if (m.t === 'pong') {
+    const was = ready; ready = m.ready;
+    if (was.hear === 'loading' && ready.hear === 'ready' && stream) say('이제 들려. “헤이, 복스”라고 불러 줘.', {dim: true, ms: 5000});
+  } else if (m.t === 'replaced') { closing = true; linked = false; micOff(); hush(); face.set('sleeping'); say('다른 기기에서 나를 불렀어. 여기서 이어 하려면 화면을 눌러 줘.', {dim: true}); $('face').onclick = () => location.reload(); }
+  else if (m.t === 'bye') { closing = true; linked = false; micOff(); hush(); face.set('shutdown'); say('PC에서 VOX를 껐어. 다시 켜면 돌아올게.', {dim: true}); setTimeout(() => { closing = false; tries = 3; connect(); }, 6000); }
+}
+async function greet(busy) {
+  face.set('wake'); await wait(650);
+  if (busy || !linked) return;
+  if (ctx && ctx.state === 'running' && wantMic) await micOn();
+  rest();
+  if (!stream) say(ctx ? '' : '나를 톡 건드려 봐.', {dim: true});
+  else say(ready.hear === 'ready' ? '“헤이, 복스”' : ready.hear === 'error' ? '귀가 고장 났어. 글로 써 줘.' : '귀를 준비하고 있어. 조금만 기다려 줘.', {dim: true, ms: 6000});
+}
+function rest() {
+  if (!linked || speech || asking) return;
+  server = 'idle';
+  face.set(asleep ? 'sleeping' : openUntil > now() && stream ? 'listening' : stream ? 'idle' : 'muted');
+}
+
+// 혼자 있을 때: 두리번 → 심심 → 졸림 → 잠
+let glance = 0;
+setInterval(() => {
+  if (now() - calmAt > 7000) body.classList.add('calm');
+  if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home') return;
+  const idle = now() - restAt, s = face.state;
+  if (openUntil && openUntil < now()) { openUntil = 0; rest(); return; }
+  if (openUntil > now()) return;
+  if (idle > 240000) { asleep = true; send({t: 'sleep'}); face.set('sleeping'); }
+  else if (idle > 180000) face.set('tired');
+  else if (idle > 100000) face.set(idle % 24000 < 4000 ? 'looking' : 'bored');
+  else if (idle > 15000 && now() > glance) { glance = now() + 16000 + Math.random() * 16000; face.set(Math.random() < .5 ? 'looking' : 'curious'); setTimeout(() => ['looking', 'curious'].includes(face.state) && rest(), 2600); }
+  else if (!['idle', 'muted', 'looking', 'curious', 'blink'].includes(s) && face.age > 1600) rest();
+}, 400);
+
+// ------------------------------------------------ PIN
+let digits = '', checking = false;
+function pin(message = '') { mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
+function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
+async function key(k) {
+  if (checking) return;
+  if (k === 'back') digits = digits.slice(0, -1);
+  else if (digits.length < 4) { digits += k; face.look((digits.length - 2.5) / 3, .9); }
+  dots(); say();
+  if (digits.length < 4) return;
+  checking = true; $('keys').classList.add('busy'); audio(); keepOn(); face.set('connecting');   // 마지막 숫자를 누른 손짓으로 소리를 켠다
+  try {
+    const r = await fetch('/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin: digits}), credentials: 'same-origin'});
+    if (r.ok) { face.set('success'); say(); await wait(420); tries = 0; connect(); return; }
+    const why = (await r.json().catch(() => ({}))).error; $('dots').classList.add('wrong'); face.set('skeptical'); setTimeout(() => $('dots').classList.remove('wrong'), 450);
+    digits = ''; dots(); say(why || '다시 눌러 줘.', {dim: true});
+  } catch { digits = ''; dots(); face.set('disconnected'); say('PC에 닿지 않아. 잠시 뒤에 다시 해 줘.', {dim: true}); }
+  finally { checking = false; $('keys').classList.remove('busy'); }
+}
+$('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) key(b.dataset.key || b.textContent); });
+addEventListener('keydown', e => { if (body.dataset.mode === 'pin') { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('back'); } });
+
+// ------------------------------------------------ 손길
+let taps = [];
+$('face').onclick = async e => {
+  if (!linked) return;
+  audio(); keepOn(); stir();
+  if (body.dataset.mode === 'write') { closeWrite(); return; }
+  if (asking) return;
+  taps = [...taps.filter(t => now() - t < 1600), now()];
+  if (taps.length >= 4) { taps = []; server = 'idle'; face.set(Math.random() < .7 ? 'laughing' : 'angry'); return; }
+  if (!stream && !starting) { wantMic = true; if (!(await micOn())) { rest(); return; } }
+  send({t: 'tap'});
+};
+$('face').addEventListener('pointermove', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9));
+$('face').addEventListener('pointerdown', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9));
+$('mic').onclick = async () => { audio(); stir(); if (stream) { wantMic = false; micOff(); openUntil = 0; chirp(false); rest(); } else { wantMic = true; keepOn(); if (await micOn()) { chirp(); say('“헤이, 복스”', {dim: true, ms: 4000}); } rest(); } };
+$('sound').onclick = () => { audio(); stir(); quietVoice = !quietVoice; $('sound').classList.toggle('quiet', quietVoice); send({t: 'sound', on: !quietVoice}); if (quietVoice && speech) { const m = speech; hush(); send({t: 'played', id: m.id}); } };
+function closeWrite() { $('line').blur(); mode('home'); rest(); }
+$('type').onclick = () => { audio(); stir(); if (body.dataset.mode === 'write') return closeWrite(); mode('write'); $('line').focus(); face.set('curious'); };
+$('write').onsubmit = e => { e.preventDefault(); const text = $('line').value.trim(); if (!text) return closeWrite(); audio(); $('line').value = ''; $('line').blur(); mode('home'); send({t: 'text', text}); };
+$('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); } };
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { wantMic = wantMic && (!!stream || starting || !ctx); micOff(); hush(); face.set('shutdown'); }
+  else { stir(); keepOn(); if (ctx) audio(); if (!linked) { if (body.dataset.mode !== 'pin') { tries = 0; connect(); } else face.set('curious'); } else { if (now() - (ws.seen || 0) > 12000) ws.close(); else greet(false); } }
 });
-for(const name of ['pointerup','pointercancel','pointerleave'])$('#sleep').addEventListener(name,()=>clearTimeout(holdTimer));
-$('#sleep').onclick=()=>{if(held)return;if(!busy){if(asleep){if(stream)wake();else{asleep=false;stage.classList.remove('asleep');resting();say()}}else sleep()}};
-$('#type').onclick=()=>{
- if(busy)return;
- asleep=false;stage.classList.remove('asleep');audio();say();resetFrames();show('composer');face.set('curious');$('#question').focus();
-};
-$('#back').onclick=()=>{$('#question').blur();show('commands');resting()};
-$('#composer').onsubmit=e=>{
- e.preventDefault();const q=$('#question').value.trim();if(!q||busy)return;
- $('#question').value='';$('#question').blur();audio();show('commands');process('plan',{text:q});
-};
-let pre=[],frames=[],talk=0,silence=0,noise=.002,segment=0,partial=false,inFlight=false,triggered=false;
-function resetFrames(){
- face.react(0);for(const b of $('#bars').querySelectorAll('i'))b.style.height='';
- pre=[];frames=[];talk=silence=0;hearing=false;segment++;partial=false;triggered=false;
-}
-function asBuffer(list){
- const combined=new Int16Array(list.length*320);
- list.forEach((chunk,i)=>combined.set(chunk,i*320));return combined.buffer;
-}
-async function recognize(final){
- const turn=segment,sess=session;
- const buffer=asBuffer(frames),direct=activeUntil>now()&&!asleep;
- if(final){inFlight=true;hearing=false;face.react(0);if(direct)face.set('thinking')}
- else partial=true;
- try{
-  const {text}=await api('asr',buffer);
-  if(turn!==segment||sess!==session||!stream||mode!=='commands'||busy||(!final&&inFlight))return;
-  const called=matchWake.test(text);
-  if(!final){
-   if(called&&!direct&&!triggered){triggered=true;asleep=false;stage.classList.remove('asleep');face.set('wake')}
-   if(called||direct)say(text,true,3200);
-   return;
-  }
-  if(!called&&!direct&&!triggered){if(asleep)face.set('sleeping');else face.set('idle');return}
-  const q=text.replace(matchWake,'').trim();
-  if((called||triggered)&&!q){wake();return}
-  if(!q){resting();return}
-  if(called){stage.classList.remove('asleep');asleep=false;face.set('wake');await wait(230)}
-  if(sess!==session||!stream||mode!=='commands')return;
-  if(/^(잘\s*자|자도 돼|잠들어)[.!?]?$/.test(q)){sleep();return}
-  if(/^(마이크 꺼|음소거)[.!?]?$/.test(q)){stopMic();resting();return}
-  process('plan',{text:q});
- }catch(e){failure(e)}finally{
-  if(final){if(turn===segment)resetFrames();inFlight=false}
-  else if(turn===segment)partial=false;
- }
-}
-function frame(data){
- if(!stream||busy||inFlight||mode!=='commands'||document.hidden)return;
- let energy=0;for(const v of data)energy+=v*v;
- const rms=Math.sqrt(energy/data.length)/32768;
- const voiced=rms>Math.max(.008,Math.min(.046,noise*3.2));
- if(!hearing&&!voiced)noise=noise*.975+rms*.025;
- if(!hearing){
-  pre.push(data);if(pre.length>14)pre.shift();
-  talk=voiced?talk+1:0;
-  if(talk<3)return;
-  hearing=true;frames=pre;pre=[];silence=0;
-  if(activeUntil>now()&&!asleep){face.set('listening');say()}
- }else frames.push(data);
- if(!asleep){
-  face.react(rms*12);
-  frame.n=((frame.n||0)+1)%3;
-  if(frame.n===0){
-   $('#bars').querySelectorAll('i').forEach((b,i)=>b.style.height=(5+[6,13,18,13,6][i]*Math.min(1.45,.36+rms*16)*(.87+.17*Math.sin(now()/86+i*2)))+'px');
-  }
- }
- if(voiced)silence=0;else silence++;
- if(activeUntil>now())activeUntil=now()+2700;
- if(silence>=30||frames.length>=1250){
-  if(frames.length-silence<17){resetFrames();face.react(0);return}
-  recognize(true);
- }else if(!partial&&frames.length>=58&&(frames.length-58)%56===0&&(frames.length<185||activeUntil>now()||triggered))recognize(false);
-}
-function stopMic(){
- session++;resetFrames();activeUntil=0;
- worklet?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());
- worklet=source=stream=null;face.react(0);
- $('#mic').classList.remove('live');$('#bars').hidden=true;$('#mic').setAttribute('aria-label','마이크 켜기');
-}
-async function startMic(direct){
- if(started||busy||mode!=='commands')return;
- if(status.stt!=='ready'){say(status.stt==='loading'?'PC에서 음성 모델을 준비하고 있어.':'PC에서 Whisper 설치를 확인해 줘. 키보드로도 말할 수 있어.',true,4500);return}
- started=true;face.set('connecting');
- try{
-  const ac=audio();
-  if(!navigator.mediaDevices?.getUserMedia||!ac.audioWorklet)throw Error('https');
-  const token=++session;
-  const acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
-  if(token!==session||document.hidden){acquired.getTracks().forEach(t=>t.stop());return}
-  stream=acquired;
-  if(!loaded){await ac.audioWorklet.addModule('mic.js');loaded=true}
-  await ac.resume();
-  if(token!==session)return;
-  source=ac.createMediaStreamSource(stream);
-  worklet=new AudioWorkletNode(ac,'vox-capture');
-  worklet.port.onmessage=e=>frame(e.data);
-  source.connect(worklet);worklet.connect(ac.destination);
-  stream.getAudioTracks()[0].onended=()=>{stopMic();resting();say('마이크를 다시 켜 줘.',true)};
-  $('#mic').classList.add('live');$('#bars').hidden=false;$('#mic').setAttribute('aria-label','마이크 끄기');
-  asleep=false;stage.classList.remove('asleep');if(direct)wake();else{resting();say('“Hey, Vox”',true,3200)}
- }catch(e){stopMic();failure(new Error(e.message==='https'?'Safari에서 신뢰된 HTTPS 주소로 열어 줘.':'Safari의 마이크 권한과 오디오 설정을 확인해 줘.'))}
- finally{started=false}
-}
-$('#mic').onclick=()=>{if(stream){stopMic();if(!busy){resting();say('마이크 꺼짐',true,2200)}}else startMic(false)};
-$('#face').onclick=()=>{
- if(busy){if(face.state==='speaking')stopAudio();return}
- if(mode==='composer'){$('#back').click();return}
- if(stream){audio();resetFrames();wake()}else startMic(true);
-};
-$('#face').onpointermove=e=>{
- const b=e.currentTarget.getBoundingClientRect();face.look(2*(e.clientX-b.left)/b.width-1,2*(e.clientY-b.top)/b.height-1);
-};
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden){stopMic();stopAudio();face.set('shutdown')}
- else if(linked){if(pending)face.set('confirmation');else if(!busy){resting();say('마이크를 다시 켜 줘.',true,3000)}}
- else face.set('idle');
-});
-window.addEventListener('pagehide',()=>{stopMic();stopAudio()});
-setInterval(()=>{
- if(document.hidden||!linked||!online||busy||mode!=='commands'||asleep||hearing||inFlight)return;
- const age=now()-last;
- if(activeUntil&&activeUntil<=now()){
-  activeUntil=0;face.set('idle');if(caption.classList.contains('hint'))say();
- }else if(age>2200&&!['muted','idle','listening','looking','bored','tired'].includes(face.state)){
-  face.set(stream?(activeUntil>now()?'listening':'idle'):'muted');
- }
- if(age>16000&&caption.textContent.length<110)say();
- if(age>180000)sleep();
- else if(age>145000)face.set('tired');
- else if(age>90000)face.set('bored');
- else if(age>25000&&age%28000<2200)face.set('looking');
- else if(face.state==='looking')face.set(stream?'idle':'muted');
-},500);
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+layout(); setTimeout(connect, 900);
 })();

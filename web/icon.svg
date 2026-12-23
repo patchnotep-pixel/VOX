@@ -1,3 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
-<defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#00c7ff"/><stop offset="1" stop-color="#003bff"/></linearGradient></defs>
-<rect width="180" height="180" rx="40" fill="#0a0a0a"/><g fill="url(#b)"><rect x="33" y="60" width="30" height="60" rx="15"/><rect x="117" y="60" width="30" height="60" rx="15"/></g></svg>

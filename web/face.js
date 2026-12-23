@@ -1,127 +1,181 @@
 'use strict';
-// Eye units follow the two source PDFs. The eye centres are 280 units apart.
-const voxFace=(()=>{
- const canvas=document.querySelector('canvas'),g=canvas.getContext('2d'),hands=new Image();
- hands.src='hands.webp';
- // widths, heights, arch, tilt, eye offsets, gaze, brightness and hand lift
- const neutral=[100,200,100,200,0,0,0,0,0,0,1,0];
- const expressions={
-  idle:neutral,blink:[100,17,100,17,0,0,0,0,0,0,1,0],
-  wake:[112,224,112,224,0,0,0,0,0,-25,1,22],
-  listening:[104,213,104,213,0,0,-3,3,0,-8,1,6],
-  thinking:[95,157,100,178,0,-.09,12,-10,34,-29,.96,0],
-  speaking:[106,187,106,187,0,0,0,0,0,-4,1,11],
-  working:[103,152,103,152,0,.14,0,0,0,28,.98,16],
-  looking:[101,189,101,189,0,0,0,0,0,-9,1,0],
-  sleeping:[110,19,110,19,-13,0,0,0,0,42,.52,-22],
-  happy:[119,37,119,37,40,0,0,0,0,-5,1,18],
-  sad:[105,118,105,118,7,-.37,0,0,0,30,.77,-11],
-  angry:[126,80,126,80,0,.44,0,0,0,15,.99,10],
-  surprised:[127,238,127,238,0,0,0,0,0,-16,1,25],
-  confused:[90,110,117,209,0,-.19,15,-13,-13,-6,1,6],
-  skeptical:[114,52,102,150,0,.11,9,-23,18,0,.94,0],
-  bored:[109,58,109,58,0,0,0,0,-28,21,.78,-6],
-  tired:[102,83,102,76,6,-.08,4,10,0,36,.65,-17],
-  curious:[104,215,93,166,0,-.06,-18,12,25,-15,1,18],
-  laughing:[125,41,125,41,51,0,0,0,0,-12,1,16],
-  booting:[77,111,77,111,0,0,0,0,0,10,.85,-5],
-  connecting:[79,79,79,79,0,0,0,0,0,0,.9,0],
-  disconnected:[102,24,102,24,0,-.19,13,13,0,20,.49,-18],
-  success:[116,37,111,175,13,0,0,0,0,-9,1,22],
-  error:[107,61,107,61,0,-.27,0,0,0,11,.8,-8],
-  confirmation:[102,198,99,160,0,-.05,-17,11,0,0,1,10],
-  muted:[100,174,100,174,0,0,0,0,0,7,.9,-4],
-  shutdown:[2,2,2,2,0,0,0,0,0,15,0,-50]
- };
- let state='booting',since=performance.now(),last=since,blinkAt=since+2500,lookAt=0;
- const pose=[10,7,10,7,0,0,0,0,0,20,.02,-30];
- let gazeX=0,gazeY=0,vx=0,vy=0,until=0,level=0,energy=0;
- const slow=matchMedia('(prefers-reduced-motion: reduce)').matches;
- const lerp=(a,b,n)=>a+(b-a)*n;
- const sin=Math.sin,cos=Math.cos,pi=Math.PI;
- function set(s){
-   if(!expressions[s]||s===state)return;
-   state=s;since=performance.now();canvas.dataset.state=s;
- }
- function drawEye(x,y,w,h,bend,turn,light){
-   g.save();g.translate(x,y);g.rotate(turn);
-   const r=Math.min(w,h)/2;
-   g.beginPath();
-   for(let i=0;i<4;i++){
-     const cx=(i===0||i===3?1:-1)*(w/2-r),cy=(i<2?1:-1)*(h/2-r);
-     for(let j=0;j<=20;j++){
-       const a=(i+j/20)*pi/2,dx=cx+r*cos(a),dy=cy+r*sin(a);
-       // The arch blends continuously from the exact capsule to a smiling crescent.
-       const py=dy+bend*(2*dx*dx/(w*w/4)-1)*.62;
-       if(!i&&!j)g.moveTo(dx,py);else g.lineTo(dx,py);
-     }
-     const ex=cx+r*cos((i+1)*pi/2),ey=cy+r*sin((i+1)*pi/2);
-     if(i===0||i===2)for(let j=1;j<25;j++){
-       const dx=ex*(1-2*j/25);
-       g.lineTo(dx,ey+bend*(2*dx*dx/(w*w/4)-1)*.62);
-     }
-   }
-   g.closePath();
-   const grad=g.createLinearGradient(0,-100,0,100);
-   grad.addColorStop(0,'#00c7ff');grad.addColorStop(.50,'#0081ff');grad.addColorStop(1,'#003bff');
-   g.globalAlpha=Math.max(0,Math.min(1,light));g.fillStyle=grad;g.fill();g.restore();
- }
- function tick(ms){
-   requestAnimationFrame(tick);
-   if(document.hidden||ms-last<(slow?31:13))return;
-   const dt=Math.min(64,ms-last),t=ms/1000,u=(ms-since)/1000;
-   last=ms;
-   const pixelRatio=Math.min(3,devicePixelRatio||1);
-   let width=Math.round(canvas.clientWidth*pixelRatio),height=Math.round(canvas.clientHeight*pixelRatio);
-   if(!width||!height)return;
-   if(width!==canvas.width||height!==canvas.height){canvas.width=width;canvas.height=height}
-   g.setTransform(width/760,0,0,height/610,0,0);g.clearRect(0,0,760,610);
-   let target=expressions[state].slice();
-   const motion=slow?.22:1;
-   const breath=sin(2.08*t)*motion;
-   energy=lerp(energy,level,1-Math.exp(-dt/70));
-   if(ms>lookAt&&ms>until){
-     lookAt=ms+1900+Math.random()*2950;
-     gazeX=(Math.random()-.5)*39;gazeY=(Math.random()-.5)*21;
-   }
-   if(['idle','muted','listening'].includes(state)){target[8]+=gazeX*motion;target[9]+=gazeY*motion}
-   if(state==='looking'){target[8]=sin(2.5*u)*65*motion;target[9]=sin(3*u)*18*motion}
-   if(state==='thinking'){target[8]+=sin(3.4*u)*16*motion;target[7]+=sin(4*u)*6}
-   if(state==='working'){target[8]+=sin(5*u)*24*motion;target[9]+=cos(9*u)*4}
-   if(state==='booting'){target[1]=target[3]=8+186*Math.min(1,u*1.8)}
-   if(state==='connecting'){target[6]=sin(u*5)*26*motion;target[7]=sin(u*5-1.3)*26*motion}
-   if(state==='laughing')target[9]+=Math.abs(sin(10*u))*25*motion;
-   if(state==='error'||state==='angry')target[8]+=sin(30*u)*Math.exp(-u*3.3)*35*motion;
-   if(state==='tired'){target[1]+=21*breath;target[3]+=21*breath}
-   if(state==='sleeping'){target[9]+=sin(t*1.55)*10*motion;target[10]+=.08*breath}
-   if(state==='wake'||state==='surprised'||state==='success')target[9]-=sin(Math.min(pi,u*7))*26*motion;
-   if(state==='listening'||state==='speaking'){
-     target[1]+=energy*35;target[3]+=energy*35;
-     target[9]-=energy*16;target[0]+=energy*9;target[2]+=energy*9;
-   }
-   for(let i=0;i<pose.length;i++)pose[i]=lerp(pose[i],target[i],1-Math.exp(-dt/(state==='blink'?26:state==='shutdown'?175:105)));
-   const canBlink=!['sleeping','blink','shutdown','connecting','happy','laughing','booting'].includes(state);
-   let blink=0;
-   if(ms>=blinkAt){
-     if(ms>blinkAt+195)blinkAt=ms+2600+Math.random()*3800;
-     else if(canBlink)blink=Math.sin(pi*(ms-blinkAt)/195)**2;
-   }
-   const [wl,hl,wr,hr,bend,turn,yl,yr,x,y,light,raise]=pose;
-   const center=211+breath*5+y;
-   drawEye(240+x,center+yl,wl,lerp(hl,17,blink),bend,turn,light);
-   drawEye(520+x,center+yr,wr,lerp(hr,17,blink),bend,-turn,light);
-   if(hands.naturalWidth)for(const s of [-1,1]){
-     const typing=state==='working'?Math.pow(Math.max(0,sin(t*13+s*1.36)),2)*29*motion:0;
-     const gesture=state==='speaking'?energy*(s===1?26:13):0;
-     g.save();g.globalAlpha=Math.min(1,light*1.1);g.translate(380+s*182+x*.22,455+breath*4+sin(2*t+s)*4*motion-raise+typing-gesture);
-     g.rotate((sin(t*1.8+s)*.035+typing*.003*s)*motion);
-     g.drawImage(hands,s<0?330:914,535,450,305,-137,-93,274,186);
-     g.restore();
-   }
- }
- requestAnimationFrame(tick);
- return {set,get state(){return state},names:Object.keys(expressions),
-   react(v){level=Math.max(0,Math.min(1,v))},
-   look(x,y){gazeX=x*49;gazeY=y*32;until=performance.now()+1300;lookAt=until}
- };
+/* 복스의 얼굴. 눈은 둥근 캡슐, 손은 원본 이미지. 모든 값은 용수철처럼 따라가서 표정이 뚝뚝 끊기지 않는다. */
+const face = (() => {
+  const canvas = document.getElementById('face'), g = canvas.getContext('2d');
+  const hands = new Image(); hands.src = 'hands.webp';
+  const {sin, cos, abs, max, min, PI, random} = Math;
+
+  // w 너비, h 높이, bend 웃는 휘어짐(+)·처짐(-), tilt 기울기(+ 화남, - 슬픔), y 눈별 높이, 왼쪽과 오른쪽
+  // x·Y 시선, light 밝기, 손: hy 높이(+위), hx 벌어짐, hr 회전, dl·dr 왼손·오른손만 따로 드는 높이
+  const base = {wl: 100, hl: 200, wr: 100, hr: 200, bend: 0, tl: 0, tr: 0, yl: 0, yr: 0, x: 0, Y: 0, light: 1, hy: 0, hx: 0, hr2: 0, dl: 0, dr: 0};
+  const eyes = (w, h, more) => ({wl: w, wr: w, hl: h, hr: h, ...more});
+  const tilt = t => ({tl: t, tr: t});
+  const states = {
+    idle: {}, blink: eyes(108, 16),
+    wake: eyes(114, 226, {Y: -24, hy: 34, hx: 8}),
+    listening: eyes(106, 214, {Y: -8, hy: 10, tl: .03, tr: .03}),
+    thinking: {wl: 94, hl: 150, wr: 100, hr: 176, x: 34, Y: -34, yl: 8, yr: -8, dr: 62, hr2: -.1},
+    speaking: eyes(104, 192, {Y: -4, hy: 14}),
+    working: eyes(104, 142, {Y: 34, ...tilt(.1), hy: 12, hx: -34}),
+    looking: eyes(102, 186, {Y: -6}),
+    sleeping: eyes(112, 15, {bend: -13, Y: 46, light: .5, hy: -26}),
+    happy: eyes(120, 40, {bend: 42, Y: -6, hy: 26, hx: 6}),
+    sad: eyes(100, 118, {...tilt(-.36), Y: 34, light: .78, hy: -16, hx: -20}),
+    angry: eyes(122, 86, {...tilt(.42), Y: 14, hy: 6, hx: 10}),
+    surprised: eyes(126, 238, {Y: -18, hy: 44, hx: 22}),
+    confused: {wl: 90, hl: 108, wr: 114, hr: 208, tl: -.16, tr: -.16, yl: 16, yr: -14, x: -14, dl: 40, hr2: .08},
+    skeptical: {wl: 114, hl: 50, wr: 102, hr: 146, tl: .08, tr: .14, yl: 12, yr: -20, x: 22, light: .95},
+    bored: eyes(110, 58, {x: -30, Y: 24, light: .8, hy: -8}),
+    tired: eyes(104, 78, {...tilt(-.1), Y: 38, bend: -6, light: .66, hy: -20}),
+    curious: {wl: 106, hl: 216, wr: 94, hr: 170, tl: -.05, tr: -.05, yl: -18, yr: 12, x: 26, Y: -14, dl: 26},
+    laughing: eyes(126, 42, {bend: 54, Y: -14, hy: 22, hx: -26}),
+    booting: eyes(78, 110, {Y: 10, light: .85, hy: -40}),
+    connecting: eyes(80, 80, {light: .9}),
+    disconnected: eyes(102, 22, {...tilt(-.18), Y: 26, yl: 6, yr: 6, light: .45, hy: -30}),
+    success: {wl: 118, hl: 38, wr: 108, hr: 184, bend: 14, Y: -10, dr: 66, hy: 6},
+    error: eyes(106, 62, {...tilt(-.26), Y: 14, light: .82, hy: -10, hx: 14}),
+    confirmation: {wl: 102, hl: 204, wr: 100, hr: 168, tl: -.04, tr: -.04, yl: -14, yr: 10, hy: 20, hx: 26},
+    muted: eyes(100, 168, {Y: 8, light: .86, hy: -6}),
+    shutdown: eyes(120, 2, {Y: 16, light: 0, hy: -120}),
+  };
+  const QUICK = {blink: 1, wake: 1, surprised: 1, laughing: 1};
+  const LIDS_SHUT = new Set(['sleeping', 'shutdown', 'happy', 'laughing', 'connecting', 'booting', 'disconnected', 'blink']);
+  const WANDER = {idle: 1, muted: 1, listening: .35, speaking: .5, confirmation: .3, bored: .8, tired: .4, curious: .7, booting: 0};
+
+  let state = 'booting', since = 0, last = 0, now = 0;
+  let level = 0, voice = 0;                       // 소리 크기, 부드럽게 만든 값
+  let blinkAt = 1800, blinkLen = 170, again = false;
+  let gx = 0, gy = 0, lookAt = 0, hold = 0;      // 시선 목표
+  const pose = {...base, ...states.booting, hl: 8, hr: 8, light: 0, hy: -90}, speed = {};
+  for (const k in pose) speed[k] = 0;
+  const seat = {x: 0, y: 0, s: 0}, want = {x: 0, y: 0, s: 1}; let placed = false;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .3 : 1;
+
+  function set(name) {
+    if (!states[name] || name === state) return;
+    // 큰 표정 변화는 사람처럼 눈을 한 번 깜빡이면서 넘어간다
+    if (!LIDS_SHUT.has(state) && !LIDS_SHUT.has(name) && !QUICK[name] && now > blinkAt - 1e4 && random() < .6) { blinkAt = now; blinkLen = 150; }
+    state = name; since = now; canvas.dataset.state = name;
+  }
+
+  function capsule(x, y, w, h, bend, turn, light) {
+    if (light < .01) return;
+    w = max(4, w); h = max(4, h);
+    g.save(); g.translate(x, y); g.rotate(turn); g.beginPath();
+    const r = min(w, h) / 2, put = (px, py, first) => {
+      const q = py + bend * (2 * px * px / (w * w / 4) - 1) * .62;
+      first ? g.moveTo(px, q) : g.lineTo(px, q);
+    };
+    for (let i = 0; i < 4; i++) {
+      const cx = (i === 0 || i === 3 ? 1 : -1) * (w / 2 - r), cy = (i < 2 ? 1 : -1) * (h / 2 - r);
+      for (let j = 0; j <= 16; j++) { const a = (i + j / 16) * PI / 2; put(cx + r * cos(a), cy + r * sin(a), !i && !j); }
+      if (!(i % 2)) { const ex = cx + r * cos((i + 1) * PI / 2), ey = cy + r * sin((i + 1) * PI / 2); for (let j = 1; j < 20; j++) put(ex * (1 - j / 10), ey); }
+    }
+    g.closePath();
+    const paint = g.createLinearGradient(0, -100, 0, 100);
+    paint.addColorStop(0, '#00c7ff'); paint.addColorStop(.5, '#0081ff'); paint.addColorStop(1, '#003bff');
+    g.globalAlpha = min(1, light); g.fillStyle = paint; g.fill(); g.restore();
+  }
+
+  function hand(side, x, y, turn, squash, light) {
+    if (!hands.naturalWidth || light < .01) return;
+    g.save(); g.globalAlpha = min(1, light); g.translate(x, y); g.rotate(turn); g.scale(1 + squash * .5, 1 - squash);
+    g.drawImage(hands, side < 0 ? 330 : 914, 535, 450, 305, -137, -93, 274, 186);
+    g.restore();
+  }
+
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    const dt = min(.05, (ms - last) / 1000 || .016); last = now = ms;
+    const t = ms / 1000, u = (ms - since) / 1000;
+    const px = min(3, devicePixelRatio || 1), W = Math.round(canvas.clientWidth * px), H = Math.round(canvas.clientHeight * px);
+    if (!W || !H) return;
+    if (W !== canvas.width || H !== canvas.height) { canvas.width = W; canvas.height = H; }
+
+    voice += ((level > voice ? 26 : 9) * dt) * (level - voice);
+    const breath = sin(t * (state === 'sleeping' ? 1.25 : state === 'tired' ? 1.5 : 2.0)) * calm;
+    const to = {...base, ...states[state]};
+
+    // 시선: 잠깐 머물다 휙 옮기고, 머무는 동안에도 아주 조금씩 떨린다
+    if (ms > lookAt && ms > hold) {
+      const far = random() < .22;
+      gx = (random() - .5) * (far ? 92 : 40); gy = (random() - .5) * (far ? 44 : 22);
+      lookAt = ms + (far ? 700 : 1300) + random() * 2600;
+      if (far && random() < .5 && ms > blinkAt - 2500) blinkAt = ms;
+    }
+    const free = ms < hold ? 1 : WANDER[state] || 0;
+    to.x += (gx * free + sin(t * 7.3) * .8 * free) * calm; to.Y += (gy * free + cos(t * 6.1) * .6 * free) * calm;
+
+    // 상태마다 살아 있는 움직임
+    let shake = 0, bob = 0, typeL = 0, typeR = 0;
+    const m = calm;
+    if (state === 'looking') { to.x += sin(u * 2.3) * 78 * m; to.Y += sin(u * 3.1) * 20 * m; }
+    else if (state === 'thinking') { to.x += sin(u * 1.7) * 14 * m; to.Y += sin(u * 2.4) * 8 * m; to.dr += sin(u * 5) * 7 * m; }
+    else if (state === 'working') {
+      to.x += sin(u * 2.1) * 34 * m; to.Y += abs(sin(u * 1.05)) * -10;
+      const hit = p => max(0, sin(p)) ** 3, burst = .55 + .45 * (sin(u * 1.3) > -.55);
+      typeL = hit(t * 15) * burst + hit(t * 9.4 + 1) * .4; typeR = hit(t * 15 + 2.5) * burst + hit(t * 11.2) * .4; bob = (typeL + typeR) * 1.6;
+    }
+    else if (state === 'connecting') { to.yl += sin(u * 5) * 26 * m; to.yr += sin(u * 5 - 1.2) * 26 * m; }
+    else if (state === 'laughing') { bob = -abs(sin(u * 11)) * 24 * max(.35, 1 - u * .22) * m; to.hy += abs(sin(u * 11)) * 14; }
+    else if (state === 'happy') { bob = -abs(sin(u * 6)) * 13 * max(0, 1 - u * .55) * m; }
+    else if (state === 'success') { bob = -abs(sin(min(PI, u * 6))) * 26 * m; to.dr += sin(u * 9) * 10 * max(0, 1 - u * .6); }
+    else if (state === 'angry') { shake = sin(u * 38) * 9 * max(.12, 1 - u * 1.4) * m; to.hy += abs(sin(u * 7)) * -14 * max(0, 1 - u * .5); }
+    else if (state === 'error') shake = sin(u * 27) * 30 * Math.exp(-u * 4) * m;
+    else if (state === 'sad') { to.Y += sin(u * 1.2) * 5; to.hr += sin(u * 1.2) * 4; }
+    else if (state === 'tired') { const nod = max(0, sin(u * .9)) ** 6; to.hl -= nod * 52; to.hr -= nod * 52; to.Y += nod * 26; }
+    else if (state === 'bored') { to.x += sin(u * .7) * 30; to.dl += max(0, sin(u * 5)) * 12 * (sin(u * .8) > 0); }
+    else if (state === 'confused') { to.tl += sin(u * 2) * .04; to.tr += sin(u * 2) * .04; to.dl += sin(u * 4) * 6; }
+    else if (state === 'wake' || state === 'surprised') bob = -sin(min(PI, u * 7)) * 30 * m;
+    else if (state === 'booting') { const open = min(1, max(0, u * 1.5 - .3)); to.hl = to.hr = 8 + 188 * open * open * (3 - 2 * open); to.wl = to.wr = 70 + 30 * open; to.light = min(1, u * 1.6); }
+    else if (state === 'confirmation') { to.hr += sin(u * 2.6) * 7; to.hy += sin(u * 2.6) * 5; }
+    else if (state === 'sleeping') { to.Y += sin(t * 1.25) * 9; to.hl += sin(t * 1.25) * 3; to.hr += sin(t * 1.25) * 3; }
+
+    // 소리에 맞춰 눈이 커지고 몸이 통통 튄다. 어떤 표정으로 말하든 똑같이.
+    if (to.hl > 60) { to.hl += voice * 34; to.hr += voice * 34; } else { to.hl += voice * 12; to.hr += voice * 12; to.bend += voice * 9; }
+    to.wl += voice * 8; to.wr += voice * 8; bob -= voice * 17;
+    to.dl += voice * 15 * (1 + sin(t * 5.3)); to.dr += voice * 15 * (1 + sin(t * 4.1 + 2));
+
+    const stiff = QUICK[state] ? 300 : state === 'shutdown' ? 60 : state === 'sleeping' || state === 'tired' ? 55 : 150, damp = 2 * Math.sqrt(stiff) * .72;
+    for (let step = 0; step < 2; step++) for (const k in pose) {
+      const fast = k === 'x' || k === 'Y' ? 2 : 1, h = dt / 2;
+      speed[k] += ((to[k] - pose[k]) * stiff * fast - speed[k] * damp * Math.sqrt(fast)) * h; pose[k] += speed[k] * h;
+    }
+
+    // 깜빡임: 감을 때 빠르고 뜰 때 느리게, 가끔 두 번 연속
+    let shut = 0;
+    if (ms >= blinkAt) {
+      const p = (ms - blinkAt) / blinkLen;
+      if (p >= 1) { again = !again && random() < .16; blinkAt = ms + (again ? 90 : 1900 + random() * 4200); blinkLen = 140 + random() * 70; }
+      else if (!LIDS_SHUT.has(state)) shut = p < .38 ? sin(p / .38 * PI / 2) : cos((p - .38) / .62 * PI / 2);
+    }
+
+    if (placed) for (const k of ['x', 'y', 's']) seat[k] += (want[k] - seat[k]) * (1 - Math.exp(-dt * 7));
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    if (!placed) return;
+    const k = seat.s * px; g.setTransform(k, 0, 0, k, seat.x * px, seat.y * px);     // (0,0) = 두 눈 가운데
+    const p = pose, lid = h => h + (14 - h) * shut * (h > 14), wide = 1 + shut * .07;
+    const ex = p.x + shake, ey = p.Y + breath * 4.5 + bob;
+    // 시선이 옆을 향하면 먼 쪽 눈이 조금 작아진다
+    const far = max(-.09, min(.09, p.x / 900));
+    capsule(-140 + ex, ey + p.yl, p.wl * wide * (1 - far), lid(p.hl) * (1 - far), p.bend, p.tl, p.light);
+    capsule(140 + ex, ey + p.yr, p.wr * wide * (1 + far), lid(p.hr) * (1 + far), p.bend, -p.tr, p.light);
+    const hx = 186 + p.hx, hy = 246 - p.hy + breath * 5 + bob * .4, sway = sin(t * 1.3) * 3 * m;
+    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl + typeL * 22 + sway, p.hr2 - p.dl * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, min(1, p.light * 1.3));
+    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr + typeR * 22 - sway, p.hr2 + p.dr * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, min(1, p.light * 1.3));
+  }
+  requestAnimationFrame(frame);
+
+  return {
+    set, names: Object.keys(states), get state() { return state; }, get age() { return now - since; },
+    react(v) { level = max(0, min(1, v)); },
+    look(x, y) { gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
+    blink() { blinkAt = now; blinkLen = 150; },
+    // 화면에서 비어 있는 자리의 한가운데에 앉는다
+    sit(r) {
+      const s = min(r.width / 700, r.height / 560, 1.25);
+      want.x = r.left + r.width / 2; want.y = r.top + r.height / 2 - 95 * s; want.s = s;
+      if (!placed) { Object.assign(seat, want); placed = true; }
+    },
+  };
 })();
