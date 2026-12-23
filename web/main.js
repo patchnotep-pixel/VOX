@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), body = document.body, caption = $('caption');
 const now = () => performance.now(), wait = ms => new Promise(r => setTimeout(r, ms));
 let ws, linked = false, tries = 0, ready = {}, server = 'idle', asking = null, quietVoice = false;
-let calmAt = now(), restAt = now(), openUntil = 0, asleep = false, closing = false;
+let calmAt = now(), restAt = now(), openUntil = 0, asleep = false, closing = false, side = 'normal', chatting = false;
 
 // ------------------------------------------------ 화면 배치
 function mode(name) { body.dataset.mode = name; layout(); }
@@ -11,17 +11,36 @@ function layout() {
   const v = window.visualViewport;
   body.style.setProperty('--h', (v ? v.height : innerHeight) + 'px');
   if (v) body.style.top = v.offsetTop + 'px';
-  const r = $('space').getBoundingClientRect(), side = body.dataset.mode === 'pin' && innerWidth > innerHeight;
+  const flat = innerWidth > innerHeight, top = v ? v.offsetTop : 0, sheet = document.querySelector('.sheet.open'), pinned = body.dataset.mode === 'pin' && flat;
+  body.classList.toggle('tight', !flat && (v ? v.height : innerHeight) < 500);
+  let {left, top: y, width, height} = $('space').getBoundingClientRect();
+  if (sheet) {                                          // 설정이 열려도 복스는 남은 자리에 앉아서 바뀌는 모습을 보여 준다
+    left = 0; y = top + (flat ? 0 : 6); width = flat ? sheet.offsetLeft : innerWidth; height = (flat ? v?.height || innerHeight : sheet.offsetTop) - (flat ? 0 : 10);
+    if (body.classList.contains('tight')) y = -400;       // 키보드가 올라와 자리가 없으면 잠깐 비켜 준다
+  } else if (chatting && body.hasAttribute('data-empty') && !flat && height < 260) { y += 48; height -= 48; }
+  else if (body.dataset.side === 'task' && !chatting) {               // 할 일이 펼쳐지면 그 아래로, 눕혔으면 그 왼쪽으로
+    const list = $('tasks'), under = list.offsetTop + list.offsetHeight + top;
+    if (flat) width = Math.min(width, list.offsetLeft - 10 - left); else { height -= Math.max(0, under - y); y = Math.max(y, under); }
+  }
   // 자막과 버튼은 얼굴 아래쪽과 조금 겹쳐도 괜찮아서 그만큼 크게 앉는다
-  face.sit({left: r.left, top: r.top, width: r.width, height: Math.max(90, r.height + (side ? 0 : 8))});
+  face.sit({left, top: y, width, height: Math.max(90, height + (pinned || sheet ? 0 : 8))});
 }
-new ResizeObserver(() => { body.style.setProperty('--foot', $('panel').offsetHeight + 'px'); layout(); }).observe($('panel'));
+const resized = new ResizeObserver(() => requestAnimationFrame(() => { body.style.setProperty('--foot', $('panel').offsetHeight + 'px'); layout(); }));
+resized.observe($('panel')); resized.observe($('tasks'));
 for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, layout);
 addEventListener('resize', layout);
+body.addEventListener('scroll', () => { body.scrollLeft = body.scrollTop = 0; });       // 화면 밖에 숨은 판 때문에 화면이 밀리지 않게
 
 let capTimer;
 function say(text = '', {dim = false, ms = 0, list = false} = {}) {
-  clearTimeout(capTimer); caption.classList.remove('gone'); caption.textContent = text;
+  clearTimeout(capTimer); caption.classList.remove('gone');
+  if (dim || list || !text) caption.textContent = text;
+  else {                                                // 복스가 하는 말은 낱말이 하나씩 떠오르고, 짧은 말은 문장 단위로 줄을 바꾼다
+    let n = 0; const gap = Math.min(.028, .6 / text.split(/\s+/).length), bit = (tag, kids) => { const e = document.createElement('span'); if (tag) e.className = tag; e.append(...kids); return e; };
+    const words = part => part.split(/(\s+)/).filter(Boolean).map(w => { if (!w.trim()) return w; const e = bit('', [w]); e.style.setProperty('--d', (n++ * gap).toFixed(3) + 's'); return e; });
+    const lines = text.length > 170 ? [text] : text.replace(/([.!?…]["'”’)]?)(\s+)|(\s*\n\s*)/g, (_, end = '', gap = '', line = '') => `${end}\0${gap}${line}\0`).split('\0');
+    caption.replaceChildren(...lines.filter(Boolean).flatMap(x => !x.trim() ? [x] : lines.length > 1 ? [bit('line', words(x))] : words(x)));
+  }
   caption.classList.toggle('dim', dim); caption.classList.toggle('list', list); caption.scrollTop = 0;
   if (ms && text) capTimer = setTimeout(() => { caption.classList.add('gone'); capTimer = setTimeout(() => say(), 350); }, ms);
 }
@@ -57,8 +76,10 @@ function chirp(up = true) {
 }
 function hush() { for (const c of clips) { c.onended = null; try { c.stop(); } catch {} } clips = []; speech = null; face.react(0); }
 const wave = new Float32Array(512);
+let loud = 0, shown = 0;
 (function pulse() {
   requestAnimationFrame(pulse);
+  if (loud > .005 || shown > .005) { shown += (loud - shown) * (loud > shown ? .5 : .16); loud *= .86; $('mic').style.setProperty('--v', shown.toFixed(3)); }     // 마이크 눈이 내 목소리만큼 커진다
   if (!clips.length) return;
   meter.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v;
   face.react(Math.min(1, Math.sqrt(s / wave.length) * 5.5));
@@ -93,17 +114,18 @@ function finish(m) { if (speech !== m) return; speech = null; face.react(0); sen
 let stream, source, node, starting = false, noise = .003, before = [], open = false, silent = 0, voiced = 0, wantMic = true;
 function heard(chunk) {
   let s = 0; for (const v of chunk) s += v * v;
-  const rms = Math.sqrt(s / chunk.length) / 32768, loud = rms > Math.max(.0035, noise * 2.4);
-  if (!loud || rms < noise) noise += (rms - noise) * (rms < noise ? .12 : .015);
+  const rms = Math.sqrt(s / chunk.length) / 32768, voice = rms > Math.max(.0035, noise * 2.4);
+  if (voice) loud = Math.max(loud, Math.min(1, rms * 9));
+  if (!voice || rms < noise) noise += (rms - noise) * (rms < noise ? .12 : .015);
   if (!clips.length && (server === 'listening' || openUntil > now())) face.react(Math.min(1, rms * 9));
   if (!open) {
     before.push(chunk); if (before.length > 18) before.shift();
-    voiced = loud ? voiced + 1 : 0;
+    voiced = voice ? voiced + 1 : 0;
     if (voiced < 2) return;
     open = true; silent = 0; const all = new Int16Array(before.length * 320); before.forEach((c, i) => all.set(c, i * 320)); before = []; bytes(all.buffer);
     return;
   }
-  bytes(chunk.buffer); silent = loud ? 0 : silent + 1;
+  bytes(chunk.buffer); silent = voice ? 0 : silent + 1;
   if (silent > 45) { open = false; voiced = 0; send({t: 'gate'}); }    // 조용하면 보내지 않아서 데이터를 아낀다
 }
 function micOff() {
@@ -166,7 +188,6 @@ setInterval(() => {
 
 // ------------------------------------------------ Task Mode / Normal Mode, 그리고 어디서나 열 수 있는 메시지 창
 let shield = -1e4;
-let side = 'normal', chatting = false;
 function setSide(name) {
   side = name; body.dataset.side = name; $('tasks').setAttribute('aria-hidden', name !== 'task' || chatting);
   for (const b of $('menu').querySelectorAll('[data-pick]')) b.setAttribute('aria-checked', b.dataset.pick === name);
@@ -180,7 +201,8 @@ function talk(open) {
 }
 function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
 $('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
-$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'task') face.look(.9, -.2); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'task') glanceTasks(); };
+const glanceTasks = () => innerWidth > innerHeight ? face.look(.9, -.2) : face.look(.45, -1);
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
 let swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
 $('tasks').addEventListener('pointerdown', e => { swipe = {x: e.clientX, y: e.clientY}; });
@@ -216,7 +238,7 @@ function told(m) {
   else if (m.t === 'confirmed') { asking = null; mode('home'); say(); }
   else if (m.t === 'quiet') hush();
   else if (m.t === 'mode') setSide(m.mode);
-  else if (m.t === 'tasks') { chat.todo($('list'), m.tasks); if (!speech && m.tasks.some(x => x.state === 'doing')) face.look(.8, -.3); }
+  else if (m.t === 'tasks') { chat.todo($('list'), m.tasks); if (!speech && !chatting && m.tasks.some(x => x.state === 'doing')) glanceTasks(); }
   else if (m.t === 'laugh') { stir(); asleep = false; if (!speech && !asking) { face.set('laughing'); giggling = now(); setTimeout(() => face.state === 'laughing' && now() - giggling > 1900 && rest(), 2300); } }
   else if (m.t === 'hint') say(m.text, {dim: true, ms: 4000});
   else if (m.t === 'pong') {
@@ -269,7 +291,7 @@ async function key(k) {
   checking = true; $('keys').classList.add('busy'); audio(); keepOn();   // 마지막 숫자를 누른 손짓으로 소리를 켠다
   try {
     const r = await fetch('/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin: digits}), credentials: 'same-origin'});
-    if (r.ok) { face.set('success'); say(); await wait(420); tries = 0; connect(); return; }
+    if (r.ok) { face.set('success'); $('dots').classList.add('right'); say(); await wait(520); $('dots').classList.remove('right'); tries = 0; connect(); return; }
     const why = (await r.json().catch(() => ({}))).error; $('dots').classList.add('wrong'); face.set('skeptical'); setTimeout(() => $('dots').classList.remove('wrong'), 450);
     digits = ''; dots(); say(why || T.t('again'), {dim: true});
   } catch { digits = ''; dots(); face.set('disconnected'); say(T.t('unreachable'), {dim: true}); }
@@ -303,10 +325,22 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
-settings.init({send, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
+// 어디를 누르든 복스가 그쪽을 본다
+document.addEventListener('pointerdown', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9), {capture: true, passive: true});
+// 판의 머리를 잡고 끌어내리면 닫힌다
+function drag(sheet, close) {
+  const head = sheet.querySelector('header'); let from = null;
+  head.addEventListener('pointerdown', e => { if (e.target.closest('button') || innerWidth > innerHeight) return; from = {y: e.clientY, at: now()}; head.setPointerCapture(e.pointerId); sheet.classList.add('held'); });
+  head.addEventListener('pointermove', e => { if (!from) return; const d = e.clientY - from.y; sheet.style.setProperty('--drag', (d > 0 ? d : d / 6) + 'px'); });
+  const drop = e => { if (!from) return; const d = e.clientY - from.y, quick = d / Math.max(1, now() - from.at) > .55; from = null; sheet.classList.remove('held'); sheet.style.removeProperty('--drag'); if (d > 110 || d > 30 && quick) close(); };
+  head.addEventListener('pointerup', drop); head.addEventListener('pointercancel', drop);
+}
+drag($('settings'), settings.close); drag($('models'), chat.close);
+
+settings.init({send, layout, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
   face.style(v); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
 }});
-chat.init({send, audio: () => { audio(); keepOn(); stir(); }});
+chat.init({send, layout, shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
 $('say').addEventListener('focus', () => { if (matchMedia('(hover:none)').matches) body.classList.add('typing'); layout(); });
 $('say').addEventListener('blur', () => { body.classList.remove('typing'); layout(); });
 layout(); setTimeout(connect, 900);

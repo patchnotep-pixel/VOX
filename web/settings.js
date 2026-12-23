@@ -19,12 +19,16 @@ const settings = (() => {
     const s = el('select', {'aria-label': t(label), on: {change: e => set(key, typeof v[key] === 'number' ? +e.target.value : e.target.value)}}, ...list.map(([value, name]) => el('option', {value, textContent: name})));
     s.value = v[key]; return el('label', {className: 'row'}, words(label), el('span', {className: 'pick'}, s, icon(DOWN)));
   };
-  const parts = (key, label, list) => el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t(label)}, words(label), el('div', {className: 'parts'}, ...list.map(([value, name]) =>
-    el('button', {type: 'button', role: 'radio', 'aria-checked': v[key] === value, textContent: name, on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); if (v[key] !== value) set(key, value); }}}))));
+  const parts = (key, label, list) => {
+    const at = value => bar.style.setProperty('--i', Math.max(0, list.findIndex(x => x[0] === value))), bar = el('div', {className: 'parts'}, ...list.map(([value, name]) =>
+      el('button', {type: 'button', role: 'radio', 'aria-checked': v[key] === value, textContent: name, on: {click: e => { for (const b of bar.children) b.setAttribute('aria-checked', b === e.currentTarget); at(value); if (v[key] !== value) set(key, value); }}})));
+    bar.style.setProperty('--n', list.length); at(v[key]); return el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t(label)}, words(label), bar);
+  };
   const slide = (key, label, min, max, step) => {
-    const num = el('output', {textContent: v[key] + '%'});
-    return el('label', {className: 'row tall'}, el('span', {className: 'label'}, t(label), num), el('input', {type: 'range', min, max, step, value: v[key], 'aria-label': t(label),
-      on: {input: e => { num.textContent = e.target.value + '%'; if (key === 'volume') tools.apply({...v, volume: +e.target.value}); }, change: e => set(key, +e.target.value)}}));
+    const num = el('output', {textContent: v[key] + '%'}), fill = e => e.style.setProperty('--v', (e.value - min) / (max - min));
+    const bar = el('input', {type: 'range', min, max, step, value: v[key], 'aria-label': t(label),
+      on: {input: e => { num.textContent = e.target.value + '%'; fill(bar); if (key === 'volume') tools.apply({...v, volume: +e.target.value}); }, change: e => set(key, +e.target.value)}});
+    fill(bar); return el('label', {className: 'row tall'}, el('span', {className: 'label'}, t(label), num), bar);
   };
   const write = (key, label, hint, max, big) => {
     const keep = e => { const x = e.target.value.replace(/\s+/g, ' ').trim(); if (x !== v[key]) set(key, x); };
@@ -46,7 +50,7 @@ const settings = (() => {
     const d = el('details', {className: 'fold'}, el('summary', {className: 'row'}, words(label), icon(DOWN)), fill());
     d.open = opened.has(key); d.addEventListener('toggle', () => { d.open ? opened.add(key) : opened.delete(key); }); return d;
   }
-  const group = (title, ...rows) => el('section', {}, title ? el('h2', {textContent: t(title)}) : null, ...rows);
+  const group = (title, ...rows) => el('section', {className: 'group'}, title ? el('h2', {textContent: t(title)}) : null, ...rows);
 
   // ---------------------------------------------- GitHub
   function starRow() {
@@ -65,14 +69,14 @@ const settings = (() => {
     const top = box().scrollTop, sec = n => n ? t('sec', n) : t('off');
     box().replaceChildren(
       group('', parts('lang', 'language', [['en', 'English'], ['ko', '한국어']]), ...starRow()),
+      group('s_look', el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t('eyes')}, words('eyes'), el('div', {className: 'dye'}, ...['blue', 'mint', 'violet', 'pink', 'amber', 'white'].map(c => el('button', {type: 'button', role: 'radio', className: c, 'aria-checked': v.eyes === c, 'aria-label': t(c), on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); face.blink(); set('eyes', c); }}}, el('i'))))),
+        parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('captions', 'captions'), toggle('screen', 'screen'),
+        pickOne('doze', 'doze', [2, 4, 10, 30, 0].map(n => [n, n ? t('min', n) : t('never')]))),
       group('s_voice', pickOne('voice', 'who', ['F', 'M'].flatMap(k => [1, 2, 3, 4, 5].map(n => [k + n, `${t(k === 'F' ? 'woman' : 'man')} ${n}`]))), slide('speed', 'speed', 70, 150, 5), slide('volume', 'volume', 0, 150, 5), toggle('chimes', 'chimes')),
       group('s_listen', toggle('wake', 'wake', 'wake2'), pickOne('follow', 'follow', [0, 5, 8, 15, 30].map(n => [n, sec(n)])), parts('pause', 'pause', ['short', 'normal', 'long'].map(x => [x, t(x)])), toggle('laugh', 'laugh')),
       group('s_answer', parts('length', 'length', ['short', 'normal', 'long'].map(x => [x, t(x)])), parts('mood', 'mood', ['calm', 'normal', 'wild'].map(x => [x, t(x)])), write('name', 'name', 'nameph', 30), write('style', 'style', 'styleph', 300, true)),
       group('s_work', toggle('autotask', 'autotask'), toggle('askall', 'askall', 'askall2'), pickOne('search', 'search', [['google', 'Google'], ['naver', 'Naver'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing']])),
       group('s_memory', toggle('remember', 'remember'), fold('facts', 'facts', memory), twice('erase', 'sure', () => tools.send({t: 'forget-all'}), 'erased')),
-      group('s_look', el('div', {className: 'row', role: 'radiogroup', 'aria-label': t('eyes')}, words('eyes'), el('div', {className: 'dye'}, ...['blue', 'mint', 'violet', 'pink', 'amber', 'white'].map(c => el('button', {type: 'button', role: 'radio', className: c, 'aria-checked': v.eyes === c, 'aria-label': t(c), on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); set('eyes', c); }}}, el('i'))))),
-        parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('captions', 'captions'), toggle('screen', 'screen'),
-        pickOne('doze', 'doze', [2, 4, 10, 30, 0].map(n => [n, n ? t('min', n) : t('never')]))),
       group('s_chat', act(el('span', {className: 'label'}, t('chatmodel'), el('small', {textContent: modelName})), () => { close(); tools.models(); }, GO)),
       group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), pin ? el('p', {className: 'row big', role: 'status', textContent: t('pinis', pin)}) : act('newpin', () => tools.send({t: 'new-pin'})), act('leave', () => fetch('/leave', {method: 'POST', credentials: 'same-origin'}).finally(() => location.reload())), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
       group('s_pc', fold('status', 'status', () => el('div', {className: 'inside'}, ...(status || []).map(x => el('p', {textContent: x}))))),
@@ -84,13 +88,13 @@ const settings = (() => {
   // ---------------------------------------------- 열고 닫기
   const isOpen = () => $('settings').classList.contains('open');
   function open() {
-    draw(); $('settings').classList.add('open'); $('settings').setAttribute('aria-hidden', 'false'); box().scrollTop = 0; document.body.classList.add('veil', 'deep'); $('shut').focus({preventScroll: true});
+    draw(); $('settings').classList.add('open'); $('settings').setAttribute('aria-hidden', 'false'); box().scrollTop = 0; document.body.classList.add('deep'); tools.layout(); $('shut').focus({preventScroll: true});
     tools.send({t: 'facts'}); tools.send({t: 'status'}); clearInterval(timer); timer = setInterval(() => opened.has('status') && !document.hidden && tools.send({t: 'status'}), 5000);
   }
   function close() {
     if (!isOpen()) return;
     if ($('settings').contains(document.activeElement)) document.activeElement.blur();       // 쓰던 글을 저장하고 닫는다
-    $('settings').classList.remove('open'); $('settings').setAttribute('aria-hidden', 'true'); document.body.classList.remove('veil', 'deep'); clearInterval(timer); pin = asking = ''; $('more').focus({preventScroll: true});
+    $('settings').classList.remove('open'); $('settings').setAttribute('aria-hidden', 'true'); document.body.classList.remove('deep'); tools.layout(); clearInterval(timer); pin = asking = ''; $('more').focus({preventScroll: true});
   }
   function told(m) {
     if (m.t === 'hello') { version = m.version; modelName = m.model; }

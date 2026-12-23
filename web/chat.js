@@ -5,39 +5,72 @@ const chat = (() => {
   let tools, send, live = null, busy = false, asking = false, model = '', board = null;
   const el = (tag, name, text) => { const e = document.createElement(tag); if (name) e.className = name; if (text) e.textContent = text; return e; };
 
-  // 모델이 쓴 글은 HTML로 넣지 않고 글자로만 그린다. 굵게, `코드`, 코드 상자, 목록 정도만 모양을 낸다.
+  const draw = (d, name = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); if (name) s.setAttribute('class', name); p.setAttribute('d', d); s.append(p); return s; };
+
+  // 모델이 쓴 글은 HTML로 넣지 않고 글자로만 그린다. 제목, 목록, 표, 인용, 링크, 굵게, `코드`, 코드 상자만 모양을 낸다.
   function inline(to, text) {
-    for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/)) {
-      if (/^\*\*.+\*\*$/.test(part)) to.append(el('b', '', part.slice(2, -2))); else if (/^`.+`$/.test(part)) to.append(el('code', '', part.slice(1, -1))); else if (part) to.append(part);
+    for (const part of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()"'`]*[^\s<>()"'`.,!?:;])/)) {
+      let m;
+      if (/^`.+`$/.test(part)) to.append(el('code', '', part.slice(1, -1)));
+      else if (/^\*\*.+\*\*$/.test(part)) inline(to.appendChild(el('b')), part.slice(2, -2));
+      else if ((m = part.match(/^\[(.+)\]\((https?:.+)\)$/)) || /^https?:\/\//.test(part)) { const a = el('a', '', m ? m[1] : part); a.href = m ? m[2] : part; a.target = '_blank'; a.rel = 'noopener noreferrer'; to.append(a); }
+      else if (part) to.append(part);
     }
   }
+  function code(text) {
+    const box = el('div', 'code'), pre = el('pre'), b = el('button', 'copy'); pre.append(el('code', '', text)); b.type = 'button'; b.setAttribute('aria-label', T.t('copy'));
+    b.append(draw('M9 9h10.5v10.5H9zM5.5 15H4.5V4.5H15v1', 'no'), draw('m5 12.5 4.5 4.5L19 7.5', 'ok'));
+    b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.classList.add('did'); b.setAttribute('aria-label', T.t('copied')); setTimeout(() => { b.classList.remove('did'); b.setAttribute('aria-label', T.t('copy')); }, 1600); } catch {} };
+    box.append(pre, b); return box;
+  }
+  const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
   function paint(to, text) {
-    to.replaceChildren();
-    text.split(/```/).forEach((part, i) => {
-      if (i % 2) { const pre = el('pre'); pre.append(el('code', '', part.replace(/^[\w+#-]*\n/, '').replace(/\n$/, ''))); to.append(pre); return; }
-      const p = el('p'); part.trim().split('\n').forEach((line, n) => {
-        const head = line.match(/^#{1,6}\s+(.*)/); if (n) p.append('\n');
-        if (head) p.append(el('b', '', head[1].replace(/\*\*/g, ''))); else inline(p, line.replace(/^(\s*)[*-]\s+/, '$1• '));
-      });
-      if (p.childNodes.length) to.append(p);
-    });
+    to.replaceChildren(); const lines = text.replace(/\s+$/, '').split('\n'); let p = null, lists = [];
+    const over = () => { p = null; lists = []; };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]; let m;
+      if (/^\s*```/.test(line)) { const body = []; while (++i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i]); over(); to.append(code(body.join('\n'))); }
+      else if (!line.trim()) p = null;
+      else if (m = line.match(/^\s*#{1,6}\s+(.*)/)) { over(); inline(to.appendChild(el('h3')), m[1].replace(/\*\*/g, '')); }
+      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { over(); to.append(el('hr')); }
+      else if (line.includes('|') && /^\s*\|?\s*:?-{2,}[\s:|-]*$/.test(lines[i + 1] || '') && lines[i + 1].includes('|')) {
+        over(); const t = el('table'), wrap = el('div', 'grid'); let r = t.insertRow(); for (const c of cells(line)) inline(r.appendChild(el('th')), c);
+        for (i += 2; i < lines.length && lines[i].includes('|'); i++) { r = t.insertRow(); for (const c of cells(lines[i])) inline(r.appendChild(el('td')), c); } i--; wrap.append(t); to.append(wrap);
+      }
+      else if (m = line.match(/^(\s*)(?:([-*•])|(\d{1,3})[.)])\s+(.*)/)) {
+        const deep = m[1].length, kind = m[3] ? 'ol' : 'ul'; p = null;
+        while (lists.length && deep < lists[lists.length - 1].deep) lists.pop();
+        let last = lists[lists.length - 1];
+        if (!last || deep > last.deep + 1 || last.kind !== kind) {
+          if (last && deep <= last.deep + 1) { lists.pop(); last = lists[lists.length - 1]; }
+          const list = el(kind); if (m[3] && m[3] !== '1') list.start = +m[3]; (last ? last.item : to).append(list); lists.push(last = {deep, kind, list});
+        }
+        last.item = last.list.appendChild(el('li')); inline(last.item, m[4]);
+      }
+      else if (m = line.match(/^\s*>\s?(.*)/)) { if (p?.tagName !== 'BLOCKQUOTE') { over(); p = to.appendChild(el('blockquote')); } else p.append('\n'); inline(p, m[1]); }
+      else if (lists.length && /^\s/.test(line)) { const li = lists[lists.length - 1].item; li.append('\n'); inline(li, line.trim()); }
+      else { lists = []; if (p?.tagName !== 'P') p = to.appendChild(el('p')); else p.append('\n'); inline(p, line); }
+    }
   }
   const near = () => box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   const down = () => { box.scrollTop = box.scrollHeight; };
+  const far = () => document.body.classList.toggle('far', box.scrollHeight - box.scrollTop - box.clientHeight > 260);
+  // 아직 아무 말도 없을 때 눌러 볼 수 있는 말
+  function ideas() { $('ideas').replaceChildren(...T.examples().slice(0, 5).map(x => { const b = el('button', '', x); b.type = 'button'; return b; })); }
   function turn(role, text) {
     const stick = near(), d = el('div', role); role === 'assistant' ? paint(d, text) : d.append(text);
     live && live !== d && role !== 'assistant' ? box.insertBefore(d, live) : box.append(d); if (stick || role === 'user') down(); return d;
   }
   // 일하는 중에는 멈추기 버튼이 되고, Task Mode에서 글을 쓰면 할 일을 더 시키는 보내기 버튼으로 돌아온다
   const halting = () => busy && !(document.body.dataset.side === 'task' && field.value.trim());
-  function working(on) { busy = on; const h = halting(); $('send').classList.toggle('stop', h); $('send').setAttribute('aria-label', T.t(h ? 'halt' : 'send')); }
+  function working(on) { busy = on; const h = halting(); $('send').classList.toggle('stop', h); $('send').classList.toggle('full', !!field.value.trim()); $('send').setAttribute('aria-label', T.t(h ? 'halt' : 'send')); }
   // 할 일 목록. 옆 패널과 대화 안에서 같이 쓴다
   function todo(list, items) {
     if (items.length < list.children.length || items.some((x, i) => list.children[i] && list.children[i].dataset.text !== x.text)) list.replaceChildren();
     items.forEach((x, i) => {
       let li = list.children[i];
       if (!li) { li = el('li'); li.dataset.text = x.text; const s = el('span', '', x.text); s.append(el('small')); li.append(el('i'), s); list.append(li); }
-      if (li.className !== x.state && x.state === 'doing' && list.id) setTimeout(() => li.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 60);
+      if (li.className !== x.state && x.state === 'doing' && list.id) setTimeout(() => { const pane = $('tasks'); pane.scrollTo({top: Math.max(0, li.offsetTop - pane.clientHeight / 2), behavior: 'smooth'}); }, 60);
       li.className = x.state; li.querySelector('small').textContent = x.note || ''; li.setAttribute('aria-label', `${x.text}, ${T.t(x.state)}`);
     });
   }
@@ -54,17 +87,17 @@ const chat = (() => {
 
   // ---------------------------------------------- 모델
   function name(m) { model = m || model; $('model').querySelector('span').textContent = model.replace(/:latest$/, ''); }
-  function sheet(open) { document.body.classList.toggle('veil', open); $('models').classList.toggle('open', open); $('models').setAttribute('aria-hidden', !open); if (open) { note(''); send({t: 'models'}); } else $('which').blur(); }
+  function sheet(open) { if (open === $('models').classList.contains('open')) return; document.body.classList.toggle('deep', open); $('models').classList.toggle('open', open); $('models').setAttribute('aria-hidden', !open); if (open) { note(''); $('models').querySelector('.body').scrollTop = 0; send({t: 'models'}); } else $('which').blur(); tools.layout(); }
   function note(text) { $('pullnote').textContent = text; }
   function row(m, kind) {
     const b = el('button', kind); b.dataset.name = m.name; const s = el('span'); s.append(m.name.replace(/:latest$/, ''), el('small', '', [m.note, m.gb + 'GB'].filter(Boolean).join(' · ')));
-    b.append(s); if (kind === 'have') { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', m.name === model); const i = $('menu').querySelector('svg').cloneNode(true); b.append(i); } else b.append(el('em', '', T.t('pull')));
+    b.append(s); if (kind === 'have') { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', m.name === model); b.append(draw('m5 12.5 4.5 4.5L19 7.5')); } else b.append(el('em', '', T.t('pull')));
     return b;
   }
   function progress(p) {
     $('pull').hidden = !p; $('offer').classList.toggle('busy', !!p);
-    if (p) { $('pull').querySelector('span').textContent = p.name.replace(/:latest$/, ''); $('pull').querySelector('small').textContent = p.total ? `${p.percent}% · ${p.done} / ${p.total}GB` : T.t('checking'); $('pull').querySelector('i').style.transform = `scaleX(${p.percent / 100})`; }
-    $('model').classList.toggle('pulling', !!p); $('model').style.setProperty('--p', p ? p.percent + '%' : '0%');
+    if (p) { $('pull').querySelector('span').textContent = p.name.replace(/:latest$/, ''); $('pull').querySelector('small').textContent = p.total ? `${p.percent}% · ${p.done} / ${p.total}GB` : T.t('checking'); $('pull').querySelector('i').style.transform = `translateX(${p.percent - 100}%)`; }
+    $('model').classList.toggle('pulling', !!p); $('model').style.setProperty('--p2', p ? p.percent + '%' : '0%');
   }
   function models(m) {
     if (!m.pull && $('model').classList.contains('pulling') && m.current !== model) setTimeout(() => sheet(false), 900);   // 다 받았으면 저절로 닫는다
@@ -73,7 +106,11 @@ const chat = (() => {
   }
 
   function init(t) {
-    tools = t; send = tools.send;
+    tools = t; send = tools.send; ideas();
+    new MutationObserver(() => { if (document.body.toggleAttribute('data-empty', !box.children.length) !== init.empty) { init.empty = !box.children.length; tools.layout(); } far(); }).observe(box, {childList: true}); document.body.toggleAttribute('data-empty', init.empty = true);
+    box.addEventListener('scroll', far, {passive: true});
+    $('down').onclick = () => box.scrollTo({top: box.scrollHeight, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); $('down').addEventListener('pointerdown', e => e.preventDefault());
+    $('ideas').onclick = e => { const b = e.target.closest('button'); if (b) { tools.audio(); send({t: 'text', text: b.textContent}); } }; $('ideas').addEventListener('pointerdown', e => e.preventDefault());
     field.addEventListener('input', () => { grow(); working(busy); });
     field.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); $('compose').requestSubmit(); } });
     $('compose').onsubmit = e => {
@@ -82,7 +119,8 @@ const chat = (() => {
     };
     box.addEventListener('click', () => { if (!String(getSelection())) field.blur(); });       // 대화를 톡 누르면 키보드를 내린다
     $('send').addEventListener('pointerdown', e => e.preventDefault());        // 보내도 키보드가 내려가지 않게
-    $('model').onclick = () => { tools.audio(); sheet(!$('models').classList.contains('open')); };
+    $('model').onclick = () => { tools.audio(); sheet(!$('models').classList.contains('open')); }; $('modshut').onclick = () => sheet(false);
+    addEventListener('keydown', e => { if (e.key === 'Escape') sheet(false); });
     $('fresh').onclick = () => { tools.audio(); send({t: 'new'}); };
     $('models').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -91,11 +129,12 @@ const chat = (() => {
       else if (b.id === 'cancel') send({t: 'pull-stop'});
     };
     $('get').onsubmit = e => { e.preventDefault(); const v = $('which').value.trim(); if (!v) return; $('which').value = ''; $('which').blur(); note(''); send({t: 'pull', name: v}); };
-    document.addEventListener('pointerdown', e => { if ($('models').classList.contains('open') && !e.target.closest('#models,#model')) { sheet(false); e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener('pointerdown', e => { if ($('models').classList.contains('open') && !e.target.closest('#models,#model')) { sheet(false); e.preventDefault(); e.stopPropagation(); tools.shield(); } }, true);
   }
   // PC가 보낸 것. 창이 닫혀 있어도 받아 두어서, 언제 열어도 하던 이야기가 그대로 있다
   function told(m) {
-    if (m.t === 'hello' || m.t === 'chat') { asking = false; box.replaceChildren(); live = board = null; for (const x of m.chat || m.items || []) turn(x.role, x.text); if ((m.tasks || []).some(x => x.state !== 'done')) tasks(m.tasks); if (m.busy) { waiting(); if (m.draft) { live.raw = m.draft; live.classList.remove('wait'); paint(live, m.draft); } } else working(false); down(); if (m.model) name(m.model); }
+    if (m.settings) ideas();
+    if (m.t === 'hello' || m.t === 'chat') { asking = false; box.replaceChildren(); live = board = null; field.placeholder = T.t('message'); for (const x of m.chat || m.items || []) turn(x.role, x.text); if ((m.tasks || []).some(x => x.state !== 'done')) tasks(m.tasks); if (m.busy) { waiting(); if (m.draft) { live.raw = m.draft; live.classList.remove('wait'); paint(live, m.draft); } } else working(false); down(); if (m.model) name(m.model); }
     else if (m.t === 'heard') { asking = false; live?.remove(); live = null; turn('user', m.text); waiting(); field.placeholder = T.t('message'); }
     else if (m.t === 'bit') {
       if (!live && !m.text.trim()) { if (m.end) working(false); return; }
@@ -120,5 +159,5 @@ const chat = (() => {
     else if (m.t === 'models') models(m);
     else if (m.t === 'pull') { if (m.error) { note(m.error); if (!$('models').classList.contains('open')) turn('note', m.error); } else progress(m); }
   }
-  return {init, told, todo, down, open: () => sheet(true), close: () => sheet(false)};
+  return {init, told, todo, paint, down, open: () => sheet(true), close: () => sheet(false)};
 })();

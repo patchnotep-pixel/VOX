@@ -21,7 +21,7 @@ from PIL import ImageChops
 from . import lang
 from . import settings as conf
 from .desktop import SITES, Desktop, ToolError, flat
-from .lang import L, now_line, words
+from .lang import L, clock, now_line, words
 from .terminal import HARMLESS, LOOKS, SHELLS
 
 MIND = os.getenv('VOX_MODEL', 'gemma4:e2b')
@@ -506,25 +506,26 @@ class Brain:
             return await self.work(*self.paused, ui)
         if rule.RESUME.match(text.strip()):
             return 'curious', L('Nothing is on hold right now. What should we start with?', '지금은 멈춰 둔 일이 없어. 뭐부터 할까?'), ''
+        if rule.CLOCK.match(text.strip()):
+            await ui.plain()
+            return 'happy', clock(text), ''
         steps = None
         if ui.writing and not (rule.SETUP.search(text) and TERMINAL.search(text)):
             # 메시지 창에서는 길게 묻는 일이 많다. PC에 시키는 말이 아니면 할 일로 나누지 않고 바로 대화로 넘긴다
-            steps = await self.plan(text) if len(text) <= 600 and not rule.CLOCK.match(text.strip()) else [{'do': 'talk'}]
+            steps = await self.plan(text) if len(text) <= 600 else [{'do': 'talk'}]
             if any(s['do'] == 'write_file' and not s.get('append') for s in steps) and not rule.KEEP.search(text):
                 steps = [{'do': 'talk'}]                         # "긴 이야기 써줘"는 파일이 아니라 답으로
             if all(s['do'] == 'recall' for s in steps):          # 전에 한 이야기는 대화 내용에 찾은 것을 보태서 대답한다
                 self.back, self.found = True, '\n'.join(filter(None, [self.past(s['query']) for s in steps]))
                 steps = [{'do': 'talk'}]
-            if steps == [{'do': 'talk'}] and not rule.CLOCK.match(text.strip()):
+            if steps == [{'do': 'talk'}]:
                 await ui.plain()
                 return None
         parts = await self.split(text) if ui.mode == 'task' or rule.JOINED.search(text) or len(text) > rule.LONG else []
         if len(parts) > 2 or parts and (ui.mode == 'task' or len(parts) == 2 and TERMINAL.search(text)):
             return await self.work(text, [self.item(p) for p in parts], [], ui)
         await ui.plain()
-        if rule.CLOCK.match(text.strip()):
-            steps = [{'do': 'talk'}]
-        elif rule.SETUP.search(text) and TERMINAL.search(text):
+        if rule.SETUP.search(text) and TERMINAL.search(text):
             steps = [{'do': 'terminal_setup'}]
         else:
             steps = steps or await self.plan(text)

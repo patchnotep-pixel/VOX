@@ -17,6 +17,8 @@ const T = (() => {
     call: ['“Hey, Vox”', '“헤이, 복스”'], talkfree: ['Just talk to me.', '그냥 말하면 돼.'], deaf: ['My ears aren\'t working. Type to me instead.', '귀가 고장 났어. 글로 써 줘.'], earswait: ['Getting my ears ready. One moment.', '귀를 준비하고 있어. 조금만 기다려 줘.'],
     again: ['Try again.', '다시 눌러 줘.'], unreachable: ['I can\'t reach the PC. Try again in a moment.', 'PC에 닿지 않아. 잠시 뒤에 다시 해 줘.'],
 
+    copy: ['Copy', '복사'], copied: ['Copied', '복사했어'], latest: ['Go to the latest message', '맨 아래로'],
+
     settings: ['Settings', '설정'], close: ['Close', '닫기'], language: ['Language', '언어'], star: ['Star on GitHub', 'GitHub에서 스타 누르기'],
     norepo: ['The GitHub address isn\'t set yet. Paste the address of this project.', '아직 GitHub 주소가 없어. 이 프로젝트의 주소를 붙여 넣어 줘.'], save: ['Save', '저장'], repobad: ['That isn\'t a GitHub project address.', 'GitHub 프로젝트 주소가 아니야.'],
     s_voice: ['Voice', '목소리'], who: ['Voice', '누구 목소리'], woman: ['Woman', '여자'], man: ['Man', '남자'], speed: ['Speed', '빠르기'], volume: ['Volume on this phone', '이 폰에서 소리 크기'], chimes: ['Listening sound', '알림 소리'], sample: ['Hear a sample', '들어 보기'],

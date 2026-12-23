@@ -30,3 +30,12 @@ def now_line():
     t = time.localtime()
     return L(f'\nIt is {DAYS[t.tm_wday]}, {MONTHS[t.tm_mon - 1]} {t.tm_mday}, {t.tm_year}, {t.tm_hour % 12 or 12}:{t.tm_min:02} {"AM" if t.tm_hour < 12 else "PM"}.',
              f'\n지금은 {t.tm_year}년 {t.tm_mon}월 {t.tm_mday}일 {"월화수목금토일"[t.tm_wday]}요일 {t.tm_hour}시 {t.tm_min}분이야.')
+
+
+def clock(asked):
+    """시각과 날짜는 AI에게 묻지 않고 시계를 보고 말한다. AI는 예전 대화에 나온 시각을 따라 말할 때가 있다."""
+    t = time.localtime()
+    if re.search(r'time|시', asked.replace('시각', '').lower()):
+        return L(f'It\'s {t.tm_hour % 12 or 12}:{t.tm_min:02} {"AM" if t.tm_hour < 12 else "PM"}.',
+                 f'지금 {"오전" if t.tm_hour < 12 else "오후"} {t.tm_hour % 12 or 12}시{f" {t.tm_min}분" if t.tm_min else ""}이야.')
+    return L(f'It\'s {DAYS[t.tm_wday]}, {MONTHS[t.tm_mon - 1]} {t.tm_mday}.', f'오늘은 {t.tm_mon}월 {t.tm_mday}일 {"월화수목금토일"[t.tm_wday]}요일이야.')

@@ -5,6 +5,8 @@
 VOX is an AI character you talk to from Safari on your iPhone. It answers you and controls your Ubuntu PC for you.
 Speech recognition, conversation, screen analysis and speech synthesis all run on your own PC, and nothing is installed on the iPhone.
 
+![Talking, Task Mode, messages and settings](docs/screens.webp)
+
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
 ## What it can do
@@ -36,21 +38,22 @@ The message button in the bottom bar opens the conversation in either mode.
 - Everything you say or type ends up in the same thread, together with task lists and yes/no questions.
 - Typed messages are answered in text only. If you speak, VOX also answers out loud.
 - Ask a question and you get a full written answer. Ask for something on the PC and VOX does it.
+- Answers are laid out with headings, lists, tables and links, and code has a copy button.
 - Tap the model name at the top to switch models or download a new one.
 
 ## Settings
 
-Open `…` → **Settings**. Changes apply right away and are saved on the PC.
+Open `…` → **Settings**. Changes apply right away and are saved on the PC. VOX stays on screen while you change things, so you can see the result.
 
 | Section | What you can change |
 |---|---|
 | Language | English or Korean |
+| Look | Eye color (the hands, buttons and message bubbles follow it), movement, text size, hands, captions, keeping the phone screen on, when to fall asleep |
 | Voice | 10 voices, speed, volume, listening sound |
 | Listening | Whether to wait for "Hey, Vox", how long to keep listening, how long a pause ends a sentence, laughing along |
 | Answers | Length, mood, your name, how VOX should talk to you |
 | Working on the PC | Automatic Task Mode, asking before every action, search engine |
 | Memory | Whether to remember conversations, view, add or delete memories, erase everything |
-| Look | Eye and hand color, movement, text size, hands, captions, keeping the phone screen on, when to fall asleep |
 | AI model | Which model VOX thinks with |
 | Signing in | How long to stay signed in, new PIN, signing out here or everywhere |
 | This PC | Memory, disk, CPU and graphics card status |
@@ -139,6 +142,7 @@ vox/
   engine.py       Runs a private Ollama instance
   net.py          HTTPS, certificates, ports
 web/              The interface shown on the iPhone
+docs/             Pictures for this page
 ```
 
 ## If you can't connect

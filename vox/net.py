@@ -276,11 +276,11 @@ class Listener:
         loop.remove_reader(conn)
         try:
             first = conn.recv(1, socket.MSG_PEEK)
-            if first == b'\x16':
+            if first == b'\x16' and self.context:
                 await loop.connect_accepted_socket(self.secure, conn, ssl=self.context, ssl_handshake_timeout=15)
-            elif first:
+            elif first and first != b'\x16':
                 await loop.connect_accepted_socket(self.plain, conn)
-            else:
+            else:                               # 아무 말이 없거나, 80번에 HTTPS로 말을 거는 스캐너
                 conn.close()
         except (OSError, asyncio.TimeoutError):
             conn.close()
