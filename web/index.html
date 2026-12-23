@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.svg">
+<title>VOX</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+<header>
+<svg class="word" viewBox="0 0 86 26" role="img" aria-label="VOX" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4 14.5 22 25 4 M62 4 81 22 M81 4 62 22"/>
+<rect x="32" y="3" width="22" height="20" rx="10"/>
+</svg>
+<button id="sound" aria-label="목소리 끄기" hidden>
+<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.8 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 10 5 5m-5 0 5-5"/></svg>
+</button>
+</header>
+<button id="face" aria-label="복스 깨우기" disabled><canvas aria-hidden="true"></canvas></button>
+<div id="base">
+<div class="caption" id="caption" role="status" aria-live="polite"></div>
+<form id="pair" hidden>
+<label for="code">PC에 표시된 PIN</label>
+<div class="line">
+<input id="code" type="password" aria-label="PIN 4자리" pattern="[0-9]{4}" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="go" placeholder="••••" required>
+<button aria-label="연결" class="send"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+</div>
+</form>
+<div id="commands" hidden>
+<button id="sleep" aria-label="잠자기"><svg viewBox="0 0 24 24"><path d="M20.2 14.2A8.6 8.6 0 0 1 9.8 3.8a8.6 8.6 0 1 0 10.4 10.4Z"/></svg></button>
+<button id="mic" aria-label="마이크 켜기">
+<svg viewBox="0 0 24 24" class="plain"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3.5"/></svg>
+<span id="bars" hidden><i></i><i></i><i></i><i></i><i></i></span>
+</button>
+<button id="type" aria-label="키보드로 입력"><svg viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5.5 9h.01M9.8 9h.01M14.2 9h.01M18.5 9h.01M5.5 12h.01M9.8 12h.01M14.2 12h.01M18.5 12h.01M8.5 15.4h7"/></svg></button>
+</div>
+<form id="composer" hidden>
+<button id="back" type="button" aria-label="입력 닫기"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+<input id="question" type="text" aria-label="명령이나 질문" placeholder="복스에게 말하기" maxlength="800" enterkeyhint="send" autocomplete="off" required>
+<button class="send" aria-label="보내기"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+</form>
+<section id="approval" aria-label="작업 확인" hidden>
+<div id="steps"></div><small id="warning"></small>
+<div><button id="cancel">취소</button><button id="allow">실행</button></div>
+</section>
+<div id="preview" hidden><button id="prev" aria-label="이전 표정">‹</button><output></output><button id="next" aria-label="다음 표정">›</button></div>
+</div>
+</main>
+<script src="face.js"></script><script src="main.js"></script>
+</body>
+</html>
