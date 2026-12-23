@@ -15,6 +15,8 @@ from pathlib import Path
 
 import aiohttp
 
+from .brain import ToolError
+
 
 def _follow_parent():
     ctypes.CDLL(None).prctl(1, signal.SIGTERM)      # VOX가 갑자기 죽어도 혼자 남지 않게
@@ -38,6 +40,17 @@ class Engine:
             except (OSError, ValueError, KeyError):
                 pass
         return self.home / 'models'
+
+    async def installer(self):
+        """새 모델을 받아 줄 Ollama 주소. 공용 폴더에는 원래 깔려 있던 Ollama 서비스만 쓸 수 있어서 그쪽에 부탁한다."""
+        if self.store() == self.home / 'models' or os.access(self.store() / 'blobs', os.W_OK):
+            return self.url
+        base = 'http://127.0.0.1:11434'
+        try:
+            async with aiohttp.ClientSession(trust_env=False) as http, http.get(base + '/api/version', timeout=aiohttp.ClientTimeout(total=4)):
+                return base
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            raise ToolError('모델 폴더에 쓰려면 Ollama 서비스가 켜져 있어야 해. PC에서 sudo systemctl start ollama 를 실행해 줘.') from e
 
     def start(self):
         exe = shutil.which('ollama', path=f'{self.home}/ollama/bin:' + os.environ.get('PATH', ''))

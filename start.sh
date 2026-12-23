@@ -19,7 +19,7 @@ flock -n 9 || die 'VOX가 이미 켜져 있어.'
 # ── 1. 우분투 패키지
 need=()
 for p in python3-venv python3-gi gir1.2-glib-2.0 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-pipewire \
-         python3-miniupnpc wireplumber libglib2.0-bin xdg-user-dirs curl ca-certificates zstd iproute2; do
+         python3-miniupnpc wireplumber libglib2.0-bin xdg-user-dirs curl ca-certificates zstd iproute2 tmux; do
   [[ "$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)" == 'install ok installed' ]] || need+=("$p")
 done
 if (( ${#need[@]} )); then

@@ -21,6 +21,8 @@ gi.require_version('Gst', '1.0')
 from gi.repository import Gio, GLib, Gst  # noqa: E402
 from PIL import Image, ImageChops  # noqa: E402
 
+from .terminal import Terminal  # noqa: E402
+
 V = GLib.Variant
 RD, SC = 'org.gnome.Mutter.RemoteDesktop', 'org.gnome.Mutter.ScreenCast'
 IDLE_CLOSE = 90     # 마지막 조작 뒤 이만큼 지나면 화면·입력 세션을 닫는다
@@ -330,6 +332,7 @@ class Desktop:
         self.windows = Windows(self.screen.bus)
         self.home = Path.home().resolve()
         self.protect = [Path(p).resolve() for p in protect]
+        self.terminal = Terminal(self.clean_env(), self.home)
         self.inhibit()
 
     def inhibit(self):
@@ -406,11 +409,14 @@ class Desktop:
         return f'{title} 켜짐'
 
     @staticmethod
+    def clean_env():
+        return {k: v for k, v in os.environ.items() if not k.startswith(('VOX_', 'PYTHON', 'OLLAMA', 'TMUX', 'CLAUDE')) and k not in ('VIRTUAL_ENV', 'LD_LIBRARY_PATH')}
+
+    @staticmethod
     def launch(app, uris=()):
         """VOX와 분리해서 실행한다. VOX를 꺼도 켜 둔 앱은 그대로 남는다."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith(('VOX_', 'PYTHON', 'OLLAMA')) and k not in ('VIRTUAL_ENV', 'LD_LIBRARY_PATH')}
         proc = subprocess.Popen(['gio', 'launch', app.get_filename(), *uris], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True, env=env, cwd=Path.home())
+                                stderr=subprocess.DEVNULL, start_new_session=True, env=Desktop.clean_env(), cwd=Path.home())
         try:
             if proc.wait(8):
                 raise ToolError(f'{app.get_display_name()} 실행에 실패했어.')

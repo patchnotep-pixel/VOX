@@ -15,6 +15,7 @@ from .brain import EYES, MIND, Brain
 from .desktop import Desktop
 from .engine import Engine
 from .memory import Memory
+from .models import Library
 from .speech import Speech
 
 HOME = Path(os.getenv('VOX_HOME', Path.home() / '.local/share/vox'))
@@ -130,8 +131,8 @@ async def main():
     desktop = await asyncio.to_thread(Desktop, [Path(__file__).resolve().parent.parent, HOME])
     engine = Engine(HOME, (MIND, EYES))
     speech, brain = Speech(), Brain(desktop, Memory(HOME / 'memory.db'), engine.url)
-    gate, talk = Gate(), Talk(speech, brain)
-    speech.load(log)
+    gate, talk = Gate(), Talk(speech, brain, Library(engine, HOME))
+    speech.load(log, HOME)
 
     async def warm():
         await brain.warm()

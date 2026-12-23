@@ -15,7 +15,7 @@ function layout() {
   // 자막과 버튼은 얼굴 아래쪽과 조금 겹쳐도 괜찮아서 그만큼 크게 앉는다
   face.sit({left: r.left, top: r.top, width: r.width, height: Math.max(90, r.height + (side ? 0 : 8))});
 }
-new ResizeObserver(layout).observe($('panel'));
+new ResizeObserver(() => { body.style.setProperty('--foot', $('panel').offsetHeight + 'px'); layout(); }).observe($('panel'));
 for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, layout);
 addEventListener('resize', layout);
 
@@ -37,7 +37,7 @@ if (location.search === '?preview') {
 }
 
 // ------------------------------------------------ 소리 내기
-let ctx, out, meter, clips = [], speech = null;
+let ctx, out, meter, clips = [], speech = null, giggling = -1e4;
 function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
@@ -65,6 +65,11 @@ const wave = new Float32Array(512);
 })();
 async function sound(buf) {
   const head = new DataView(buf), id = head.getUint32(0), end = head.getUint8(5) === 1, me = speech;
+  if (id === 0xffffffff) {                              // 따라 웃는 소리
+    if (ctx?.state !== 'running' || quietVoice || speech) return;
+    const clip = await ctx.decodeAudioData(buf.slice(6)).catch(() => null); if (!clip) return;
+    const n = ctx.createBufferSource(); n.buffer = clip; n.connect(out.input); clips.push(n); n.onended = () => { clips = clips.filter(c => c !== n); if (!clips.length) face.react(0); }; n.start(); return;
+  }
   if (!me || me.id !== id) return;
   const order = me.chain = me.chain.then(async () => {
     let clip = null;
@@ -144,7 +149,7 @@ function connect() {
   sock.onmessage = e => { if (sock !== ws) return; sock.seen = now(); typeof e.data === 'string' ? told(JSON.parse(e.data)) : sound(e.data); };
   sock.onclose = async () => {
     clearTimeout(slow); if (sock !== ws || closing) return;
-    const was = linked; linked = false; hush(); asking = null;
+    const was = linked; linked = false; body.classList.remove('on'); hush(); asking = null;
     if (!opened && !was && !(await alive())) { tries++; }
     else if (!opened) { const ok = await alive(); if (ok) { pin(); return; } tries++; }   // 서버는 살아 있는데 거절 = 로그인 필요
     if (was) { face.set('disconnected'); say('PC랑 연결이 끊겼어. 다시 잡는 중이야.', {dim: true}); }
@@ -159,11 +164,39 @@ setInterval(() => {
   send({t: 'ping'});
 }, 5000);
 
+// ------------------------------------------------ Task Mode / Normal Mode
+let side = 'normal';
+function setSide(name) {
+  if (side !== name) { if ($('models').classList.contains('open')) chat.close(); $('say').blur(); }
+  side = name; body.dataset.side = name; $('tasks').setAttribute('aria-hidden', name !== 'task');
+  for (const b of $('menu').querySelectorAll('button')) b.setAttribute('aria-checked', b.dataset.pick === name);
+  layout();
+}
+function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
+function tasks(items) {
+  const list = $('list'), fresh = items.length < list.children.length || items.some((x, i) => list.children[i] && list.children[i].dataset.text !== x.text);
+  if (fresh) list.replaceChildren();
+  items.forEach((x, i) => {
+    let li = list.children[i];
+    if (!li) { li = document.createElement('li'); li.dataset.text = x.text; const s = document.createElement('span'); s.append(x.text, document.createElement('small')); li.append(document.createElement('i'), s); list.append(li); }
+    if (li.className !== x.state && x.state === 'doing') setTimeout(() => li.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 60);
+    li.className = x.state; li.querySelector('small').textContent = x.note || '';
+    li.setAttribute('aria-label', `${x.text}, ${{todo: '할 예정', doing: '하는 중', done: '끝남', fail: '막힘', wait: '네 차례'}[x.state]}`);
+  });
+}
+$('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'task') face.look(.9, -.2); };
+document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
+let shield = -1e4, swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
+$('tasks').addEventListener('pointerdown', e => { swipe = {x: e.clientX, y: e.clientY}; });
+$('tasks').addEventListener('pointermove', e => { if (swipe && e.clientX - swipe.x > 70 && Math.abs(e.clientY - swipe.y) < 40) { swipe = null; setSide('normal'); send({t: 'mode', mode: 'normal'}); } });
+
 // ------------------------------------------------ PC가 알려 준 것
 function told(m) {
+  if (side === 'chat' || ['hello', 'chat', 'models', 'pull', 'warming'].includes(m.t)) chat.told(m);
   if (m.t === 'hello') {
-    const first = !linked; linked = true; tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice});
-    mode('home'); stir(); say();
+    const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice});
+    mode('home'); stir(); say(); setSide(m.mode || 'normal'); tasks(m.tasks || []);
     if (first) greet(m.busy);
   } else if (m.t === 'state') {
     server = m.s; if (m.s !== 'sleeping') asleep = false; stir();
@@ -184,8 +217,11 @@ function told(m) {
     const n = face.state; setTimeout(() => { if (server === 'idle' && face.state === n) rest(); }, 1500);
     clearTimeout(capTimer); capTimer = setTimeout(() => { if (server === 'idle') { caption.classList.add('gone'); capTimer = setTimeout(() => say(), 350); } }, 9000 + caption.textContent.length * 60);
   } else if (m.t === 'confirm') { asking = m.id; stir(); say(m.text); mode('ask'); face.set('confirmation'); }
-  else if (m.t === 'confirmed') { asking = null; mode('home'); }
+  else if (m.t === 'confirmed') { asking = null; mode('home'); say(); }
   else if (m.t === 'quiet') hush();
+  else if (m.t === 'mode') setSide(m.mode);
+  else if (m.t === 'tasks') { tasks(m.tasks); if (!speech && m.tasks.some(x => x.state === 'doing')) face.look(.8, -.3); }
+  else if (m.t === 'laugh') { stir(); asleep = false; if (!speech && !asking) { face.set('laughing'); giggling = now(); setTimeout(() => face.state === 'laughing' && now() - giggling > 1900 && rest(), 2300); } }
   else if (m.t === 'hint') say(m.text, {dim: true, ms: 4000});
   else if (m.t === 'pong') {
     const was = ready; ready = m.ready;
@@ -202,7 +238,7 @@ async function greet(busy) {
   else say(ready.hear === 'ready' ? '“헤이, 복스”' : ready.hear === 'error' ? '귀가 고장 났어. 글로 써 줘.' : '귀를 준비하고 있어. 조금만 기다려 줘.', {dim: true, ms: 6000});
 }
 function rest() {
-  if (!linked || speech || asking) return;
+  if (!linked || speech || asking || now() - giggling < 1900) return;
   server = 'idle';
   face.set(asleep ? 'sleeping' : openUntil > now() && stream ? 'listening' : stream ? 'idle' : 'muted');
 }
@@ -247,7 +283,7 @@ addEventListener('keydown', e => { if (body.dataset.mode === 'pin') { if (/^\d$/
 // ------------------------------------------------ 손길
 let taps = [];
 $('face').onclick = async e => {
-  if (!linked) return;
+  if (!linked || now() - shield < 500) return;
   audio(); keepOn(); stir();
   if (body.dataset.mode === 'write') { closeWrite(); return; }
   if (asking) return;
@@ -263,7 +299,7 @@ $('sound').onclick = () => { audio(); stir(); quietVoice = !quietVoice; $('sound
 function closeWrite() { $('line').blur(); mode('home'); rest(); }
 $('type').onclick = () => { audio(); stir(); if (body.dataset.mode === 'write') return closeWrite(); mode('write'); $('line').focus(); face.set('curious'); };
 $('write').onsubmit = e => { e.preventDefault(); const text = $('line').value.trim(); if (!text) return closeWrite(); audio(); $('line').value = ''; $('line').blur(); mode('home'); send({t: 'text', text}); };
-$('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); } };
+$('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); asking = null; hush(); say(); mode('home'); face.set('thinking'); } };
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { wantMic = wantMic && (!!stream || starting || !ctx); micOff(); hush(); face.set('shutdown'); }
@@ -272,5 +308,8 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
+chat.init({send, audio: () => { audio(); keepOn(); stir(); }});
+$('say').addEventListener('focus', () => { if (matchMedia('(hover:none)').matches) body.classList.add('typing'); layout(); });
+$('say').addEventListener('blur', () => { body.classList.remove('typing'); layout(); });
 layout(); setTimeout(connect, 900);
 })();
