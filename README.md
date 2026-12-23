@@ -1,67 +1,155 @@
 # VOX
 
-아이폰 Safari로 말을 걸면 대답하고, 우분투 PC를 대신 조작해 주는 캐릭터야. AI는 전부 네 PC 안에서만 돌아.
+[한국어](README.ko.md)
 
-## 쓰는 법
+VOX is an AI character you talk to from Safari on your iPhone. It answers you and controls your Ubuntu PC for you.
+Speech recognition, conversation, screen analysis and speech synthesis all run on your own PC, and nothing is installed on the iPhone.
 
-1. 우분투 바탕화면에 로그인한 상태에서 터미널을 열고 `./start.sh`
-2. 터미널에 뜬 주소를 아이폰 Safari 주소창에 입력해. `https://`는 안 쳐도 돼.
-3. 터미널에 뜬 PIN 네 자리를 누르고, 마이크를 허용하면 끝.
-4. “헤이, 복스” 하고 불러. 대답한 뒤에는 잠깐 동안 다시 안 불러도 이어서 들어.
+VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
-아이폰에는 아무것도 설치하지 않아. 끌 때는 터미널에서 Ctrl+C.
+## What it can do
 
-처음 실행할 때는 PC 암호를 한 번 묻고, 모델까지 약 10GB를 받아. 그래픽카드 준비 때문에 처음 한 번은 첫 대답까지 몇 분 더 걸릴 수 있어.
+| Feature | Example |
+|---|---|
+| Voice chat | Say "Hey, Vox", then just talk |
+| Control apps | "What's 12 times 34 on the calculator?" |
+| Music and video | "Play some jazz on YouTube", "Turn the volume down" |
+| See and use the screen | "What's on my screen?", "Click the login button" |
+| Files and notes | "Make a shopping note on the desktop with milk and eggs" |
+| Memory | "Remember that I love ramen" |
+| Terminal and Claude Code | "Open Claude in the terminal, finish the setup and ask it to build a to-do app" |
 
-## 이런 걸 시킬 수 있어
+VOX also laughs along when it hears you laugh. It uses the microphone for this, not the camera.
 
-- “유튜브에서 아이유 노래 틀어줘”, “멈춰줘”, “소리 줄여줘”
-- “계산기 켜서 12 곱하기 34 해줘”, “메모장에 오늘 회의 세 시라고 적어줘”
-- “지금 화면에 뭐 떠 있어?”, “로그인 버튼 눌러줘”, “아래로 내려줘”
-- “바탕화면에 장보기 메모 만들어줘. 우유랑 계란”, “장보기 메모에 두부도 추가해줘”
-- “내일 서울 날씨 어때?”, “나 떡볶이 좋아하는 거 기억해”
+## Three modes
 
-길고 복잡한 부탁도 돼.
+Switch between them with the `…` button.
 
-- “터미널로 클로드 켜고 셋업 마치고 할 일 관리 앱 만들어 달라고 입력해줘”
-- “계산기 켜고 다운로드 폴더 목록 보여준 다음 바탕화면에 할 일 메모 만들어줘. 운동이랑 독서”
-- “클로드가 뭐라고 했어?”, “클로드한테 파란색으로 해 달라고 해”, “터미널에서 파이썬 버전 확인해줘”
+- **Normal Mode**: the default screen for talking and controlling the PC.
+- **Task Mode**: splits a complex request into a task list and works through it one by one. VOX switches to it automatically when a request is complex. You can add more tasks while it works. If it gets stuck, it pauses, and you can say "continue" to resume.
+- **Chat Mode**: a text screen for longer conversations. You can switch models or download new ones right there. It does not control the PC.
 
-이런 부탁은 저절로 **Task Mode**가 돼. 오른쪽에서 패널이 나오고, 할 일이 하나씩 적히고 지워져. `…` 버튼으로 직접 바꿔도 돼. 하는 중에 더 시키면 목록 끝에 붙고, 막히면 멈춰서 이유를 알려 줘. 해결한 다음 “계속해”라고 하면 그 자리부터 이어서 해.
+## Settings
 
-`…` 버튼에는 모드가 세 개 있어.
+Open `…` → **Settings**. Changes apply right away and are saved on the PC.
 
-- **Normal Mode**: 평소처럼 말하고 시키는 화면
-- **Task Mode**: 할 일 패널이 같이 보이는 화면
-- **Chat Mode**: 글로 길게 이야기하는 화면. PC는 조작하지 않아.
+| Section | What you can change |
+|---|---|
+| Language | English or Korean |
+| Voice | 10 voices, speed, volume, listening sound |
+| Listening | Whether to wait for "Hey, Vox", how long to keep listening, how long a pause ends a sentence, laughing along |
+| Answers | Length, mood, your name, how VOX should talk to you |
+| Working on the PC | Automatic Task Mode, asking before every action, search engine |
+| Memory | Whether to remember conversations, view, add or delete memories, erase everything |
+| Look | Eye color, movement, text size, hands, captions, keeping the phone screen on, when to fall asleep |
+| Chat Mode | Which model to chat with |
+| Signing in | How long to stay signed in, new PIN, signing out here or everywhere |
+| This PC | Memory, disk, CPU and graphics card status |
 
-Chat Mode에서 왼쪽 위 모델 이름을 누르면 다른 모델로 바꾸거나 새로 받을 수 있어. 목록에 없는 건 [ollama.com](https://ollama.com/library)에 있는 이름을 그대로 쓰면 돼. 받는 동안 화면을 닫아도 PC에서는 계속 받아. 바꾼 모델은 Chat Mode에서만 쓰고, PC를 조작할 때는 원래 모델을 써. 그래픽 메모리가 작으면 모델을 바꿀 때 10~30초 걸려.
+Like VOX? **Star on GitHub** is at the top of Settings.
 
-네가 웃으면 따라 웃어. 카메라가 아니라 마이크로 웃음소리를 듣는 거라, 소리 없이 웃으면 몰라.
+## Requirements
 
-PC 끄기, 파일 버리기, 결제·삭제·전송 버튼 누르기처럼 되돌리기 어려운 일은 먼저 물어보고, 네가 “응”이라고 하거나 확인을 눌러야 해.
+- Ubuntu desktop (GNOME) on a 64-bit Intel or AMD PC
+- An NVIDIA graphics card is recommended (developed and tested with 8 GB)
+- 16 GB of RAM recommended, and about 10 GB of disk space for the models
+- To connect from outside your network: a public IP address, or port forwarding for TCP 80 and 1234
 
-## 접속이 안 될 때
+## Install and run
 
-터미널에 이유와 고칠 방법이 그대로 나와. 자주 있는 경우는 이래.
+```bash
+git clone https://github.com/YOUR_ID/VOX.git
+cd VOX
+./start.sh
+```
 
-- **PC가 공유기 뒤에 있을 때**: 자동으로 포트를 열어 봐. 안 되면 공유기의 포트포워딩에서 TCP 80과 1234를 이 PC로 보내면 돼.
-- **통신사가 공인 IP를 안 줄 때(CGNAT)**: 바깥에서 들어올 길이 없어서 프로그램만으로는 해결이 안 돼. 통신사에 공인 IP를 요청해야 해.
-- **화면이 잠겼을 때**: 대화는 되지만 PC 조작은 안 돼.
+`start.sh` installs the packages and models it needs. It asks for your PC password on the first run.
 
-## 알아 두면 좋은 것
+1. Type the address shown in the terminal into Safari on your iPhone.
+2. Enter the four-digit PIN shown in the terminal and allow the microphone.
+3. Say "Hey, Vox".
 
-- 보안 인증서는 Let's Encrypt에서 PC의 IP로 6일짜리를 받고 알아서 갱신해. 실행하면 [Let's Encrypt 약관](https://letsencrypt.org/repository/)에 동의하는 거고, 이 IP로 인증서를 받았다는 기록은 누구나 볼 수 있게 공개돼.
-- PIN은 켤 때마다 바뀌어. 다섯 번 틀리면 1분, 그다음부터는 점점 오래 잠겨.
-- 우분투 기본 데스크톱(GNOME)이 필요해. 화면을 보거나 조작하는 동안에는 위쪽 막대에 주황색 화면 공유 표시가 떠.
-- 녹음은 저장하지 않아. 대화와 기억은 `~/.local/share/vox/memory.db`에만 있고, “기억 전부 지워줘”라고 하면 지워져.
-- 클로드 로그인과 비밀번호는 VOX가 입력하지 않아. 그 화면이 나오면 너한테 넘겨.
-- 클로드 코드는 처음 켜면 웬만한 작업을 묻지 않고 하는 “auto mode”가 기본이야. 하나하나 허락하고 싶으면 클로드 화면에서 Shift+Tab으로 바꿔. 그러면 VOX가 클로드의 질문을 너한테 전해 줘.
-- 이 PC에서만 시험하려면 `./start.sh --local`
+To try it on the PC only, run `./start.sh --local`. Press Ctrl+C in the terminal to stop VOX.
 
-## 지우기
+## Security
+
+- The site is served over HTTPS only. The certificate comes from Let's Encrypt and renews automatically.
+- The PIN changes every time VOX starts. Five wrong attempts lock login for 1 minute, and the lock grows to as long as 12 hours if the attempts continue.
+- Nobody can control the PC without logging in.
+- VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
+- VOX never fills in password or login screens in the terminal. It hands them to you.
+
+> [!WARNING]
+> VOX opens a page to the internet that can control your PC. Don't share your PIN, and turn VOX off when you aren't using it. The record that a certificate was issued for your public IP address is visible to anyone.
+
+## Privacy
+
+- Voice recordings are not saved.
+- Conversations and memories are stored only on your PC, in `~/.local/share/vox/memory.db`. To delete them, say "erase your memory" or use **Settings** → **Memory**. Settings are in `settings.json` in the same folder.
+- VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, and do things you ask for, such as a web search or YouTube.
+- Programs that VOX opens for you, such as Claude Code, talk to their own servers.
+
+## Built with
+
+| Role | Technology |
+|---|---|
+| Conversation and planning | Ollama, `gemma4:e2b` |
+| Screen analysis | Ollama, `qwen3.5:4b` |
+| Speech recognition | faster-whisper, Silero VAD |
+| Speech synthesis | Supertonic |
+| Laughter detection | YAMNet (ONNX) |
+| Server | Python, aiohttp, WebSocket |
+| Interface | HTML, CSS, JavaScript (no framework) |
+| Font | [Inter](https://rsms.me/inter/) (SIL Open Font License, included in `web/`) |
+| Terminal control | tmux |
+
+## Environment variables
+
+| Name | Default | Description |
+|---|---|---|
+| `VOX_MODEL` | `gemma4:e2b` | Model for conversation and planning |
+| `VOX_EYES` | `qwen3.5:4b` | Model that looks at the screen |
+| `VOX_HOME` | `~/.local/share/vox` | Folder for models and memories |
+
+## Project structure
 
 ```
+start.sh          Install and run
+vox/
+  __main__.py     Entry point
+  app.py          Login, conversation flow, web server
+  brain.py        Understands requests, splits tasks, runs them
+  desktop.py      Apps, windows, mouse, keyboard, files
+  terminal.py     Terminal and Claude Code control
+  models.py       Chat Mode, switching and installing models
+  en.py, ko.py    Prompts, word patterns and replies in each language
+  lang.py         Current language
+  settings.py     Settings and their allowed values
+  speech.py       Speech recognition, speech synthesis, laughter detection
+  memory.py       Memory
+  engine.py       Runs a private Ollama instance
+  net.py          HTTPS, certificates, ports
+web/              The interface shown on the iPhone
+```
+
+## If you can't connect
+
+The terminal shows the reason and how to fix it. Common cases:
+
+- **The PC is behind a router**: VOX tries to open the ports by itself. If that fails, forward TCP 80 and 1234 to the PC in the router settings.
+- **Your internet provider doesn't give you a public IP address (CGNAT)**: there is no way in from outside. Ask the provider for a public IP address.
+- **The microphone doesn't work**: in Safari, tap the button on the left of the address bar → Website Settings → Microphone → Allow.
+
+## Known limits
+
+- While the PC screen is locked, you can talk to VOX but it can't control the PC.
+- With 8 GB of graphics memory, switching models in Chat Mode takes about 10 to 30 seconds.
+- VOX uses small local models, so it sometimes misunderstands requests.
+
+## Uninstall
+
+```bash
 rm -rf ~/.local/share/vox
-sudo rm -f /etc/sysctl.d/60-vox.conf && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024
+sudo rm -f /etc/sysctl.d/60-vox.conf
+sudo sysctl net.ipv4.ip_unprivileged_port_start=1024
 ```

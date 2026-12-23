@@ -3,11 +3,13 @@
 const face = (() => {
   const canvas = document.getElementById('face'), g = canvas.getContext('2d');
   const hands = new Image(); hands.src = 'hands.webp';
+  const cover = new Image(); cover.src = 'cover.webp';        // 손등이 앞을 보는 손을 3D로 찍은 것. 손가락을 오므린 장면부터 벌린 장면까지 17장이 가로로 이어져 있다.
   const {sin, cos, abs, max, min, PI, random} = Math;
 
   // w 너비, h 높이, bend 웃는 휘어짐(+)·처짐(-), tilt 기울기(+ 화남, - 슬픔), y 눈별 높이, 왼쪽과 오른쪽
   // x·Y 시선, light 밝기, 손: hy 높이(+위), hx 벌어짐, hr 회전, dl·dr 왼손·오른손만 따로 드는 높이
-  const base = {wl: 100, hl: 200, wr: 100, hr: 200, bend: 0, tl: 0, tr: 0, yl: 0, yr: 0, x: 0, Y: 0, light: 1, hy: 0, hx: 0, hr2: 0, dl: 0, dr: 0};
+  const base = {wl: 100, hl: 200, wr: 100, hr: 200, bend: 0, tl: 0, tr: 0, yl: 0, yr: 0, x: 0, Y: 0, light: 1, hy: 0, hx: 0, hr2: 0, dl: 0, dr: 0,
+    up: 0, sl: 0, sr: 0};                 // 눈 가리는 손이 올라온 정도, 왼손·오른손 손가락 벌리기
   const eyes = (w, h, more) => ({wl: w, wr: w, hl: h, hr: h, ...more});
   const tilt = t => ({tl: t, tr: t});
   const states = {
@@ -36,11 +38,12 @@ const face = (() => {
     error: eyes(106, 62, {...tilt(-.26), Y: 14, light: .82, hy: -10, hx: 14}),
     confirmation: {wl: 102, hl: 204, wr: 100, hr: 168, tl: -.04, tr: -.04, yl: -14, yr: 10, hy: 20, hx: 26},
     muted: eyes(100, 168, {Y: 8, light: .86, hy: -6}),
+    peeking: eyes(108, 152, {Y: -9, up: 1}),      // 비밀번호를 칠 때: 눈을 가리고 손가락 사이로 훔쳐본다
     shutdown: eyes(120, 2, {Y: 16, light: 0, hy: -120}),
   };
   const QUICK = {blink: 1, wake: 1, surprised: 1, laughing: 1};
   const LIDS_SHUT = new Set(['sleeping', 'shutdown', 'happy', 'laughing', 'connecting', 'booting', 'disconnected', 'blink']);
-  const WANDER = {idle: 1, muted: 1, listening: .35, speaking: .5, confirmation: .3, bored: .8, tired: .4, curious: .7, booting: 0};
+  const WANDER = {idle: 1, muted: 1, listening: .35, speaking: .5, confirmation: .3, bored: .8, tired: .4, curious: .7, booting: 0, peeking: .55};
 
   let state = 'booting', since = 0, last = 0, now = 0;
   let level = 0, voice = 0;                       // 소리 크기, 부드럽게 만든 값
@@ -49,7 +52,10 @@ const face = (() => {
   const pose = {...base, ...states.booting, hl: 8, hr: 8, light: 0, hy: -90}, speed = {};
   for (const k in pose) speed[k] = 0;
   const seat = {x: 0, y: 0, s: 0}, want = {x: 0, y: 0, s: 1}; let placed = false;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .3 : 1;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pinched = -1e4, calm = still ? .3 : 1, handed = 1, showHands = true, dye = ['#00c7ff', '#0081ff', '#003bff'];
+  // 설정에서 고를 수 있는 눈 색. 처음 색은 원래 캐릭터 그대로.
+  const DYES = {blue: dye, mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6']};
 
   function set(name) {
     if (!states[name] || name === state) return;
@@ -73,15 +79,25 @@ const face = (() => {
     }
     g.closePath();
     const paint = g.createLinearGradient(0, -100, 0, 100);
-    paint.addColorStop(0, '#00c7ff'); paint.addColorStop(.5, '#0081ff'); paint.addColorStop(1, '#003bff');
+    dye.forEach((c, i) => paint.addColorStop(i / 2, c));
     g.globalAlpha = min(1, light); g.fillStyle = paint; g.fill(); g.restore();
   }
 
   function hand(side, x, y, turn, squash, light) {
     if (!hands.naturalWidth || light < .01) return;
     g.save(); g.globalAlpha = min(1, light); g.translate(x, y); g.rotate(turn); g.scale(1 + squash * .5, 1 - squash);
-    g.drawImage(hands, side < 0 ? 330 : 914, 535, 450, 305, -137, -93, 274, 186);
-    g.restore();
+    g.drawImage(hands, side < 0 ? 330 : 914, 535, 450, 305, -137, -93, 274, 186); g.restore();
+  }
+
+  // 눈을 가리는 손. 벌어진 정도에 맞는 두 장면을 섞어서 손가락이 부드럽게 움직인다.
+  const SHOTS = 17, blend = document.createElement('canvas'), b = blend.getContext('2d');
+  function shade(side, x, y, turn, spread, light) {
+    if (!cover.naturalWidth || light < .01) return;
+    const w = cover.naturalWidth / SHOTS, h = cover.naturalHeight, at = max(0, min(1, spread)) * (SHOTS - 1), n = min(SHOTS - 2, Math.floor(at)), part = at - n;
+    if (blend.width !== w) { blend.width = w; blend.height = h; }
+    b.globalCompositeOperation = 'copy'; b.globalAlpha = 1 - part; b.drawImage(cover, n * w, 0, w, h, 0, 0, w, h);
+    b.globalCompositeOperation = 'lighter'; b.globalAlpha = part; b.drawImage(cover, (n + 1) * w, 0, w, h, 0, 0, w, h);
+    g.save(); g.globalAlpha = min(1, light); g.translate(x, y); g.rotate(turn); g.scale(-side, 1); g.drawImage(blend, -150, -145, 300, 290); g.restore();
   }
 
   function frame(ms) {
@@ -129,6 +145,12 @@ const face = (() => {
     else if (state === 'wake' || state === 'surprised') bob = -sin(min(PI, u * 7)) * 30 * m;
     else if (state === 'booting') { const open = min(1, max(0, u * 1.5 - .3)); to.hl = to.hr = 8 + 188 * open * open * (3 - 2 * open); to.wl = to.wr = 70 + 30 * open; to.light = min(1, u * 1.6); }
     else if (state === 'confirmation') { to.hr += sin(u * 2.6) * 7; to.hy += sin(u * 2.6) * 5; }
+    else if (state === 'peeking') {
+      // 가리자마자 슬쩍 벌려서 훔쳐보고, 번호를 누르면 화들짝 오므린다
+      const shy = (ms - pinched) / 1000, dare = max(0, min(1, (min(shy - .28, u - .5)) / .3));
+      const more = .72 + .28 * sin(u * 1.1); to.sl = dare * more; to.sr = dare * (.5 + .4 * sin(u * .83 + 2)); to.hl -= (1 - dare) * 40; to.hr -= (1 - dare) * 40;
+      to.dl += sin(u * 1.9) * 3; to.dr += sin(u * 1.9 + 1) * 3; if (shy < .22) bob = -10 * m;
+    }
     else if (state === 'sleeping') { to.Y += sin(t * 1.25) * 9; to.hl += sin(t * 1.25) * 3; to.hr += sin(t * 1.25) * 3; }
 
     // 소리에 맞춰 눈이 커지고 몸이 통통 튄다. 어떤 표정으로 말하든 똑같이.
@@ -160,16 +182,24 @@ const face = (() => {
     const far = max(-.09, min(.09, p.x / 900));
     capsule(-140 + ex, ey + p.yl, p.wl * wide * (1 - far), lid(p.hl) * (1 - far), p.bend, p.tl, p.light);
     capsule(140 + ex, ey + p.yr, p.wr * wide * (1 + far), lid(p.hr) * (1 + far), p.bend, -p.tr, p.light);
-    const hx = 186 + p.hx, hy = 246 - p.hy + breath * 5 + bob * .4, sway = sin(t * 1.3) * 3 * m;
-    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl + typeL * 22 + sway, p.hr2 - p.dl * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, min(1, p.light * 1.3));
-    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr + typeR * 22 - sway, p.hr2 + p.dr * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, min(1, p.light * 1.3));
+    handed += ((showHands ? 1 : 0) - handed) * (1 - Math.exp(-dt * 6));
+    // 눈을 가릴 때는 평소 손이 아래로 내려가고, 손등이 보이는 손이 올라온다
+    const up = max(0, p.up), rest = min(1, p.light * 1.3) * handed * max(0, 1 - up * 1.7), hx = 186 + p.hx, hy = 246 - p.hy + breath * 5 + bob * .4 + up * 130, sway = sin(t * 1.3) * 3 * m;
+    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl + typeL * 22 + sway, p.hr2 - p.dl * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, rest);
+    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr + typeR * 22 - sway, p.hr2 + p.dr * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, rest);
+    if (up > .02) {
+      const cy = 46 + (1 - up) * 250 + breath * 2 + bob * .5, seen = min(1, up * 4);
+      shade(-1, -150 + shake * .4, cy - p.dl, .1 - (1 - up) * .35 + sin(t * 1.7) * .012, p.sl, seen); shade(1, 150 + shake * .4, cy - p.dr, -.1 + (1 - up) * .35 + sin(t * 1.7 + 2) * .012, p.sr, seen);
+    }
   }
   requestAnimationFrame(frame);
 
   return {
     set, names: Object.keys(states), get state() { return state; }, get age() { return now - since; },
+    style({eyes, hands: h, motion}) { dye = DYES[eyes] || DYES.blue; showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; },
     react(v) { level = max(0, min(1, v)); },
     look(x, y) { gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
+    pinch() { pinched = now; },
     blink() { blinkAt = now; blinkLen = 150; },
     // 화면에서 비어 있는 자리의 한가운데에 앉는다
     sit(r) {

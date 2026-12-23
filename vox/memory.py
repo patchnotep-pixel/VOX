@@ -5,7 +5,13 @@ import threading
 import time
 
 
+SMALL = set('the and you are was were for that this with have has had not but what when where who why how did does can could would should will your '
+            'my me is it in on at to of an do be so we he she they them his her its am or as if from about tell said say know like just please'.split())
+
+
 class Memory:
+    keep = True                      # 설정에서 끄면 30분 지난 대화를 남기지 않는다
+
     def __init__(self, path):
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.lock = threading.Lock()
@@ -19,6 +25,8 @@ class Memory:
     def add(self, user, vox):
         with self.lock:
             self.db.execute('insert into turn(at,user,vox) values(?,?,?)', (time.time(), user[:1000], vox[:1500]))
+            if not self.keep:
+                self.db.execute('delete from turn where at<?', (time.time() - 1800,))
 
     def remember(self, fact):
         with self.lock:
@@ -29,6 +37,10 @@ class Memory:
         with self.lock:
             return [r[0] for r in self.db.execute('select text from fact order by at desc limit ?', (limit,))]
 
+    def drop(self, fact):
+        with self.lock:
+            self.db.execute('delete from fact where text=?', (fact,))
+
     def recent(self, limit=6, within=1800):
         """방금 하던 대화. 오래 쉬었다 오면 새 대화로 본다."""
         with self.lock:
@@ -38,7 +50,7 @@ class Memory:
 
     def search(self, text, limit=4, before=None):
         """지난 대화에서 낱말이 겹치는 것을 찾는다."""
-        words = [w for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', text)]
+        words = [w for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', text) if w.lower() not in SMALL]
         stems = {re.sub(r'(이었지|였지|이었어|였어|이야|에서|한테|에게|으로|이랑|은|는|이|가|을|를|의|에|도|랑|야|로)$', '', w) or w for w in words}
         stems = [w for w in stems if len(w) >= 2][:8]
         if not stems:

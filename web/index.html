@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
@@ -10,58 +10,66 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <title>VOX</title>
 </head>
 <body data-mode="boot">
-<canvas id="face" role="button" aria-label="복스"></canvas>
+<canvas id="face" role="button" data-l="vox"></canvas>
 <div id="space"></div>
-<div id="thread" role="log" aria-label="대화"></div>
+<div id="thread" role="log" data-l="talk"></div>
 <div id="panel">
   <p id="caption" role="status" aria-live="polite"></p>
-  <div id="pad" aria-label="PIN 입력">
+  <div id="pad" data-l="pin">
     <div id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div id="keys">
       <button>1</button><button>2</button><button>3</button>
       <button>4</button><button>5</button><button>6</button>
       <button>7</button><button>8</button><button>9</button>
       <span></span><button>0</button>
-      <button data-key="back" aria-label="지우기"><svg viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.5l5 5m0-5-5 5"/></svg></button>
+      <button data-key="back" data-l="back"><svg viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.5l5 5m0-5-5 5"/></svg></button>
     </div>
   </div>
-  <div id="ask"><button data-ok="0">아니</button><button data-ok="1">응</button></div>
+  <div id="ask"><button data-ok="0" data-t="no">No</button><button data-ok="1" data-t="yes">Yes</button></div>
   <form id="write">
-    <input id="line" type="text" maxlength="600" enterkeyhint="send" autocomplete="off" autocapitalize="off" aria-label="복스에게 쓰기">
+    <input id="line" type="text" maxlength="600" enterkeyhint="send" autocomplete="off" autocapitalize="off" data-l="line">
   </form>
-  <form id="compose"><textarea id="say" rows="1" maxlength="6000" placeholder="메시지" aria-label="메시지"></textarea><button id="send" aria-label="보내기"><svg viewBox="0 0 24 24"><path class="go" d="M12 19V5.5M6 11l6-6 6 6"/><rect class="halt" x="7" y="7" width="10" height="10" rx="2.5"/></svg></button></form>
+  <form id="compose"><textarea id="say" rows="1" maxlength="6000" data-p="message" data-l="message"></textarea><button id="send" data-l="send"><svg viewBox="0 0 24 24"><path class="go" d="M12 19V5.5M6 11l6-6 6 6"/><rect class="halt" x="7" y="7" width="10" height="10" rx="2.5"/></svg></button></form>
   <nav id="bar">
-    <button id="sound" aria-label="목소리"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
-    <button id="mic" aria-label="마이크"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="off" d="M4 4l16 16"/></svg></button>
-    <button id="type" aria-label="글로 쓰기"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3"/><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8.5 14.5h7"/></svg></button>
-    <button id="more" aria-label="모드 바꾸기" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="dot" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
+    <button id="sound" data-l="voice"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+    <button id="mic" data-l="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="off" d="M4 4l16 16"/></svg></button>
+    <button id="type" data-l="type"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3"/><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8.5 14.5h7"/></svg></button>
+    <button id="more" data-l="more" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="dot" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
   </nav>
 </div>
-<aside id="tasks" class="pane" aria-label="할 일" aria-hidden="true">
+<aside id="tasks" class="pane" data-l="tasks" aria-hidden="true">
   <ol id="list"></ol>
-  <p id="none">시킬 일을 말해 봐.<br>여기에 하나씩 적어 둘게.</p>
+  <p id="none" data-t="none"></p>
 </aside>
 <div id="menu" class="pane" role="menu" aria-hidden="true">
   <button role="menuitemradio" data-pick="task">Task Mode<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
   <button role="menuitemradio" data-pick="normal">Normal Mode<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
   <button role="menuitemradio" data-pick="chat">Chat Mode<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+  <button id="toset" role="menuitem"><span data-t="settings">Settings</span><svg viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
 </div>
+<section id="settings" class="pane" role="dialog" aria-modal="true" aria-labelledby="settitle" aria-hidden="true">
+  <header><h1 id="settitle" data-t="settings">Settings</h1><button id="shut" type="button" data-l="close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button></header>
+  <div id="rows"></div>
+</section>
 <button id="model" class="pane" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
-<button id="fresh" class="pane" aria-label="새 대화"><svg viewBox="0 0 24 24"><path d="M12 5H7.5A2.5 2.5 0 0 0 5 7.5v9A2.5 2.5 0 0 0 7.5 19h9a2.5 2.5 0 0 0 2.5-2.5V12M10 14l.6-2.6L18 4l2 2-7.4 7.4z"/></svg></button>
-<div id="models" class="pane" role="dialog" aria-label="모델" aria-hidden="true">
-  <div id="have" role="radiogroup" aria-label="깔려 있는 모델"></div>
-  <div id="pull" hidden><div><span></span><small></small></div><button id="cancel" type="button">그만</button><b><i></i></b></div>
-  <h2>새로 받기</h2>
+<button id="fresh" class="pane" data-l="fresh"><svg viewBox="0 0 24 24"><path d="M12 5H7.5A2.5 2.5 0 0 0 5 7.5v9A2.5 2.5 0 0 0 7.5 19h9a2.5 2.5 0 0 0 2.5-2.5V12M10 14l.6-2.6L18 4l2 2-7.4 7.4z"/></svg></button>
+<div id="models" class="pane" role="dialog" data-l="model" aria-hidden="true">
+  <div id="have" role="radiogroup" data-l="have"></div>
+  <div id="pull" hidden><div><span></span><small></small></div><button id="cancel" type="button" data-t="cancel">Cancel</button><b><i></i></b></div>
+  <h2 data-t="get">Get a new one</h2>
   <div id="offer"></div>
-  <form id="get"><input id="which" type="text" maxlength="160" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="다른 모델 이름" aria-label="받을 모델 이름"><button>받기</button></form>
+  <form id="get"><input id="which" type="text" maxlength="160" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-p="which" data-l="which"><button data-t="pull">Get</button></form>
   <p id="pullnote" role="status"></p>
 </div>
+<script src="lang.js"></script>
 <script src="face.js"></script>
 <script src="chat.js"></script>
+<script src="settings.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

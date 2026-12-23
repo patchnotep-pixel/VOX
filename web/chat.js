@@ -28,7 +28,7 @@ const chat = (() => {
     const stick = near(), d = el('div', role); role === 'assistant' ? paint(d, text) : d.append(text);
     box.append(d); if (stick || role === 'user') down(); return d;
   }
-  function working(on) { busy = on; $('send').classList.toggle('stop', on); $('send').setAttribute('aria-label', on ? '멈추기' : '보내기'); }
+  function working(on) { busy = on; $('send').classList.toggle('stop', on); $('send').setAttribute('aria-label', T.t(on ? 'halt' : 'send')); }
   function grow() { field.style.height = 'auto'; field.style.height = Math.min(field.scrollHeight, 130) + 'px'; }
 
   // ---------------------------------------------- 모델
@@ -37,12 +37,12 @@ const chat = (() => {
   function note(text) { $('pullnote').textContent = text; }
   function row(m, kind) {
     const b = el('button', kind); b.dataset.name = m.name; const s = el('span'); s.append(m.name.replace(/:latest$/, ''), el('small', '', [m.note, m.gb + 'GB'].filter(Boolean).join(' · ')));
-    b.append(s); if (kind === 'have') { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', m.name === model); const i = $('menu').querySelector('svg').cloneNode(true); b.append(i); } else b.append(el('em', '', '받기'));
+    b.append(s); if (kind === 'have') { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', m.name === model); const i = $('menu').querySelector('svg').cloneNode(true); b.append(i); } else b.append(el('em', '', T.t('pull')));
     return b;
   }
   function progress(p) {
     $('pull').hidden = !p; $('offer').classList.toggle('busy', !!p);
-    if (p) { $('pull').querySelector('span').textContent = p.name.replace(/:latest$/, ''); $('pull').querySelector('small').textContent = p.total ? `${p.percent}% · ${p.done} / ${p.total}GB` : '확인하는 중'; $('pull').querySelector('i').style.transform = `scaleX(${p.percent / 100})`; }
+    if (p) { $('pull').querySelector('span').textContent = p.name.replace(/:latest$/, ''); $('pull').querySelector('small').textContent = p.total ? `${p.percent}% · ${p.done} / ${p.total}GB` : T.t('checking'); $('pull').querySelector('i').style.transform = `scaleX(${p.percent / 100})`; }
     $('model').classList.toggle('pulling', !!p); $('model').style.setProperty('--p', p ? p.percent + '%' : '0%');
   }
   function models(m) {
@@ -75,17 +75,18 @@ const chat = (() => {
   // PC가 보낸 것. 대화창이 처리했으면 true
   function told(m) {
     if (m.t === 'hello' || m.t === 'chat') { box.replaceChildren(); live = null; working(!!m.busy); for (const x of m.chat || m.items || []) turn(x.role, x.text); down(); if (m.model) name(m.model); }
-    else if (m.t === 'heard') { turn('user', m.text); live = turn('assistant', ''); live.classList.add('wait'); live.raw = ''; working(true); field.placeholder = '메시지'; }
+    else if (m.t === 'heard') { turn('user', m.text); live = turn('assistant', ''); live.classList.add('wait'); live.raw = ''; working(true); field.placeholder = T.t('message'); }
     else if (m.t === 'bit') {
       if (!live) { live = turn('assistant', ''); live.raw = ''; }
       const stick = near(); live.raw += m.text; if (live.raw.trim()) { live.classList.remove('wait'); paint(live, live.raw); }
       if (m.end) { if (!live.raw.trim()) live.remove(); live = null; working(false); } if (stick) down();
     } else if (m.t === 'turn') turn(m.role, m.text);
     else if (m.t === 'say') { if (!m.shown) { if (live) { live.remove(); live = null; } working(false); turn('assistant', m.detail ? `${m.text}\n\n${m.detail}` : m.text); } }
+    else if (m.t === 'quiet') working(false);
     else if (m.t === 'hear') field.placeholder = m.text;
-    else if (m.t === 'warming') $('model').classList.toggle('warming', m.on);
+    else if (m.t === 'warming') { $('model').querySelector('span').dataset.w = T.t('warming'); $('model').classList.toggle('warming', m.on); }
     else if (m.t === 'models') models(m);
     else if (m.t === 'pull') { if (m.error) { note(m.error); if (!$('models').classList.contains('open')) turn('note', m.error); } else progress(m); }
   }
-  return {init, told, close: () => sheet(false)};
+  return {init, told, open: () => sheet(true), close: () => sheet(false)};
 })();

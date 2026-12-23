@@ -12,17 +12,32 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from . import lang
+from . import settings as conf
+from .lang import L
 
 RATE = 16000
 WAKE = re.compile(r'^.{0,3}?(?:(?:헤이|해이|헤잇|에이|헤|해|hey|hay|hei|a)(?:복스|폭스|박스|벅스|복쓰|복수|북스|목스|보크스|복즈|복시|팍스|vox|box|fox|vax|voks|vocs|bogs)'
                   r'(?:야|아)?|(?:복스|vox)(?:야|아|$))', re.I)
-# 웃음 감지기로 채점해서 140여 개 중 제일 웃음 같았던 것들 (문장, 난수 씨앗)
-GIGGLES = (('<laugh>하하하하하!', 1044), ('<laugh> 아하하하, 하하하하!', 53), ('아하하하하하하!', 2))
+# 목소리마다 만들어 본 웃음소리를 웃음 감지기로 채점해서, 제일 웃음 같았던 것들 (문장, 난수 씨앗)
+HAHA = ('<laugh>하하하하하!', '<laugh> 아하하하, 하하하하!', '아하하하하하하!', '<laugh> 하하하, 하하하하하!')
+GIGGLES = {'F1': ((HAHA[3], 110), (HAHA[3], 107), (HAHA[1], 107),), 'F2': ((HAHA[0], 1044), (HAHA[1], 53), (HAHA[2], 2),), 'F3': ((HAHA[3], 104), (HAHA[1], 105), (HAHA[3], 53),),
+           'F4': ((HAHA[1], 106), (HAHA[2], 110), (HAHA[2], 1044),), 'F5': ((HAHA[0], 53), (HAHA[3], 103), (HAHA[2], 1044),), 'M1': ((HAHA[0], 106), (HAHA[3], 106), (HAHA[2], 108),),
+           'M2': ((HAHA[2], 101),), 'M3': ((HAHA[0], 53), (HAHA[0], 1044),), 'M4': ((HAHA[3], 109), (HAHA[1], 107), (HAHA[3], 2),), 'M5': ((HAHA[0], 110), (HAHA[0], 2), (HAHA[1], 1044),)}
 HALLUCINATION = re.compile(r'시청해\s*주셔서|구독과?\s*좋아요|좋아요와?\s*구독|자막\s*(제공|by)|MBC\s*뉴스|KBS\s*뉴스|한글자막|다음\s*영상에서|영상편지')
+WAKE_EN = re.compile(r"^\W*(?:(?:um|uh|oh|okay|ok|so|and)\W+)?(?:(?:hey|hay|hei|hi|he|yo|ay|a)\W*(?:there\W+)?(?:vox|vocks?|vocs?|voks?|vax|vaux|vos|vogs|vochs|volks|box|fox|folks|vaks|box)|vox)\b(?:'s)?", re.I)
+HALLUCINATION_EN = re.compile(r"thanks? (you )?(so much |very much )?for watching|(like and |and )subscribe|subtitles? by|captions? by|amara\.org|transcri(bed|ption) by|see you in the next video|^\W*you\W*$", re.I)
 
 
 def split_wake(text, whole=False):
     """(불렀는지, 부른 말을 뺀 나머지). whole: 말이 끝난 뒤의 전체 문장이면 "헤이"만 들려도 부른 것으로 친다."""
+    if lang.code == 'en' and not lang.HANGUL.search(text):
+        m = WAKE_EN.match(text)
+        if m and re.match(r'\W*a\b', m[0], re.I) and not re.search('vo', m[0], re.I):
+            m = None                                        # "A box of …" 은 부른 게 아니다
+        if not m and whole and re.fullmatch(r'\W*(hey|hey there)\W*', text, re.I):
+            return True, ''
+        return (True, text[m.end():].strip(' ,.!?~-')) if m else (False, text.strip())
     keep = [i for i, c in enumerate(text) if c.isalnum()]
     if whole and ''.join(text[i] for i in keep) in ('헤이', '해이'):
         return True, ''
@@ -124,7 +139,7 @@ class Laugh:
                 path.write_bytes(r.read())
             if not good():
                 path.unlink()
-                raise OSError('웃음 감지 모델이 손상됐어')
+                raise OSError(L('The laughter model file is damaged', '웃음 감지 모델이 손상됐어'))
         o = onnxruntime.SessionOptions()
         o.intra_op_num_threads = 1
         self.net = onnxruntime.InferenceSession(str(path), o, providers=['CPUExecutionProvider'])
@@ -153,7 +168,9 @@ class Laugh:
 
 
 class Speech:
-    def __init__(self):
+    def __init__(self, settings=None):
+        self.set = settings or conf.defaults()
+        self.styles = {}
         self.stt = self.tts = self.vad = self.laugh = None
         self.giggles = []
         self.device = ''
@@ -172,39 +189,48 @@ class Speech:
                 for model, device, kind in tries:
                     try:
                         stt = WhisperModel(model, device=device, compute_type=kind, cpu_threads=6)
-                        list(stt.transcribe(np.zeros(RATE, np.float32), language='ko', beam_size=1)[0])
+                        list(stt.transcribe(np.zeros(RATE, np.float32), language=lang.code, beam_size=1)[0])
                         self.stt, self.device = stt, device
                         break
                     except (RuntimeError, ValueError, OSError) as e:
-                        log(f'음성 인식을 {device}에서 준비하지 못했어: {str(e)[:120]}')
+                        log(L(f'Couldn\'t set up speech recognition on {device}: {str(e)[:120]}', f'음성 인식을 {device}에서 준비하지 못했어: {str(e)[:120]}'))
                 if not self.stt:
-                    raise RuntimeError('사용할 수 있는 장치가 없음')
+                    raise RuntimeError(L('no usable device', '사용할 수 있는 장치가 없음'))
                 self.stt_state = 'ready'
-                log('✓ 듣기 준비됨' + (' (그래픽카드)' if self.device == 'cuda' else ' (CPU라서 조금 느려)'))
+                log(L('✓ Ears ready', '✓ 듣기 준비됨') + (L(' (graphics card)', ' (그래픽카드)') if self.device == 'cuda' else L(' (on the CPU, so a bit slow)', ' (CPU라서 조금 느려)')))
             except Exception as e:
                 self.stt_state = 'error'
-                log(f'✗ 음성 인식을 준비하지 못했어: {str(e)[:160]}')
+                log(L(f'✗ Couldn\'t set up speech recognition: {str(e)[:160]}', f'✗ 음성 인식을 준비하지 못했어: {str(e)[:160]}'))
 
         def mouth():
             try:
                 from supertonic import TTS
                 tts = TTS(auto_download=True)
-                self.style = tts.get_voice_style(voice_name=os.getenv('VOX_VOICE', 'F2'))
-                tts.synthesize(text='안녕.', voice_style=self.style, lang='ko', total_steps=5)
+                tts.synthesize(text=L('Hi.', '안녕.'), voice_style=self.style(tts), lang=lang.code, total_steps=5)
                 self.tts, self.tts_state = tts, 'ready'
-                log('✓ 목소리 준비됨')
-                self.giggles = [x for x in (self.speak(t, seed) for t, seed in GIGGLES) if x]
+                log(L('✓ Voice ready', '✓ 목소리 준비됨'))
+                self.practice()
             except Exception as e:
                 self.tts_state = 'error'
-                log(f'✗ 목소리를 준비하지 못했어: {str(e)[:160]}')
+                log(L(f'✗ Couldn\'t set up the voice: {str(e)[:160]}', f'✗ 목소리를 준비하지 못했어: {str(e)[:160]}'))
         def humor():
             try:
                 self.laugh = Laugh(home)
             except Exception as e:
-                log(f'· 웃음 감지는 이번엔 쉴게: {str(e)[:100]}')
+                log(L(f'· Laughter detection is off this time: {str(e)[:100]}', f'· 웃음 감지는 이번엔 쉴게: {str(e)[:100]}'))
         threading.Thread(target=humor, daemon=True).start()
         threading.Thread(target=ears, daemon=True).start()
         threading.Thread(target=mouth, daemon=True).start()
+
+    def style(self, tts=None):
+        name = self.set['voice']
+        if name not in self.styles:
+            self.styles[name] = (tts or self.tts).get_voice_style(voice_name=name)
+        return self.styles[name]
+
+    def practice(self):
+        """고른 목소리로 웃음소리를 미리 만들어 둔다."""
+        self.giggles = [x for x in (self.speak(t, seed) for t, seed in GIGGLES[self.set['voice']]) if x]
 
     def recognize(self, audio):
         if len(audio) < RATE * .25 or float(np.abs(audio).max()) < .006:
@@ -212,17 +238,17 @@ class Speech:
         peak = float(np.abs(audio).max())
         if peak < .3:                                       # 멀리서 말한 작은 목소리를 키운다
             audio = audio * (.3 / peak)
-        parts, _ = self.stt.transcribe(audio, language='ko', beam_size=1, temperature=0, condition_on_previous_text=False,
-                                       hotwords='헤이 복스', without_timestamps=True)
+        parts, _ = self.stt.transcribe(audio, language=lang.code, beam_size=1, temperature=0, condition_on_previous_text=False,
+                                       hotwords=L('Hey Vox', '헤이 복스'), without_timestamps=True)
         text = ' '.join(s.text.strip() for s in parts if s.no_speech_prob < .75 and s.avg_logprob > -1.1 and s.compression_ratio < 2.6)
-        return '' if HALLUCINATION.search(text) else text.strip()[:600]
+        return '' if (HALLUCINATION if lang.code == 'ko' else HALLUCINATION_EN).search(text) else text.strip()[:600]
 
     @staticmethod
     def readable(text):
         """기호와 단위를 소리 내어 읽을 말로."""
-        text = re.sub(r'https?://\S+', '링크', text)
-        for a, b in ((r'(\d)\s*GB', r'\1 기가바이트'), (r'(\d)\s*MB', r'\1 메가바이트'), (r'(\d)\s*%', r'\1 퍼센트'), (r'(\d)\s*(°C|℃)', r'\1도'),
-                     (r'\bPC\b', '피시'), (r'\bVOX\b', '복스'), (r'\bAI\b', '에이아이'), (r'[/_|→·]+', ' '), (r'[()\[\]{}"“”‘’\'<>]', '')):
+        text = re.sub(r'https?://\S+', L('link', '링크'), text)
+        for a, b in ((r'(\d)\s*GB', L(r'\1 gigabytes', r'\1 기가바이트')), (r'(\d)\s*MB', L(r'\1 megabytes', r'\1 메가바이트')), (r'(\d)\s*%', L(r'\1 percent', r'\1 퍼센트')), (r'(\d)\s*(°C|℃)', L(r'\1 degrees', r'\1도')),
+                     (r'\bPC\b', L('P C', '피시')), (r'\bVOX\b', L('Vox', '복스')), (r'\bAI\b', L('A I', '에이아이')), (r'[/_|→·]+', ' '), (r'[()\[\]{}"“”‘’\'<>]', '')):
             text = re.sub(a, b, text)
         return text.strip()
 
@@ -230,12 +256,12 @@ class Speech:
     def sentences(text):
         """첫 소리가 빨리 나오도록 문장 단위로 나눈다."""
         out = []
-        for s in re.findall(r'[^.!?…]+[.!?…]*', text):
+        for s in re.split(r'(?<=[.!?…])\s+|\n+', text):
             s = s.strip()
             if not re.search(r'\w', s):
                 continue
-            if out and (len(out[-1]) < 9 or re.search(r'\d\.$', out[-1])):
-                out[-1] += ('' if re.search(r'\d\.$', out[-1]) else ' ') + s
+            if out and (len(out[-1]) < 9 or re.search(r'(\d|\b(Mr|Mrs|Ms|Dr|St|vs|e\.g|i\.e))\.$', out[-1])):
+                out[-1] += ' ' + s
             else:
                 out.append(s)
         return out
@@ -248,7 +274,11 @@ class Speech:
             return b''
         if seed is not None:
             np.random.seed(seed)
-        wav, length = self.tts.synthesize(text=text[:400], voice_style=self.style, lang='ko', total_steps=6 if seed is None else 8, speed=1.08 if seed is None else 1.0)
+        if seed is None:
+            how = {'lang': 'ko' if lang.code == 'ko' or lang.HANGUL.search(text) else 'en', 'total_steps': 6, 'speed': 1.08 * self.set['speed'] / 100}
+        else:
+            how = {'lang': 'ko', 'total_steps': 8, 'speed': 1.0}
+        wav, length = self.tts.synthesize(text=text[:400], voice_style=self.style(), **how)
         wav = np.asarray(wav, np.float32).reshape(-1)[:int(float(np.ravel(length)[0]) * self.tts.sample_rate)]
         buf = io.BytesIO()
         soundfile.write(buf, np.clip(wav, -1, 1), self.tts.sample_rate, format='MP3', subtype='MPEG_LAYER_III')

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import aiohttp
 
+from .lang import L
 from .brain import ToolError
 
 
@@ -50,12 +51,12 @@ class Engine:
             async with aiohttp.ClientSession(trust_env=False) as http, http.get(base + '/api/version', timeout=aiohttp.ClientTimeout(total=4)):
                 return base
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-            raise ToolError('모델 폴더에 쓰려면 Ollama 서비스가 켜져 있어야 해. PC에서 sudo systemctl start ollama 를 실행해 줘.') from e
+            raise ToolError(L('The Ollama service has to be running to save models. On the PC, run: sudo systemctl start ollama', '모델 폴더에 쓰려면 Ollama 서비스가 켜져 있어야 해. PC에서 sudo systemctl start ollama 를 실행해 줘.')) from e
 
     def start(self):
         exe = shutil.which('ollama', path=f'{self.home}/ollama/bin:' + os.environ.get('PATH', ''))
         if not exe:
-            raise RuntimeError('Ollama가 안 깔려 있어. ./start.sh로 실행하면 자동으로 설치해.')
+            raise RuntimeError(L('Ollama isn\'t installed. Run ./start.sh and it will be installed automatically.', 'Ollama가 안 깔려 있어. ./start.sh로 실행하면 자동으로 설치해.'))
         env = {**os.environ, 'OLLAMA_HOST': self.url[7:], 'OLLAMA_MODELS': str(self.store()), 'OLLAMA_NOPRUNE': '1', 'OLLAMA_NO_CLOUD': '1',
                'OLLAMA_MAX_LOADED_MODELS': '2', 'OLLAMA_NUM_PARALLEL': '1', 'LLAMA_ARG_CACHE_RAM': '0', 'LLAMA_ARG_CTX_CHECKPOINTS': '4'}
         with open(self.home / 'ollama.log', 'wb') as log:
@@ -81,7 +82,7 @@ class Engine:
                 except (aiohttp.ClientError, asyncio.TimeoutError):
                     await asyncio.sleep(.5)
             else:
-                raise RuntimeError(f'Ollama가 켜지지 않아. 기록: {self.home}/ollama.log')
+                raise RuntimeError(L(f'Ollama won\'t start. Log: {self.home}/ollama.log', f'Ollama가 켜지지 않아. 기록: {self.home}/ollama.log'))
             for model in self.need:
                 if model not in have:
                     await self.pull(http, model, log)
@@ -92,12 +93,12 @@ class Engine:
             async for line in r.content:
                 state = json.loads(line)
                 if state.get('error'):
-                    raise RuntimeError(f'{model} 모델을 못 받았어: {state["error"]}')
+                    raise RuntimeError(L(f'Couldn\'t download the {model} model: {state["error"]}', f'{model} 모델을 못 받았어: {state["error"]}'))
                 if state.get('total', 0) > 1e8:
                     now = int(state.get('completed', 0) / state['total'] * 100)
                     if now >= shown + 10 or now < shown:
                         shown = now
-                        log(f'· AI 모델 {model} 받는 중 {now}% / {state["total"] / 1e9:.1f}GB')
+                        log(L(f'· Downloading AI model {model}: {now}% / {state["total"] / 1e9:.1f}GB', f'· AI 모델 {model} 받는 중 {now}% / {state["total"] / 1e9:.1f}GB'))
 
     async def run(self, log, on_ready):
         """꺼지면 다시 켠다."""
@@ -108,8 +109,8 @@ class Engine:
                 await on_ready()
                 while self.proc.poll() is None:
                     await asyncio.sleep(2)
-                log('· AI 엔진이 멈춰서 다시 켤게.')
+                log(L('· The AI engine stopped. Starting it again.', '· AI 엔진이 멈춰서 다시 켤게.'))
             except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as e:
-                log(f'✗ {e or "AI 모델 준비가 너무 오래 걸려."} 잠시 뒤 다시 해 볼게.')
+                log(L(f'✗ {e or "The AI models are taking too long to get ready."} I\'ll try again soon.', f'✗ {e or "AI 모델 준비가 너무 오래 걸려."} 잠시 뒤 다시 해 볼게.'))
                 await asyncio.sleep(20)
             await asyncio.to_thread(self.stop)

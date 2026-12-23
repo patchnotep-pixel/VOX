@@ -41,7 +41,7 @@ let ctx, out, meter, clips = [], speech = null, giggling = -1e4;
 function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
-    out = ctx.createDynamicsCompressor(); const gain = ctx.createGain(); gain.gain.value = 1.5;
+    out = ctx.createDynamicsCompressor(); const gain = ctx.createGain(); gain.gain.value = 1.5 * (settings.v.volume ?? 100) / 100;
     meter = ctx.createAnalyser(); meter.fftSize = 512;
     gain.connect(out); out.connect(meter); meter.connect(ctx.destination); out.input = gain;
   }
@@ -49,7 +49,7 @@ function audio() {
   return ctx;
 }
 function chirp(up = true) {
-  if (!ctx || ctx.state !== 'running' || quietVoice) return;
+  if (!ctx || ctx.state !== 'running' || quietVoice || settings.v.chimes === false) return;
   const o = ctx.createOscillator(), a = ctx.createGain(), t = ctx.currentTime;
   o.frequency.setValueAtTime(up ? 620 : 880, t); o.frequency.exponentialRampToValueAtTime(up ? 930 : 620, t + .11);
   a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.07, t + .02); a.gain.exponentialRampToValueAtTime(.0001, t + .17);
@@ -128,13 +128,13 @@ async function micOn() {
     $('mic').classList.add('live'); send({t: 'mic', on: true}); return true;
   } catch (e) {
     micOff();
-    say(e.name === 'NotAllowedError' ? '마이크를 못 쓰고 있어. 주소창 왼쪽 버튼 → 웹사이트 설정 → 마이크를 "허용"으로 바꿔 줘.'
-      : e.name === 'Insecure' ? 'https 주소로 열어야 마이크를 쓸 수 있어.' : '마이크를 켜지 못했어. 다시 눌러 줘.', {dim: true, ms: 9000});
+    say(e.name === 'NotAllowedError' ? T.t('micno')
+      : e.name === 'Insecure' ? T.t('michttps') : T.t('micfail'), {dim: true, ms: 9000});
     return false;
   } finally { starting = false; }
 }
 let lock;
-async function keepOn() { try { if (!document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }
+async function keepOn() { try { if (settings.v.screen === false) { await lock?.release(); lock = null; } else if (!document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
 // ------------------------------------------------ 연결
 const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -152,8 +152,8 @@ function connect() {
     const was = linked; linked = false; body.classList.remove('on'); hush(); asking = null;
     if (!opened && !was && !(await alive())) { tries++; }
     else if (!opened) { const ok = await alive(); if (ok) { pin(); return; } tries++; }   // 서버는 살아 있는데 거절 = 로그인 필요
-    if (was) { face.set('disconnected'); say('PC랑 연결이 끊겼어. 다시 잡는 중이야.', {dim: true}); }
-    else if (tries === 3) say('PC에 닿지 않아. VOX가 켜져 있는지 봐 줘.', {dim: true});
+    if (was) { face.set('disconnected'); say(T.t('lost'), {dim: true}); }
+    else if (tries === 3) say(T.t('away'), {dim: true});
     connect.timer = setTimeout(connect, Math.min(8000, 700 * 1.7 ** tries));
   };
 }
@@ -165,11 +165,12 @@ setInterval(() => {
 }, 5000);
 
 // ------------------------------------------------ Task Mode / Normal Mode
+let shield = -1e4;
 let side = 'normal';
 function setSide(name) {
   if (side !== name) { if ($('models').classList.contains('open')) chat.close(); $('say').blur(); }
   side = name; body.dataset.side = name; $('tasks').setAttribute('aria-hidden', name !== 'task');
-  for (const b of $('menu').querySelectorAll('button')) b.setAttribute('aria-checked', b.dataset.pick === name);
+  for (const b of $('menu').querySelectorAll('[data-pick]')) b.setAttribute('aria-checked', b.dataset.pick === name);
   layout();
 }
 function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
@@ -181,18 +182,19 @@ function tasks(items) {
     if (!li) { li = document.createElement('li'); li.dataset.text = x.text; const s = document.createElement('span'); s.append(x.text, document.createElement('small')); li.append(document.createElement('i'), s); list.append(li); }
     if (li.className !== x.state && x.state === 'doing') setTimeout(() => li.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 60);
     li.className = x.state; li.querySelector('small').textContent = x.note || '';
-    li.setAttribute('aria-label', `${x.text}, ${{todo: '할 예정', doing: '하는 중', done: '끝남', fail: '막힘', wait: '네 차례'}[x.state]}`);
+    li.setAttribute('aria-label', `${x.text}, ${T.t(x.state)}`);
   });
 }
 $('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
-$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'task') face.look(.9, -.2); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'task') face.look(.9, -.2); };
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
-let shield = -1e4, swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
+let swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
 $('tasks').addEventListener('pointerdown', e => { swipe = {x: e.clientX, y: e.clientY}; });
 $('tasks').addEventListener('pointermove', e => { if (swipe && e.clientX - swipe.x > 70 && Math.abs(e.clientY - swipe.y) < 40) { swipe = null; setSide('normal'); send({t: 'mode', mode: 'normal'}); } });
 
 // ------------------------------------------------ PC가 알려 준 것
 function told(m) {
+  if (['hello', 'settings', 'facts', 'status', 'pin', 'repo-bad', 'models'].includes(m.t)) settings.told(m);
   if (side === 'chat' || ['hello', 'chat', 'models', 'pull', 'warming'].includes(m.t)) chat.told(m);
   if (m.t === 'hello') {
     const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice});
@@ -205,11 +207,11 @@ function told(m) {
     if (m.s === 'sleeping') asleep = true;
     if (!speech?.began) face.set(m.s);
     if (m.label) say(m.label, {dim: true});
-  } else if (m.t === 'hear') { stir(); say(m.text, {dim: true}); }
-  else if (m.t === 'heard') { stir(); say(m.text, {dim: true}); openUntil = 0; }
+  } else if (m.t === 'hear') { stir(); if (written()) say(m.text, {dim: true}); }
+  else if (m.t === 'heard') { stir(); say(written() ? m.text : '', {dim: true}); openUntil = 0; }
   else if (m.t === 'say') {
     stir(); hush(); speech = {id: m.id, emotion: m.emotion, chain: Promise.resolve()};
-    say(m.detail ? `${m.text}\n\n${m.detail}` : m.text, {list: !!m.detail});
+    say(m.detail ? `${m.text}\n\n${m.detail}` : written() || m.hold || !m.parts ? m.text : '', {list: !!m.detail});
     if (!m.parts) { show(speech); speech = null; } else face.set(m.emotion === 'idle' ? 'speaking' : m.emotion);
   } else if (m.t === 'open') {
     // 말이 끝난 뒤 표정을 잠깐 남겼다가 다시 귀를 기울인다
@@ -225,17 +227,18 @@ function told(m) {
   else if (m.t === 'hint') say(m.text, {dim: true, ms: 4000});
   else if (m.t === 'pong') {
     const was = ready; ready = m.ready;
-    if (was.hear === 'loading' && ready.hear === 'ready' && stream) say('이제 들려. “헤이, 복스”라고 불러 줘.', {dim: true, ms: 5000});
-  } else if (m.t === 'replaced') { closing = true; linked = false; micOff(); hush(); face.set('sleeping'); say('다른 기기에서 나를 불렀어. 여기서 이어 하려면 화면을 눌러 줘.', {dim: true}); $('face').onclick = () => location.reload(); }
-  else if (m.t === 'bye') { closing = true; linked = false; micOff(); hush(); face.set('shutdown'); say('PC에서 VOX를 껐어. 다시 켜면 돌아올게.', {dim: true}); setTimeout(() => { closing = false; tries = 3; connect(); }, 6000); }
+    if (was.hear === 'loading' && ready.hear === 'ready' && stream) say(T.t('ears'), {dim: true, ms: 5000});
+  } else if (m.t === 'replaced') { closing = true; linked = false; micOff(); hush(); face.set('sleeping'); say(T.t('elsewhere'), {dim: true}); $('face').onclick = () => location.reload(); }
+  else if (m.t === 'bye') { closing = true; linked = false; micOff(); hush(); face.set('shutdown'); say(T.t('bye'), {dim: true}); setTimeout(() => { closing = false; tries = 3; connect(); }, 6000); }
 }
+const written = () => settings.v.captions !== false;
 async function greet(busy) {
   face.set('wake'); await wait(650);
   if (busy || !linked) return;
   if (ctx && ctx.state === 'running' && wantMic) await micOn();
   rest();
-  if (!stream) say(ctx ? '' : '나를 톡 건드려 봐.', {dim: true});
-  else say(ready.hear === 'ready' ? '“헤이, 복스”' : ready.hear === 'error' ? '귀가 고장 났어. 글로 써 줘.' : '귀를 준비하고 있어. 조금만 기다려 줘.', {dim: true, ms: 6000});
+  if (!stream) say(ctx ? '' : T.t('poke'), {dim: true});
+  else say(ready.hear === 'ready' ? T.t(settings.v.wake === false ? 'talkfree' : 'call') : ready.hear === 'error' ? T.t('deaf') : T.t('earswait'), {dim: true, ms: 6000});
 }
 function rest() {
   if (!linked || speech || asking || now() - giggling < 1900) return;
@@ -251,34 +254,35 @@ setInterval(() => {
   const idle = now() - restAt, s = face.state;
   if (openUntil && openUntil < now()) { openUntil = 0; rest(); return; }
   if (openUntil > now()) return;
-  if (idle > 240000) { asleep = true; send({t: 'sleep'}); face.set('sleeping'); }
-  else if (idle > 180000) face.set('tired');
-  else if (idle > 100000) face.set(idle % 24000 < 4000 ? 'looking' : 'bored');
+  const nap = (settings.v.doze ?? 4) * 60000;
+  if (nap && idle > nap) { asleep = true; send({t: 'sleep'}); face.set('sleeping'); }
+  else if (nap && idle > nap * .75) face.set('tired');
+  else if (idle > (nap || 240000) * .42) face.set(idle % 24000 < 4000 ? 'looking' : 'bored');
   else if (idle > 15000 && now() > glance) { glance = now() + 16000 + Math.random() * 16000; face.set(Math.random() < .5 ? 'looking' : 'curious'); setTimeout(() => ['looking', 'curious'].includes(face.state) && rest(), 2600); }
   else if (!['idle', 'muted', 'looking', 'curious', 'blink'].includes(s) && face.age > 1600) rest();
 }, 400);
 
 // ------------------------------------------------ PIN
 let digits = '', checking = false;
-function pin(message = '') { mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
+function pin(message = '') { settings.close(); chat.close(); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
 function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
 async function key(k) {
   if (checking) return;
-  if (k === 'back') digits = digits.slice(0, -1);
-  else if (digits.length < 4) { digits += k; face.look((digits.length - 2.5) / 3, .9); }
+  if (k === 'back') { digits = digits.slice(0, -1); if (!digits) face.set('curious'); }
+  else if (digits.length < 4) { digits += k; face.set('peeking'); face.pinch(); face.look((digits.length - 2.5) / 5, .35); }      // 안 보는 척
   dots(); say();
   if (digits.length < 4) return;
-  checking = true; $('keys').classList.add('busy'); audio(); keepOn(); face.set('connecting');   // 마지막 숫자를 누른 손짓으로 소리를 켠다
+  checking = true; $('keys').classList.add('busy'); audio(); keepOn();   // 마지막 숫자를 누른 손짓으로 소리를 켠다
   try {
     const r = await fetch('/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin: digits}), credentials: 'same-origin'});
     if (r.ok) { face.set('success'); say(); await wait(420); tries = 0; connect(); return; }
     const why = (await r.json().catch(() => ({}))).error; $('dots').classList.add('wrong'); face.set('skeptical'); setTimeout(() => $('dots').classList.remove('wrong'), 450);
-    digits = ''; dots(); say(why || '다시 눌러 줘.', {dim: true});
-  } catch { digits = ''; dots(); face.set('disconnected'); say('PC에 닿지 않아. 잠시 뒤에 다시 해 줘.', {dim: true}); }
+    digits = ''; dots(); say(why || T.t('again'), {dim: true});
+  } catch { digits = ''; dots(); face.set('disconnected'); say(T.t('unreachable'), {dim: true}); }
   finally { checking = false; $('keys').classList.remove('busy'); }
 }
 $('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) key(b.dataset.key || b.textContent); });
-addEventListener('keydown', e => { if (body.dataset.mode === 'pin') { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('back'); } });
+addEventListener('keydown', e => { if (body.dataset.mode === 'pin' && !settings.isOpen()) { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('back'); } });
 
 // ------------------------------------------------ 손길
 let taps = [];
@@ -294,7 +298,7 @@ $('face').onclick = async e => {
 };
 $('face').addEventListener('pointermove', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9));
 $('face').addEventListener('pointerdown', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9));
-$('mic').onclick = async () => { audio(); stir(); if (stream) { wantMic = false; micOff(); openUntil = 0; chirp(false); rest(); } else { wantMic = true; keepOn(); if (await micOn()) { chirp(); say('“헤이, 복스”', {dim: true, ms: 4000}); } rest(); } };
+$('mic').onclick = async () => { audio(); stir(); if (stream) { wantMic = false; micOff(); openUntil = 0; chirp(false); rest(); } else { wantMic = true; keepOn(); if (await micOn()) { chirp(); say(T.t(settings.v.wake === false ? 'talkfree' : 'call'), {dim: true, ms: 4000}); } rest(); } };
 $('sound').onclick = () => { audio(); stir(); quietVoice = !quietVoice; $('sound').classList.toggle('quiet', quietVoice); send({t: 'sound', on: !quietVoice}); if (quietVoice && speech) { const m = speech; hush(); send({t: 'played', id: m.id}); } };
 function closeWrite() { $('line').blur(); mode('home'); rest(); }
 $('type').onclick = () => { audio(); stir(); if (body.dataset.mode === 'write') return closeWrite(); mode('write'); $('line').focus(); face.set('curious'); };
@@ -308,6 +312,9 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
+settings.init({send, shield: () => { shield = now(); }, run: text => { audio(); if (side === 'chat') { setSide('normal'); send({t: 'mode', mode: 'normal'}); } send({t: 'text', text}); }, models: () => chat.open(), apply: v => {
+  face.style(v); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
+}});
 chat.init({send, audio: () => { audio(); keepOn(); stir(); }});
 $('say').addEventListener('focus', () => { if (matchMedia('(hover:none)').matches) body.classList.add('typing'); layout(); });
 $('say').addEventListener('blur', () => { body.classList.remove('typing'); layout(); });

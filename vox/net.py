@@ -19,6 +19,7 @@ from pathlib import Path
 
 from aiohttp import web
 from cryptography import x509
+from .lang import L
 
 PORT = 1234
 ACME_PORT = 80
@@ -118,16 +119,16 @@ class Route:
 
     def advice(self):
         if self.kind == 'offline':
-            return ['인터넷 연결을 확인하지 못했어. 랜선이나 와이파이를 확인해 줘.']
+            return [L('I can\'t find an internet connection. Check the cable or Wi-Fi.', '인터넷 연결을 확인하지 못했어. 랜선이나 와이파이를 확인해 줘.')]
         if self.kind == 'cgnat':
-            return ['통신사(또는 상위 공유기)가 공인 IP 하나를 여럿이 나눠 쓰게 하고 있어. (CGNAT/이중 NAT)',
-                    f'  이 PC {self.lan}  /  공유기 바깥 {self.router_wan or "확인 불가"}  /  인터넷에서 보이는 주소 {self.public}',
-                    '이 상태에선 바깥에서 이 PC로 들어올 길이 없어서, 어떤 프로그램도 IP 주소로는 접속할 수 없어.',
-                    '가장 간단한 해결: 통신사에 전화해서 "공인 IP로 바꿔 줘"라고 요청해. (공유기 위에 공유기가 또 있으면 위쪽을 브리지 모드로)']
+            return [L('Your internet provider (or an upstream router) shares one public IP address among several customers. (CGNAT/double NAT)', '통신사(또는 상위 공유기)가 공인 IP 하나를 여럿이 나눠 쓰게 하고 있어. (CGNAT/이중 NAT)'),
+                    L(f'  This PC {self.lan}  /  outside of the router {self.router_wan or "unknown"}  /  seen from the internet {self.public}', f'  이 PC {self.lan}  /  공유기 바깥 {self.router_wan or "확인 불가"}  /  인터넷에서 보이는 주소 {self.public}'),
+                    L('There is no way into this PC from outside, so no program can be reached by IP address.', '이 상태에선 바깥에서 이 PC로 들어올 길이 없어서, 어떤 프로그램도 IP 주소로는 접속할 수 없어.'),
+                    L('The easiest fix: call your provider and ask for a public IP address. (If there is a second router above yours, set the upper one to bridge mode.)', '가장 간단한 해결: 통신사에 전화해서 "공인 IP로 바꿔 줘"라고 요청해. (공유기 위에 공유기가 또 있으면 위쪽을 브리지 모드로)')]
         if self.kind == 'nat':
-            return ['공유기 자동 설정(UPnP)이 안 돼서 직접 한 번만 설정해 줘. 공유기 관리 화면 → 포트포워딩:',
-                    f'  외부 TCP {PORT}  →  {self.lan} 의 {PORT}',
-                    f'  외부 TCP {ACME_PORT}    →  {self.lan} 의 {ACME_PORT}   (인증서 발급과 자동 갱신용)']
+            return [L('Automatic router setup (UPnP) didn\'t work, so set this up once by hand. Router admin page → port forwarding:', '공유기 자동 설정(UPnP)이 안 돼서 직접 한 번만 설정해 줘. 공유기 관리 화면 → 포트포워딩:'),
+                    L(f'  External TCP {PORT}  →  {PORT} on {self.lan}', f'  외부 TCP {PORT}  →  {self.lan} 의 {PORT}'),
+                    L(f'  External TCP {ACME_PORT}    →  {ACME_PORT} on {self.lan}   (to get and renew the certificate)', f'  외부 TCP {ACME_PORT}    →  {self.lan} 의 {ACME_PORT}   (인증서 발급과 자동 갱신용)')]
         return []
 
 
@@ -204,12 +205,12 @@ class Certificate:
     def reason(self):
         text = self.log.read_text(errors='replace').lower() if self.log.exists() else ''
         if 'too many' in text or 'ratelimited' in text:
-            return '인증서를 너무 자주 발급받아서 잠시 제한됐어. 조금 뒤에 자동으로 다시 시도할게.'
+            return L('Too many certificates were requested, so there is a short limit. I\'ll try again automatically in a while.', '인증서를 너무 자주 발급받아서 잠시 제한됐어. 조금 뒤에 자동으로 다시 시도할게.')
         if 'unauthorized' in text or 'invalid response' in text:
-            return f'{ACME_PORT}번 포트로 온 확인 요청에 다른 프로그램이나 공유기가 대답했어.'
+            return L(f'Another program or the router answered the check on port {ACME_PORT}.', f'{ACME_PORT}번 포트로 온 확인 요청에 다른 프로그램이나 공유기가 대답했어.')
         if 'timeout' in text or 'refused' in text or 'connection' in text:
-            return f'인증기관이 외부에서 이 PC의 {ACME_PORT}번 포트까지 들어오지 못했어.'
-        return f'인증서 발급에 실패했어. 자세한 내용: {self.log}'
+            return L(f'The certificate authority couldn\'t reach port {ACME_PORT} on this PC from outside.', f'인증기관이 외부에서 이 PC의 {ACME_PORT}번 포트까지 들어오지 못했어.')
+        return L(f'Couldn\'t get a certificate. Details: {self.log}', f'인증서 발급에 실패했어. 자세한 내용: {self.log}')
 
 
 # ---------------------------------------------------------------- 포트
