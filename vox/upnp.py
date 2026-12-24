@@ -83,11 +83,15 @@ class Router:
             t = self.ask('GetSpecificPortMappingEntry', NewRemoteHost='', NewExternalPort=port, NewProtocol='TCP')
         except Refused:
             return None
-        return _tag(t, 'NewInternalClient'), int(_tag(t, 'NewInternalPort') or 0)
+        inner = _tag(t, 'NewInternalPort')
+        return _tag(t, 'NewInternalClient'), int(inner) if inner.isdigit() else 0, _tag(t, 'NewPortMappingDescription')
 
     def open(self, port, lan):
         self.ask('AddPortMapping', NewRemoteHost='', NewExternalPort=port, NewProtocol='TCP', NewInternalPort=port, NewInternalClient=lan,
                  NewEnabled=1, NewPortMappingDescription='VOX', NewLeaseDuration=0)
+
+    def close(self, port):
+        self.ask('DeletePortMapping', NewRemoteHost='', NewExternalPort=port, NewProtocol='TCP')
 
 
 def find(lan, group=GROUP, wait=2.5):

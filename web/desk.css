@@ -6,10 +6,11 @@ body{padding:0 0 26px;cursor:default}
 #line{order:1;font-size:17px;line-height:1.45;color:var(--dim);text-align:center;max-width:32em;text-wrap:balance;word-break:keep-all}
 #line:empty,#note:empty,#why:empty{display:none}
 #line.loud{color:#f1f4f9;font-size:24px;font-weight:550;letter-spacing:-.02em;line-height:1.3}
-#line.swap{animation:light .45s ease-out}
+#line.swap{animation:word .5s var(--spring)}
 
 /* 주소가 이 창의 주인공이다 */
 #addr{order:0;display:none;align-items:center;gap:14px;padding:4px 18px;margin:0 -18px;border-radius:22px;font-size:clamp(30px,6.4vw,54px);line-height:1.15;font-weight:620;letter-spacing:-.035em;font-variant-numeric:tabular-nums;transition:background .2s,transform .3s var(--spring)}
+[data-step=open] #addr.far{font-size:clamp(14px,2.5vw,22px);font-weight:550;letter-spacing:-.015em;gap:10px;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
 #addr svg{width:26px;height:26px;color:var(--dim);transition:color .2s}
 #addr .done{display:none}
 #addr:hover svg{color:var(--soft)}
@@ -49,7 +50,8 @@ body[data-pin] :is(#addr,#why,#load,#note,#acts,#dock){display:none}
 #acts{order:5;display:none;gap:10px}
 :is([data-step=problem],[data-step=failed],[data-step=busy]) #acts{display:flex}
 #acts button{height:46px;padding:0 24px;border-radius:23px;font-size:16px;font-weight:550;background:var(--ink)}
-#acts #act{background:var(--ac);color:var(--on)}
+#acts :is(#act,#way){background:var(--ac);color:var(--on)}
+#acts #way:not([hidden])~#act{background:var(--ink);color:inherit}
 #acts button:active{transform:scale(.97)}
 #acts button[hidden]{display:none}
 
@@ -76,7 +78,7 @@ body:not([data-step=open]) #toqr{display:none}
 
 /* 메뉴 */
 body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
-#menu{left:50%;margin-left:-150px;bottom:92px;width:300px;transform-origin:62% 100%}
+#menu{left:50%;margin-left:-167px;bottom:92px;width:334px;transform-origin:62% 100%}
 #menu button{justify-content:space-between;font-size:16px;height:50px}
 #menu button:hover{background:var(--fill2)}
 #menu button i{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.17);position:relative;flex:none;transition:background .22s}
@@ -88,6 +90,22 @@ body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
 #menu #tongue button{flex:1;justify-content:center;height:42px;border-radius:19px;background:none;padding:0}
 #menu #tongue button[aria-checked=true]{background:var(--fill2);font-weight:600}
 #menu #quit.hot{background:#c22f3d}
+
+/* 연결 방식: IP 모드와 Cloudflare 모드. 딱지에 마우스를 대면 까닭이 뜬다 */
+#ways{display:grid;gap:3px;padding:3px;border-radius:25px;background:var(--fill)}
+#ways>div{position:relative}
+#menu #ways [role=radio]{width:100%;height:46px;border-radius:22px;background:none;padding:0 14px 0 13px}
+#menu #ways [role=radio]:hover{background:var(--fill)}
+#menu #ways [aria-checked=true]{background:var(--fill2);font-weight:600}
+#menu #ways i{width:20px;height:20px;border-radius:10px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3);transition:box-shadow .3s var(--spring)}
+#menu #ways i::after{display:none}
+#menu #ways [aria-checked=true] i{background:#fff;box-shadow:inset 0 0 0 6px var(--ac)}
+#menu .tag{position:absolute;right:44px;top:10px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:600;cursor:help;background:rgba(56,150,255,.2);color:#8cc4ff}
+#menu .tag:hover,#menu .tag:focus-visible{background:rgba(56,150,255,.34)}
+#menu .tag[data-tip=ip]{background:rgba(255,176,56,.17);color:#ffc266}
+#menu .tag[data-tip=ip]:hover,#menu .tag[data-tip=ip]:focus-visible{background:rgba(255,176,56,.3)}
+#tip{position:fixed;z-index:30;left:0;top:0;width:252px;padding:14px 16px;border-radius:20px;background:#232936;color:#fff;font-size:14.5px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 10px 34px rgba(0,0,0,.5);opacity:0;visibility:hidden;pointer-events:none;transform:scale(.86);transition:transform .16s ease-in,opacity .13s,visibility 0s .16s}
+#tip.open{opacity:1;visibility:visible;transform:none;transition:transform .42s var(--spring),opacity .13s,visibility 0s}
 #ver{text-align:center;color:var(--mute);font-size:13px;padding:5px 0 4px}
 
 @media (orientation:landscape){

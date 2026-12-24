@@ -864,8 +864,9 @@ class Talk:
 class App:
     COOKIE, DEVICE = '__Host-vox', '__Host-vox-device'
 
-    def __init__(self, gate, talk, hosts, scheme='https'):
-        self.gate, self.talk, self.hosts, self.scheme = gate, talk, set(hosts), scheme
+    def __init__(self, gate, talk, hosts, scheme='https', cloud=False):
+        self.gate, self.talk, self.hosts, self.scheme, self.cloud = gate, talk, set(hosts), scheme, cloud
+        self.trust = lambda protocol: None      # 로그인한 연결의 자리를 지켜 달라고 문지기(net.Listener)에게 알린다
         self.visitors = set()
 
     def build(self):
@@ -891,16 +892,21 @@ class App:
                                            f"connect-src 'self' {'wss' if self.scheme == 'https' else 'ws'}://{req.host}; worker-src 'self'; "
                                            "media-src 'self' blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
+                'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
                 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()'})
         return res
+
+    def who(self, req):
+        """어디서 왔나. 기록에만 쓴다."""
+        return re.sub(r'[^0-9a-fA-F.:]', '', req.headers.get('Cf-Connecting-Ip', ''))[:45] or req.remote if self.cloud else req.remote
 
     async def static(self, req):
         name = FILES.get(req.match_info.get('name', ''))
         if not name:
             raise web.HTTPNotFound()
-        if name == 'index.html' and req.remote not in self.visitors and len(self.visitors) < 500:
-            self.visitors.add(req.remote)
-            print(L(f'· Someone opened the page ({req.remote})', f'· 접속 화면이 열렸어 ({req.remote})'))
+        if name == 'index.html' and (who := self.who(req)) not in self.visitors and len(self.visitors) < 500:
+            self.visitors.add(who)
+            print(L(f'· Someone opened the page ({who})', f'· 접속 화면이 열렸어 ({who})'))
         if name == 'index.html':                 # 로그인 화면부터 고른 언어와 눈 색으로
             return web.Response(text=(WEB / name).read_text('utf-8').replace('lang="en"', f'lang="{self.talk.set["lang"]}"', 1).replace('data-eyes="blue"', f'data-eyes="{self.talk.set["eyes"]}"', 1).replace('data-pin="4"', f'data-pin="{self.gate.pin.size or 4}"', 1), content_type='text/html')
         return web.FileResponse(WEB / name)
@@ -920,9 +926,9 @@ class App:
             token, device = await asyncio.to_thread(self.gate.login, str(data.get('pin', ''))[:16], req.cookies.get(self.DEVICE, ''))
         except PermissionError as e:
             return web.json_response({'error': str(e)}, status=429)
-        except (ValueError, AttributeError) as e:
+        except (ValueError, AttributeError, RecursionError) as e:
             return web.json_response({'error': str(e) if 'PIN' in str(e) else L('Try again.', '다시 입력해 줘.')}, status=403)
-        print(L(f'✓ Correct PIN, device connected ({req.remote})', f'✓ PIN 확인, 기기가 연결됐어 ({req.remote})'))
+        print(L(f'✓ Correct PIN, device connected ({self.who(req)})', f'✓ PIN 확인, 기기가 연결됐어 ({self.who(req)})'))
         res = web.json_response({'ok': True})
         res.set_cookie(self.COOKIE, token, max_age=self.gate.set['stay'] * 3600, secure=True, httponly=True, samesite='Strict', path='/')
         res.set_cookie(self.DEVICE, device, max_age=400 * 86400, secure=True, httponly=True, samesite='Strict', path='/')
@@ -946,6 +952,7 @@ class App:
         token = req.cookies.get(self.COOKIE)
         if not self.gate.valid(token):
             raise web.HTTPUnauthorized()
+        self.trust(req.protocol)
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024, compress=False)
         await ws.prepare(req)
         self.talk.token = token

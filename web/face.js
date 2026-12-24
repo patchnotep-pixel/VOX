@@ -65,11 +65,42 @@ const face = (() => {
   }
   function dip() { inkHands = ink(hands, dye); inkCover = ink(cover, dye); }
 
+  // 혼자 있을 때 보여 주는 재주. [걸리는 시간, 그리는 법]. p는 0에서 1, f는 이번 장면에만 얹는 움직임, to는 용수철이 따라갈 표정.
+  // f: round 공처럼 동그래진 정도, l·r 눈마다 {x, y 옮기기, w, h 곱하기, bend}, roll 고개 기울기, hl·hr 손 들기
+  const soft = p => p * p * (3 - 2 * p), clip = (v, a = 0, b = 1) => max(a, min(b, v)), hump = (p, edge) => soft(clip(min(p, 1 - p) / edge));
+  const along = (p, ...keys) => { let i = 0; while (i < keys.length - 2 && p > keys[i + 1][0]) i++; const [a, u] = keys[i], [b, v] = keys[i + 1]; return u + (v - u) * soft(clip((p - a) / (b - a))); };
+  function orbit(f, turn, w) {                    // 두 눈이 공이 되어 서로의 둘레를 돈다
+    const c = cos(turn), s = sin(turn); f.round = max(f.round, w);
+    f.l.x += (140 - 140 * c) * w; f.l.y -= 118 * s * w; f.r.x -= (140 - 140 * c) * w; f.r.y += 118 * s * w; f.hl += s * 34 * w; f.hr -= s * 34 * w;
+  }
+  const TRICKS = {
+    swirl: [1500, (p, f) => orbit(f, soft(p) * PI * 2, hump(p, .2))],
+    juggle: [3700, (p, f) => {
+      const w = hump(p, .11), q = clip((p - .12) / .76) * 6, n = min(5, Math.floor(q)), s = q - n, side = n % 2 ? 1 : -1, x = side * (1 - 2 * s) * 158, arc = 4 * s * (1 - s);
+      f.round = w; f.l.x = (x + 140) * w; f.r.x = (-x - 140) * w; f.l.y = (62 - arc * (n % 2 ? 62 : 206)) * w; f.r.y = (62 - arc * (n % 2 ? 206 : 62)) * w;
+      const toss = (1 - Math.exp(-((min(s, 1 - s) / .16) ** 2))) * 34; f.hl = (26 + toss) * w; f.hr = (26 + toss) * w; f.in = 26 * w;
+    }],
+    stretch: [2300, (p, f, to, t) => {
+      const h = along(p, [0, 1], [.2, .1], [.3, .1], [.48, 1.26], [.74, 1.3], [.84, .82], [1, 1]), w = along(p, [0, 1], [.2, 1.16], [.3, 1.16], [.48, .84], [.74, .82], [.84, 1.1], [1, 1]), up = hump(clip((p - .24) / .6), .3);
+      f.l.h = f.r.h = h; f.l.w = f.r.w = w; f.hl = f.hr = up * 112 - hump(clip(p / .34), .4) * 18; f.in = up * -76; f.l.y = f.r.y = up * -22 + sin(t * 46) * 2.4 * up;
+    }],
+    wink: [1000, (p, f) => { const w = hump(p, .3); f.r.h = 1 - w * .84; f.r.bend = 30 * w; f.r.w = 1 + w * .12; f.roll = w * .1; f.hr = 58 * w; f.l.h = 1 + w * .06; }],
+    hop: [1700, (p, f) => {
+      const [a, b, high] = p < .4 ? [0, .4, 96] : p < .72 ? [.4, .72, 58] : [.72, 1, 30], s = (p - a) / (b - a), land = Math.exp(-((min(s, 1 - s) / .13) ** 2)) * (high / 96) * hump(p, .05);
+      f.l.y = f.r.y = -4 * s * (1 - s) * high + land * 34; f.l.h = f.r.h = 1 - land * .34; f.l.w = f.r.w = 1 + land * .24; f.hl = f.hr = 4 * s * (1 - s) * high * .35;
+    }],
+    peekaboo: [2700, (p, f, to) => { if (p < .74) to.up = 1; const o = p > .42 ? 1 : 0; to.sl = to.sr = o; if (o && p < .7) { to.hl = to.hr = 226; to.wl = to.wr = 118; } }],
+    hum: [3600, (p, f) => { const w = hump(p, .14), a = p * PI * 6; f.roll = sin(a) * .085 * w; f.l.x = f.r.x = sin(a) * 42 * w; f.l.y = f.r.y = -abs(sin(a)) * 20 * w; f.hl = max(0, -sin(a)) * 58 * w; f.hr = max(0, sin(a)) * 58 * w; f.l.h = f.r.h = 1 - w * .12 + abs(cos(a)) * .06 * w; }],
+  };
+  let trick = null, trickAt = 0, lastTrick = '', resting = 0, rings = [], ringAt = 0;
+  const perform = name => { if (TRICKS[name]) { trick = lastTrick = name; trickAt = now; } };
+  const ring = (power = 1, late = 0) => { rings = [...rings.slice(-5), {at: now + late, power}]; };
+
   let state = 'booting', since = 0, last = 0, now = 0;
   let level = 0, voice = 0;                       // 소리 크기, 부드럽게 만든 값
   let blinkAt = 1800, blinkLen = 170, again = false;
   let gx = 0, gy = 0, lookAt = 0, hold = 0;      // 시선 목표
-  const pose = {...base, ...states.booting, hl: 8, hr: 8, light: 0, hy: -90}, speed = {};
+  const pose = {...base, ...states.booting, wl: 86, wr: 86, hl: 86, hr: 86, light: 0, hy: -90}, speed = {};
   for (const k in pose) speed[k] = 0;
   const seat = {x: 0, y: 0, s: 0}, want = {x: 0, y: 0, s: 1}; let placed = false;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,9 +111,11 @@ const face = (() => {
     // 큰 표정 변화는 사람처럼 눈을 한 번 깜빡이면서 넘어간다
     if (!LIDS_SHUT.has(state) && !LIDS_SHUT.has(name) && !QUICK[name] && now > blinkAt - 1e4 && random() < .6) { blinkAt = now; blinkLen = 150; }
     state = name; since = now; canvas.dataset.state = name;
+    if (trick) { trick = null; delete canvas.dataset.trick; }
+    if (!still && (name === 'wake' || name === 'success')) { ring(1); ring(.7, 170); }
   }
 
-  function capsule(x, y, w, h, bend, turn, light) {
+  function capsule(x, y, w, h, bend, turn, light, line = 0) {
     if (light < .01) return;
     w = max(4, w); h = max(4, h);
     g.save(); g.translate(x, y); g.rotate(turn); g.beginPath();
@@ -98,7 +131,7 @@ const face = (() => {
     g.closePath();
     const paint = g.createLinearGradient(0, -100, 0, 100);
     dye.forEach((c, i) => paint.addColorStop(i / 2, c));
-    g.globalAlpha = min(1, light); g.fillStyle = paint; g.fill(); g.restore();
+    g.globalAlpha = min(1, light); if (line) { g.lineWidth = line; g.strokeStyle = paint; g.stroke(); } else { g.fillStyle = paint; g.fill(); } g.restore();
   }
 
   function hand(side, x, y, turn, squash, light) {
@@ -140,11 +173,24 @@ const face = (() => {
     const free = ms < hold ? 1 : WANDER[state] || 0;
     to.x += (gx * free + sin(t * 7.3) * .8 * free) * calm; to.Y += (gy * free + cos(t * 6.1) * .6 * free) * calm;
 
+    // 가끔 재주를 부린다. 움직임을 "차분"으로 해 두면 윙크만 한다
+    const f = {round: 0, roll: 0, hl: 0, hr: 0, in: 0, l: {x: 0, y: 0, w: 1, h: 1, bend: 0}, r: {x: 0, y: 0, w: 1, h: 1, bend: 0}}, alone = state === 'idle' || state === 'muted';
+    if (!alone || voice > .04 || ms < hold) resting = ms;
+    if (!trick && !still && ms - resting > (calm > 1 ? 3500 : calm < 1 ? 20000 : 6500) && ms > trickAt + (calm > 1 ? 7000 : 13000) && random() < dt * .5) {
+      const all = calm < 1 ? ['wink'] : Object.keys(TRICKS).filter(k => k !== lastTrick && (showHands || !['juggle', 'peekaboo'].includes(k))); perform(all[Math.floor(random() * all.length)]);
+    }
+    if (trick) {
+      const p = (ms - trickAt) / TRICKS[trick][0]; canvas.dataset.trick = trick;
+      if (p >= 1) { trick = null; delete canvas.dataset.trick; blinkAt = max(blinkAt, ms + 500); } else { TRICKS[trick][1](p, f, to, t); gx *= .9; gy *= .9; blinkAt = max(blinkAt, ms + 60); }
+    }
+
     // 상태마다 살아 있는 움직임
     let shake = 0, bob = 0, typeL = 0, typeR = 0;
     const m = calm;
     if (state === 'looking') { to.x += sin(u * 2.3) * 78 * m; to.Y += sin(u * 3.1) * 20 * m; }
-    else if (state === 'thinking') { to.x += sin(u * 1.7) * 14 * m; to.Y += sin(u * 2.4) * 8 * m; to.dr += sin(u * 5) * 7 * m; }
+    else if (state === 'thinking') { to.x += sin(u * 1.7) * 14 * m; to.Y += sin(u * 2.4) * 8 * m; to.dr += sin(u * 5) * 7 * m;
+      const long = (u - 2.2) % 3.4; if (u > 2.2 && long < 1.5 && !still) { orbit(f, soft(long / 1.5) * PI * 2, hump(long / 1.5, .2)); to.x *= .2; to.Y *= .3; to.dr *= .15; }      // 생각이 길어지면 머리를 굴린다
+    }
     else if (state === 'working') {
       to.x += sin(u * 2.1) * 34 * m; to.Y += abs(sin(u * 1.05)) * -10;
       const hit = p => max(0, sin(p)) ** 3, burst = .55 + .45 * (sin(u * 1.3) > -.55);
@@ -153,7 +199,7 @@ const face = (() => {
     else if (state === 'connecting') { to.yl += sin(u * 5) * 26 * m; to.yr += sin(u * 5 - 1.2) * 26 * m; }
     else if (state === 'laughing') { bob = -abs(sin(u * 11)) * 24 * max(.35, 1 - u * .22) * m; to.hy += abs(sin(u * 11)) * 14; }
     else if (state === 'happy') { bob = -abs(sin(u * 6)) * 13 * max(0, 1 - u * .55) * m; }
-    else if (state === 'success') { bob = -abs(sin(min(PI, u * 6))) * 26 * m; to.dr += sin(u * 9) * 10 * max(0, 1 - u * .6); }
+    else if (state === 'success') { const flip = still ? 1 : max(.07, abs(cos(soft(clip(u / .62)) * PI * 2))); f.l.w = f.r.w = flip; bob = -abs(sin(min(PI, u * 6))) * 26 * m; to.dr += sin(u * 9) * 10 * max(0, 1 - u * .6); }
     else if (state === 'angry') { shake = sin(u * 38) * 9 * max(.12, 1 - u * 1.4) * m; to.hy += abs(sin(u * 7)) * -14 * max(0, 1 - u * .5); }
     else if (state === 'error') shake = sin(u * 27) * 30 * Math.exp(-u * 4) * m;
     else if (state === 'sad') { to.Y += sin(u * 1.2) * 5; to.hr += sin(u * 1.2) * 4; }
@@ -161,7 +207,11 @@ const face = (() => {
     else if (state === 'bored') { to.x += sin(u * .7) * 30; to.dl += max(0, sin(u * 5)) * 12 * (sin(u * .8) > 0); }
     else if (state === 'confused') { to.tl += sin(u * 2) * .04; to.tr += sin(u * 2) * .04; to.dl += sin(u * 4) * 6; }
     else if (state === 'wake' || state === 'surprised') bob = -sin(min(PI, u * 7)) * 30 * m;
-    else if (state === 'booting') { const open = min(1, max(0, u * 1.5 - .3)); to.hl = to.hr = 8 + 188 * open * open * (3 - 2 * open); to.wl = to.wr = 70 + 30 * open; to.light = min(1, u * 1.6); }
+    else if (state === 'booting') {
+      const s = u / .36, b2 = (u - .36) / .24, fall = still ? 0 : s < 1 ? (s * s - 1) * 460 : b2 < 1 ? -4 * b2 * (1 - b2) * 62 : 0, hit = still ? 0 : Math.exp(-(((u - .36) / .05) ** 2)) + .4 * Math.exp(-(((u - .6) / .05) ** 2));      // 위에서 공처럼 떨어져서 통 튄 다음 눈을 뜬다
+      f.l.y = fall; f.r.y = still ? 0 : fall - hump(clip(u / .7), .3) * 26; f.l.h = f.r.h = 1 - hit * .3; f.l.w = f.r.w = 1 + hit * .26;
+      const open = min(1, max(0, u * 1.5 - .95)); to.hl = to.hr = 86 + 112 * open * open * (3 - 2 * open); to.wl = to.wr = 86 + 14 * open; to.light = min(1, u * 5);
+    }
     else if (state === 'confirmation') { to.hr += sin(u * 2.6) * 7; to.hy += sin(u * 2.6) * 5; }
     else if (state === 'peeking') {
       // 가리자마자 슬쩍 벌려서 훔쳐보고, 번호를 누르면 화들짝 오므린다
@@ -190,6 +240,9 @@ const face = (() => {
       else if (!LIDS_SHUT.has(state)) shut = p < .38 ? sin(p / .38 * PI / 2) : cos((p - .38) / .62 * PI / 2);
     }
 
+    // 내 말을 듣는 동안에는 소리가 커질 때마다 눈에서 빛이 번진다
+    if (state === 'listening' && level > .34 && ms > ringAt && !still) { ringAt = ms + 340; ring(.35 + level * .5); }
+
     if (placed) for (const k of ['x', 'y', 's']) seat[k] += (want[k] - seat[k]) * (1 - Math.exp(-dt * 7));
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     if (!placed) return;
@@ -198,13 +251,21 @@ const face = (() => {
     const ex = p.x + shake, ey = p.Y + breath * 4.5 + bob;
     // 시선이 옆을 향하면 먼 쪽 눈이 조금 작아진다
     const far = max(-.09, min(.09, p.x / 900));
-    capsule(-140 + ex, ey + p.yl, p.wl * wide * (1 - far), lid(p.hl) * (1 - far), p.bend, p.tl, p.light);
-    capsule(140 + ex, ey + p.yr, p.wr * wide * (1 + far), lid(p.hr) * (1 + far), p.bend, -p.tr, p.light);
+    // 빨리 움직이면 그 방향으로 말랑하게 늘어난다
+    const dash = (v, most) => still ? 0 : clip(abs(v) / 9000, 0, most) * min(1, calm), tall = dash(speed.Y, .14) - dash(speed.x, .12);
+    const eye = (side, e, w, h, y, turn) => {
+      const x0 = side * 140 + ex + e.x, y0 = ey + y + e.y, c = cos(f.roll), s = sin(f.roll), W0 = (w + (112 - w) * f.round) * e.w * (1 - tall * .7) * wide * (1 + side * far), H0 = lid((h + (112 - h) * f.round) * e.h * (1 + tall)) * (1 + side * far);
+      return [x0 * c - y0 * s, x0 * s + y0 * c, W0, H0, p.bend + e.bend, turn + f.roll];
+    };
+    const two = [eye(-1, f.l, p.wl, p.hl, p.yl, p.tl), eye(1, f.r, p.wr, p.hr, p.yr, -p.tr)];
+    rings = rings.filter(r => ms - r.at < 900);
+    for (const r of rings) { const q = (ms - r.at) / 900; if (q <= 0) continue; const grow = (1 - (1 - q) ** 3) * 120 * (.5 + r.power * .5); for (const [x, y, w, h, bend, turn] of two) capsule(x, y, w + grow, h + grow, bend, turn, (1 - q) ** 2 * .55 * r.power * p.light, 7 * (1 - q) + 1); }
+    for (const e of two) capsule(...e, p.light);
     handed += ((showHands ? 1 : 0) - handed) * (1 - Math.exp(-dt * 6));
     // 눈을 가릴 때는 평소 손이 아래로 내려가고, 손등이 보이는 손이 올라온다
-    const up = max(0, p.up), rest = min(1, p.light * 1.3) * handed * max(0, 1 - up * 1.7), hx = 186 + p.hx, hy = 246 - p.hy + breath * 5 + bob * .4 + up * 130, sway = sin(t * 1.3) * 3 * m;
-    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl + typeL * 22 + sway, p.hr2 - p.dl * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, rest);
-    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr + typeR * 22 - sway, p.hr2 + p.dr * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, rest);
+    const up = max(0, p.up), rest = min(1, p.light * 1.3) * handed * max(0, 1 - up * 1.7), hx = 186 + p.hx - f.in, hy = 246 - p.hy + breath * 5 + bob * .4 + up * 130, sway = sin(t * 1.3) * 3 * m;
+    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl - f.hl + typeL * 22 + sway, p.hr2 - (p.dl + f.hl) * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, rest);
+    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr - f.hr + typeR * 22 - sway, p.hr2 + (p.dr + f.hr) * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, rest);
     if (up > .02) {
       const cy = 46 + (1 - up) * 250 + breath * 2 + bob * .5, seen = min(1, up * 4);
       shade(-1, -150 + shake * .4, cy - p.dl, .1 - (1 - up) * .35 + sin(t * 1.7) * .012, p.sl, seen); shade(1, 150 + shake * .4, cy - p.dr, -.1 + (1 - up) * .35 + sin(t * 1.7 + 2) * .012, p.sr, seen);
@@ -219,6 +280,7 @@ const face = (() => {
     react(v) { level = max(0, min(1, v)); },
     look(x, y) { gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
     pinch() { pinched = now; },
+    trick: perform, tricks: Object.keys(TRICKS),
     blink() { blinkAt = now; blinkLen = 150; },
     // 화면에서 비어 있는 자리의 한가운데에 앉는다
     sit(r) {

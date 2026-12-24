@@ -66,7 +66,7 @@ class Host:
         except (OSError, ValueError):
             self.own = {}
         self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'ready': {}, 'tries': 0, 'pin': self.pin.size,
-                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'version': VERSION, 'windows': WINDOWS}
+                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'cloud': self.own.get('cloud') is True, 'version': VERSION, 'windows': WINDOWS}
 
     # ------------------------------------------------ 상태 알리기
     def tell(self, **new):
@@ -102,7 +102,7 @@ class Host:
                 continue
             self.begun = time.monotonic()
             self.tell(step='opening', what='', done=0, total=0)
-            code = self.serve(command + LOCAL, env)
+            code = self.serve(command + LOCAL + (['--cloud'] if self.own.get('cloud') is True else []), env)
             if self.leaving:
                 return
             quick = quick + 1 if time.monotonic() - self.begun < 60 else 0
@@ -133,8 +133,8 @@ class Host:
     def heard(self, m):
         ev = m['ev']
         if ev == 'door':
-            step = {'opening': 'opening', 'certificate': 'opening', 'pin': 'opening', 'open': 'open', 'problem': 'problem'}[m['s']]
-            self.tell(step=step, what=L('Getting a security certificate', '보안 인증서를 받는 중') if m['s'] == 'certificate' else '', **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
+            step = {'opening': 'opening', 'certificate': 'opening', 'cloud': 'opening', 'pin': 'opening', 'open': 'open', 'problem': 'problem'}[m['s']]
+            self.tell(step=step, what={'certificate': L('Getting a security certificate', '보안 인증서를 받는 중'), 'cloud': L('Connecting through Cloudflare', 'Cloudflare로 잇는 중')}.get(m['s'], ''), **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
         elif ev == 'ready':
             lang.use(m['lang'])
             self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, lang=m['lang'], eyes=m['eyes'])
@@ -186,6 +186,11 @@ class Host:
         elif what == 'login':
             self.autostart(bool(m.get('on')))
             self.tell(login=self.autostart())
+        elif what == 'cloud':                   # 인터넷으로 나가는 길을 바꾸는 일이라 PC 앞에서만 할 수 있다
+            self.own['cloud'] = m.get('on') is True
+            self.save()
+            self.tell(cloud=self.own['cloud'])
+            self.order(do='cloud', on=self.own['cloud'])
         elif what == 'keep':
             self.own['keep'] = bool(m.get('on'))
             self.save()
@@ -392,7 +397,7 @@ def terminal(host):
         sys.exit(L('✗ VOX is already running.', '✗ VOX가 이미 켜져 있어.'))
     while not host.pin.size or '--pin' in sys.argv:
         try:
-            host.pin.set(getpass.getpass(L('Choose a PIN (4 to 8 digits): ', 'PIN을 정해 줘 (숫자 4~8자리): ')).strip())
+            host.pin.set(getpass.getpass(L('Choose a PIN (6 to 8 digits): ', 'PIN을 정해 줘 (숫자 6~8자리): ')).strip())
             break
         except ValueError as e:
             print(e)
@@ -413,7 +418,7 @@ def terminal(host):
         sys.exit()
     os.set_inheritable(host.guard.fileno(), True)
     os.chdir(ROOT)
-    os.execve(command[0], [c for c in command if c != '--app'] + LOCAL, env)
+    os.execve(command[0], [c for c in command if c != '--app'] + LOCAL + [x for x in sys.argv if x == '--cloud'], env)
 
 
 def main():

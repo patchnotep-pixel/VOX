@@ -30,12 +30,13 @@ button{cursor:pointer;touch-action:manipulation}
 svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes light{from{opacity:0}}
+@keyframes word{from{opacity:0;transform:translateY(.5em) scale(.92);filter:blur(5px)}}
 @keyframes eye{0%,86%,100%{transform:none}92%{transform:scaleY(.12)}}
 
 /* 복스가 하는 말은 크고 또렷하게, 내가 한 말은 작고 흐리게 */
 #caption{font-size:calc(21px*var(--t));line-height:1.36;font-weight:500;letter-spacing:-.014em;max-width:25em;max-height:32vh;overflow-y:auto;-webkit-overflow-scrolling:touch;text-align:center;text-wrap:pretty;word-break:keep-all;overflow-wrap:anywhere;white-space:pre-line;transition:opacity .35s,filter .28s;scrollbar-width:none}
 #caption::-webkit-scrollbar{display:none}
-#caption span:not(.line){animation:light .5s ease-out var(--d,0s) backwards}
+#caption span:not(.line){display:inline-block;max-width:100%;animation:word .55s var(--spring) var(--d,0s) backwards}
 #caption .line{display:inline-block;text-wrap:balance}
 #caption.dim{color:var(--dim);font-size:calc(17px*var(--t));font-weight:400;letter-spacing:-.005em}
 #caption.list{text-align:left;text-wrap:wrap;font-size:calc(15.5px*var(--t));line-height:1.5;font-weight:400;letter-spacing:0;padding-block:4px}

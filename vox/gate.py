@@ -12,15 +12,15 @@ import time
 
 from .lang import L
 
-SIZES = range(4, 9)
+OFTEN = {'123321', '112233', '121212', '159753', '147258', '258456', '147852', '789456', '456789', '102030', '520520', '100400', '131313', '696969', '12344321', '11223344', '12341234'}      # 사람들이 가장 많이 쓰는 번호
 
 
 def weak(pin):
     """쓸 수 없는 PIN이면 그 이유."""
-    if not re.fullmatch(r'[0-9]{4,8}', pin):
-        return L('Use 4 to 8 digits.', '숫자 4~8자리로 정해 줘.')
+    if not re.fullmatch(r'[0-9]{6,8}', pin):
+        return L('Use 6 to 8 digits.', '숫자 6~8자리로 정해 줘.')
     steps = {(int(b) - int(a)) % 10 for a, b in zip(pin, pin[1:])}
-    if steps in ({0}, {1}, {9}):                      # 1111, 1234, 4321
+    if steps in ({0}, {1}, {9}) or pin in OFTEN or re.fullmatch(r'(..?.?)\1+', pin):       # 111111, 123456, 654321, 띠처럼 되풀이되는 것
         return L('That\'s the first thing anyone would try. Pick another one.', '누구나 제일 먼저 눌러 볼 번호야. 다른 걸로 해 줘.')
     return ''
 

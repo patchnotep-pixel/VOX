@@ -15,7 +15,9 @@ import socket
 import ssl
 import subprocess
 import sys
+import time
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 from aiohttp import web
@@ -67,7 +69,7 @@ def route_address():
 
 
 def public_address():
-    for url in ('https://api.ipify.org', 'https://checkip.amazonaws.com'):
+    for url in ('https://api.ipify.org', 'https://checkip.amazonaws.com', 'https://ipv4.icanhazip.com'):
         try:
             value = _get(url)
             if is_public(value):
@@ -94,29 +96,45 @@ class Route:
             self.kind = 'cgnat'
         else:
             self.kind = 'nat'
-        self.router_wan = None
+        self.router_wan = self.router = self.taken = None
 
     def map_ports(self):
-        """공유기(UPnP)에 포트 전달을 요청한다. 되면 True."""
+        """공유기(UPnP)에 포트 전달을 요청한다. 되면 True. 이미 되어 있으면 그대로 둔다."""
         if self.kind != 'nat':
             return False
         try:
-            router = upnp.find(self.lan)
-            if not router:
+            self.router = self.router or upnp.find(self.lan)
+            if not self.router:
                 return False
-            self.router_wan = router.outside()
+            self.router_wan = self.router.outside()
             if self.router_wan != self.public:      # 공유기 위에 NAT가 하나 더 있다
                 self.kind = 'cgnat'
                 return False
+            self.taken = None
             for port in (ACME_PORT, PORT):
-                found = router.rule(port)
-                if found and found != (self.lan, port):     # 다른 기기가 쓰는 규칙은 건드리지 않는다
-                    return False
+                found = self.router.rule(port)
+                if found and found[:2] != (self.lan, port):
+                    # 다른 기기가 쓰는 규칙은 건드리지 않는다. 이 PC의 내부 주소가 바뀌기 전에 VOX가 만든 것이면 새 주소로 고친다.
+                    if found[2] != 'VOX' or answers(*found[:2]):
+                        self.taken = port, found[0]
+                        return False
+                    self.router.close(port)
+                    found = None
                 if not found:
-                    router.open(port, self.lan)
+                    self.router.open(port, self.lan)
             return True
         except (upnp.Refused, OSError, ValueError, http.client.HTTPException):
+            self.router = None                      # 공유기가 다시 켜지면 주소가 달라질 수 있으니 다음에는 새로 찾는다
             return False
+
+    def unmap(self):
+        """VOX가 꺼지면 공유기에 열어 둔 문도 닫는다."""
+        try:
+            for port in (ACME_PORT, PORT):
+                if self.router and self.router.rule(port) == (self.lan, port, 'VOX'):
+                    self.router.close(port)
+        except (upnp.Refused, OSError, ValueError, http.client.HTTPException):
+            pass
 
     def advice(self):
         if self.kind == 'offline':
@@ -127,10 +145,21 @@ class Route:
                     L('There is no way into this PC from outside, so no program can be reached by IP address.', '이 상태에선 바깥에서 이 PC로 들어올 길이 없어서, 어떤 프로그램도 IP 주소로는 접속할 수 없어.'),
                     L('The easiest fix: call your provider and ask for a public IP address. (If there is a second router above yours, set the upper one to bridge mode.)', '가장 간단한 해결: 통신사에 전화해서 "공인 IP로 바꿔 줘"라고 요청해. (공유기 위에 공유기가 또 있으면 위쪽을 브리지 모드로)')]
         if self.kind == 'nat':
+            if self.taken:
+                return [L(f'The router already sends port {self.taken[0]} to another device ({self.taken[1]}). Remove that rule in the router settings, or turn off VOX there.', f'공유기가 {self.taken[0]}번 포트를 이미 다른 기기({self.taken[1]})로 보내고 있어. 공유기 설정에서 그 규칙을 지우거나, 거기서 켜 둔 VOX를 꺼 줘.')]
             return [L('Automatic router setup (UPnP) didn\'t work, so set this up once by hand. Router admin page → port forwarding:', '공유기 자동 설정(UPnP)이 안 돼서 직접 한 번만 설정해 줘. 공유기 관리 화면 → 포트포워딩:'),
                     L(f'  External TCP {PORT}  →  {PORT} on {self.lan}', f'  외부 TCP {PORT}  →  {self.lan} 의 {PORT}'),
                     L(f'  External TCP {ACME_PORT}    →  {ACME_PORT} on {self.lan}   (to get and renew the certificate)', f'  외부 TCP {ACME_PORT}    →  {self.lan} 의 {ACME_PORT}   (인증서 발급과 자동 갱신용)')]
         return []
+
+
+def answers(host, port, wait=2):
+    """그 주소에 지금 누가 있나."""
+    try:
+        with socket.create_connection((host, port), wait):
+            return True
+    except OSError:
+        return False
 
 
 def reachable(port):
@@ -156,6 +185,32 @@ class Certificate:
         self.server = os.getenv('VOX_ACME', 'https://acme-v02.api.letsencrypt.org/directory')
         self.context = None
         self.expires = None
+        self.log = self.base / 'tries.json'
+
+    # 인증기관은 한 시간에 다섯 번 실패하면 한동안 받아 주지 않는다. 그 전에 스스로 멈춘다. VOX를 껐다 켜도 이어서 센다.
+    def _tries(self):
+        try:
+            data = json.loads(self.log.read_text())
+            return [float(t) for t in data['failed'] if 0 <= time.time() - t < 3600], float(data['until'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return [], 0.
+
+    def _failed(self, kind):
+        failed, until = self._tries()
+        if kind == 'rateLimited':
+            until = time.time() + 3600
+        elif kind != 'offline':
+            failed = [*failed, time.time()]
+        self.log.write_text(json.dumps({'failed': failed, 'until': until}))
+
+    def hold(self):
+        """인증기관에 다시 물어봐도 될 때까지 남은 초."""
+        failed, until = self._tries()
+        return max(0, min(until - time.time(), 3600), failed[-4] + 3600 - time.time() if len(failed) >= 4 else 0)
+
+    def failed_lately(self, seconds=1200):
+        failed, _ = self._tries()
+        return bool(failed) and time.time() - failed[-1] < seconds
 
     def load(self):
         """디스크의 인증서가 쓸 만하면 불러온다."""
@@ -182,9 +237,13 @@ class Certificate:
         return not self.expires or self.expires - dt.datetime.now(dt.timezone.utc) < RENEW_BEFORE
 
     async def issue(self):
+        if (left := self.hold()) > 0:
+            n = int(left // 60) + 1
+            raise RuntimeError(L(f'The certificate authority needs a break after too many tries. I\'ll ask again in {n} min.', f'인증서를 너무 자주 부탁해서 잠깐 쉬어야 해. {n}분 뒤에 다시 부탁할게.'))
         try:
             await asyncio.to_thread(acme.issue, self.server, self.addr, self.webroot, self.base / 'account.pem', self.chain, self.key)
         except acme.Refused as e:
+            self._failed(e.kind)
             raise RuntimeError(self.reason(e)) from e
         except (OSError, ValueError, KeyError, StopIteration) as e:
             raise RuntimeError(L(f'Couldn\'t get a certificate: {type(e).__name__} {e}', f'인증서 발급에 실패했어: {type(e).__name__} {e}')) from e
@@ -220,63 +279,121 @@ def challenge_app(cert, target):
     return app
 
 
+class Seat:
+    """들어와 있는 연결 하나."""
+
+    def __init__(self, conn, ip):
+        self.conn, self.ip, self.at = conn, ip, time.monotonic()
+        self.task = self.wire = self.protocol = None
+        self.known = False                      # 로그인한 기기의 연결인지
+
+    def gone(self):
+        return self.wire.is_closing() if self.wire else self.task.done()
+
+    def shut(self):
+        if self.wire:
+            self.wire.abort()
+        else:
+            self.task.cancel()
+
+
 class Listener:
-    """한 포트에서 첫 바이트를 보고 HTTPS와 HTTP를 구분한다."""
+    """한 포트에서 첫 바이트를 보고 HTTPS와 HTTP를 구분한다.
+
+    자리는 정해져 있다. 누가 연결만 잔뜩 만들어 두면, 가장 많이 차지한 쪽의 가장 오래된 것부터 내보내서 새로 온 사람이 늘 들어올 수 있게 한다.
+    로그인한 기기의 자리는 빼앗지 않는다. (윈도우의 select()는 연결이 512개가 되면 서버를 통째로 멈춘다)
+    """
+    SEATS, EACH, STAY = 200, 40, 120
 
     def __init__(self, secure, plain, context):
         self.secure, self.plain, self.context = secure, plain, context
         self.sock = None
         self.task = None
-        self.open = set()
+        self.seats = []
 
     async def start(self, port, host='0.0.0.0'):
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_EXCLUSIVEADDRUSE', socket.SO_REUSEADDR), 1)       # 윈도우의 REUSEADDR은 남이 쓰는 포트도 뺏는다
         self.sock.bind((host, port))
-        self.sock.listen(64)
+        self.sock.listen(128)
         self.sock.setblocking(False)
-        self.task = asyncio.create_task(self._accept())
+        self.task = [asyncio.create_task(self._accept()), asyncio.create_task(self._sweep())]
 
     async def _accept(self):
         loop = asyncio.get_running_loop()
         while True:
             try:
-                conn, _ = await loop.sock_accept(self.sock)
+                conn, who = await loop.sock_accept(self.sock)
             except OSError:
                 await asyncio.sleep(.2)
                 continue
-            if len(self.open) > 100:            # 스캐너가 연결을 쌓아 두지 못하게
-                conn.close()
-                continue
-            t = asyncio.create_task(self._route(conn))
-            self.open.add(t)
-            t.add_done_callback(self.open.discard)
+            self._room(who[0])
+            seat = Seat(conn, who[0])
+            seat.task = asyncio.create_task(self._route(seat))
+            self.seats.append(seat)
 
-    async def _route(self, conn):
-        loop = asyncio.get_running_loop()
-        conn.setblocking(False)
-        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        ready = loop.create_future()
-        loop.add_reader(conn, lambda: ready.done() or ready.set_result(None))
+    def _guests(self, ip=None):
+        return [s for s in self.seats if not s.known and ip in (None, s.ip)]
+
+    def _room(self, ip):
+        """한 사람이 너무 많이 차지했거나 자리가 다 찼으면 비운다."""
+        if len(self.seats) >= self.SEATS or len(self._guests(ip)) >= self.EACH:
+            self.seats = [s for s in self.seats if not s.gone()]
+        if len(mine := self._guests(ip)) >= self.EACH:
+            self._drop(mine[0])
+        elif len(self.seats) >= self.SEATS and (guests := self._guests()):
+            most = Counter(s.ip for s in guests).most_common(1)[0][0]
+            self._drop(self._guests(most)[0])
+
+    def _drop(self, seat):
+        self.seats.remove(seat)
+        seat.shut()
+
+    async def _sweep(self):
+        while True:
+            await asyncio.sleep(10)
+            self.seats = [s for s in self.seats if not s.gone()]
+            for s in self._guests():
+                if time.monotonic() - s.at > self.STAY:
+                    self._drop(s)
+
+    def trust(self, protocol):
+        """이 연결은 로그인한 기기의 것이다."""
+        for s in self.seats:
+            if s.protocol is protocol:
+                s.known = True
+
+    async def _route(self, seat):
+        loop, conn = asyncio.get_running_loop(), seat.conn
         try:
-            await asyncio.wait_for(ready, 10)
-        except asyncio.TimeoutError:
-            loop.remove_reader(conn)
-            conn.close()
-            return
-        loop.remove_reader(conn)
-        try:
+            conn.setblocking(False)
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            ready = loop.create_future()
+            loop.add_reader(conn, lambda: ready.done() or ready.set_result(None))
+            try:
+                await asyncio.wait_for(ready, 10)
+            finally:
+                loop.remove_reader(conn)
             first = conn.recv(1, socket.MSG_PEEK)
             if first == b'\x16' and self.context:
-                await loop.connect_accepted_socket(self.secure, conn, ssl=self.context, ssl_handshake_timeout=15)
+                seat.wire, seat.protocol = await loop.connect_accepted_socket(self.secure, conn, ssl=self.context, ssl_handshake_timeout=15)
             elif first and first != b'\x16':
-                await loop.connect_accepted_socket(self.plain, conn)
+                seat.wire, seat.protocol = await loop.connect_accepted_socket(self.plain, conn)
             else:                               # 아무 말이 없거나, 80번에 HTTPS로 말을 거는 스캐너
                 conn.close()
         except (OSError, asyncio.TimeoutError):
             conn.close()
+        except asyncio.CancelledError:
+            conn.close()
+            raise
 
     async def stop(self):
         if self.task:
-            self.task.cancel()
+            for t in self.task:
+                t.cancel()
+            asyncio.get_running_loop().remove_reader(self.sock)     # 지켜보는 채로 닫으면 윈도우의 select()가 서버를 통째로 죽인다
+            await asyncio.gather(*self.task, return_exceptions=True)
             self.sock.close()
+            for s in self.seats:
+                if not s.wire:
+                    s.shut()

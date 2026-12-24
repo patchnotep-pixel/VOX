@@ -175,7 +175,7 @@ function connect() {
     if (!opened && !was && !(await alive())) { tries++; }
     else if (!opened) { const ok = await alive(); if (ok) { pin(); return; } tries++; }   // 서버는 살아 있는데 거절 = 로그인 필요
     if (was) { face.set('disconnected'); say(T.t('lost'), {dim: true}); }
-    else if (tries === 3) say(T.t('away'), {dim: true});
+    else if (tries === 3) say(T.t(location.host.endsWith('.trycloudflare.com') ? 'moved' : 'away'), {dim: true});
     connect.timer = setTimeout(connect, Math.min(8000, 700 * 1.7 ** tries));
   };
 }
@@ -323,6 +323,7 @@ $('sound').onclick = () => { audio(); stir(); quietVoice = !quietVoice; $('sound
 $('msg').onclick = () => { audio(); stir(); talk(!chatting); if (chatting) { $('say').focus(); face.set('curious'); } else rest(); };
 $('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); asking = null; hush(); say(); mode('home'); face.set('thinking'); } };
 
+addEventListener('online', () => { if (!linked && body.dataset.mode !== 'pin') { tries = 0; connect(); } });      // 와이파이와 LTE를 오갈 때 바로 다시 잇는다
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { wantMic = wantMic && (!!stream || starting || !ctx); micOff(); hush(); face.set('shutdown'); }
   else { stir(); keepOn(); if (ctx) audio(); if (!linked) { if (body.dataset.mode !== 'pin') { tries = 0; connect(); } else face.set('curious'); } else { if (now() - (ws.seen || 0) > 12000) ws.close(); else greet(false); } }

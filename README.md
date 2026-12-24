@@ -83,18 +83,18 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 - Windows 10 or 11 (64-bit), or Debian 13 or Ubuntu (24.04 or later). Tested on Windows 11, Debian 13 and Ubuntu 26.04. On Linux, seeing and controlling the screen needs the GNOME desktop
 - A 64-bit Intel or AMD PC. An NVIDIA graphics card is recommended (developed with 8 GB)
 - 16 GB of RAM recommended, and about 15 GB of disk space
-- To connect from outside your network: a public IP address, or port forwarding for TCP 80 and 1234
+- An internet connection. VOX tries to set up your router by itself, and can go through Cloudflare when that isn't possible
 
 ## Install
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-4.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-4.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_4.0.0_amd64.deb
+sudo apt install ./vox_4.1.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -106,15 +106,29 @@ Then open **VOX** from the Start menu or the app list.
 
 Closing the window leaves VOX running. To turn it off, use `…` → **Turn off Vox**. The same menu lets VOX start when you log in to the PC.
 
-To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a window: `vox --terminal`. On this PC only, without opening it to the internet: `vox --local`.
+To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a window: `vox --terminal`, or `vox --terminal --cloud` to connect through Cloudflare. On this PC only, without opening it to the internet: `vox --local`.
+
+## Two ways to connect
+
+| | IP Mode (default) | Cloudflare Mode (recommended) |
+|---|---|---|
+| Address | Your PC's public IP address, such as `203.0.113.24:1234` | A random name ending in `trycloudflare.com` |
+| Router | Must let TCP 80 and 1234 through. VOX tries to set this up by itself | Nothing to set up |
+| Shared or mobile internet (CGNAT) | Doesn't work | Works |
+| The address changes | Only when your internet provider changes it | Every time VOX starts, so scan the new QR code |
+| Who carries your data | Only your iPhone and your PC can read it | It passes through Cloudflare's servers, which decrypt and encrypt it again on the way |
+
+If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mode** button. You can also choose **IP Mode** or **Cloudflare Mode** in the `…` menu. IP Mode is marked **Caution**; point at the label to see why. VOX never switches by itself, and it can only be changed on the PC. The first time, it downloads one fixed version of Cloudflare's own program, `cloudflared` (about 50 MB), and checks its SHA-256 fingerprint before every start. Cloudflare offers these addresses free of charge and without a guarantee that they are always up.
 
 ## Security
 
 - The site is served over HTTPS only. The certificate comes from Let's Encrypt and renews automatically.
-- You choose the PIN (4 to 8 digits), and it stays the same until you change it. VOX doesn't open to the internet before you have chosen one. Only a scrambled copy is stored, so VOX can't show it to you later. If you forget it, set a new one in the VOX window.
-- A fixed PIN gives strangers more time to guess than one that changes at every start. Use 6 digits or more. PINs such as 1234 or 0000 are refused.
+- You choose the PIN (6 to 8 digits), and it stays the same until you change it. VOX doesn't open to the internet before you have chosen one. Only a scrambled copy is stored, so VOX can't show it to you later. If you forget it, set a new one in the VOX window.
+- A fixed PIN gives strangers more time to guess than one that changes at every start. That is why it needs at least 6 digits, and why common ones such as 123456 or 121212 are refused. A shorter PIN from an older version keeps working, but change it soon.
 - Five wrong attempts lock login for 1 minute, then 5 minutes, and up to 24 hours. Restarting VOX doesn't reset this. Phones that have signed in before are counted separately, so strangers can't lock you out.
 - Nobody can control the PC without logging in.
+- Someone who opens many connections can't keep you out. VOX limits them and always keeps the place of a phone that has signed in.
+- When you turn VOX off, it also closes the ports it opened on your router.
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
 - The app window's page is only reachable from this PC, with a secret address that changes at every start.
 - VOX never fills in password or login screens in the terminal. It hands them to you.
@@ -127,7 +141,7 @@ To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a 
 - Voice recordings are not saved.
 - Apps from Code Mode, and what you enter in them, stay in `~/VOX Apps` on your PC.
 - Conversations and memories are stored only on your PC, in `memory.db` in the VOX folder (`~/.local/share/vox` on Linux, `%LOCALAPPDATA%\VOX` on Windows). To delete them, say "erase your memory" or use **Settings** → **Memory**. Settings are in `settings.json` in the same folder.
-- VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, and do things you ask for, such as a web search or YouTube.
+- VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, connect through Cloudflare if you choose that, and do things you ask for, such as a web search or YouTube.
 - Programs that VOX opens for you, such as Claude Code, talk to their own servers.
 
 ## Built with
@@ -146,6 +160,7 @@ To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a 
 | Terminal control | tmux on Linux, the Windows console on Windows |
 | App window | WebKitGTK on Linux, WebView2 on Windows |
 | Certificates | Let's Encrypt, with a small built-in client |
+| Second way in (optional) | Cloudflare Tunnel, `cloudflared` |
 
 ## Environment variables
 
@@ -183,6 +198,7 @@ vox/
   memory.py       Memory
   engine.py       Runs a private Ollama instance
   net.py, acme.py HTTPS, certificates, ports
+  cloud.py        The way through Cloudflare
 web/              The interface shown on the iPhone, and desk.* for the PC window
 docs/             Pictures for this page
 ```
@@ -191,8 +207,10 @@ docs/             Pictures for this page
 
 The VOX window shows the reason and how to fix it. Common cases:
 
-- **The PC is behind a router**: VOX tries to open the ports by itself. If that fails, forward TCP 80 and 1234 to the PC in the router settings.
-- **Your internet provider doesn't give you a public IP address (CGNAT)**: there is no way in from outside. Ask the provider for a public IP address.
+- **The PC is behind a router**: VOX tries to open the ports by itself. If that fails, choose **Cloudflare Mode**, or forward TCP 80 and 1234 to the PC in the router settings.
+- **Your internet provider doesn't give you a public IP address (CGNAT)**: choose **Cloudflare Mode**, or ask the provider for a public IP address.
+- **It works on mobile data but not on the same Wi-Fi as the PC**: some routers can't do this. Turn off Wi-Fi on the iPhone, or choose **Cloudflare Mode**.
+- **The `trycloudflare.com` address stopped working**: VOX was started again. Scan the new QR code.
 - **The microphone doesn't work**: in Safari, tap the button on the left of the address bar → Website Settings → Microphone → Allow.
 
 ## Known limits
@@ -215,6 +233,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_4.0.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-4.0.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_4.1.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-4.1.0.exe, built on Linux with NSIS and Zig
 ```
