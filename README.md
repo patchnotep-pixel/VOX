@@ -20,26 +20,42 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 | See and use the screen | "What's on my screen?", "Click the login button" |
 | Files and notes | "Make a shopping note on the desktop with milk and eggs" |
 | Memory | "Remember that I love ramen" |
+| Build apps | In Code Mode: "A tip calculator", then "Make the buttons pink" |
 | Terminal and Claude Code | "Open Claude in the terminal, finish the setup and ask it to build a to-do app" |
 
 VOX also laughs along when it hears you laugh. It uses the microphone for this, not the camera.
 
-## Two modes
+## Three modes
 
 Switch between them with the `…` button.
 
 - **Normal Mode**: the default screen for talking and controlling the PC.
 - **Task Mode**: splits a complex request into a task list and works through it one by one. VOX switches to it automatically when a request is complex. You can add more tasks while it works. If it gets stuck, it pauses, and you can say "continue" to resume.
+- **Code Mode**: build your own apps by describing them. See below.
 
 ## Messages
 
-The message button in the bottom bar opens the conversation in either mode.
+The message button in the bottom bar opens the conversation in any mode.
 
 - Everything you say or type ends up in the same thread, together with task lists and yes/no questions.
 - Typed messages are answered in text only. If you speak, VOX also answers out loud.
 - Ask a question and you get a full written answer. Ask for something on the PC and VOX does it.
 - Answers are laid out with headings, lists, tables and links, and code has a copy button.
 - Tap the model name at the top to switch models or download a new one.
+
+## Code Mode: build your app with VOX
+
+![Code Mode: the start screen, VOX writing the code, and the finished game](docs/code.webp)
+
+Open `…` → **Code Mode** and say or type what you want, such as "a to-do list" or "a snake game".
+
+- VOX writes the app while you watch, then opens it right there on your phone. Tap the arrows in its corner to use it full screen.
+- Ask for changes in your own words. Every change becomes a new version, and you can step back and forward between versions.
+- If the app hits an error, VOX tries to fix it once by itself. After that a **Fix it** button appears.
+- The grid button at the top right opens **My apps**. The files are in the `VOX Apps` folder in your home folder, one HTML file per app, and also open in any browser on the PC.
+- The model list only shows models that are good at coding. Code Mode works right away with `qwen3.5:4b`, which VOX already has. For better apps, download `qwen3.5:9b` (6.6 GB) from the list.
+
+Apps are single web pages that work offline. They run in an isolated frame that can't reach VOX, your login, the PC or the internet. What you enter in an app is saved on the PC next to it.
 
 ## Settings
 
@@ -97,6 +113,7 @@ To try it on the PC only, run `./start.sh --local`. Press Ctrl+C in the terminal
 ## Privacy
 
 - Voice recordings are not saved.
+- Apps from Code Mode, and what you enter in them, stay in `~/VOX Apps` on your PC.
 - Conversations and memories are stored only on your PC, in `~/.local/share/vox/memory.db`. To delete them, say "erase your memory" or use **Settings** → **Memory**. Settings are in `settings.json` in the same folder.
 - VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, and do things you ask for, such as a web search or YouTube.
 - Programs that VOX opens for you, such as Claude Code, talk to their own servers.
@@ -107,6 +124,7 @@ To try it on the PC only, run `./start.sh --local`. Press Ctrl+C in the terminal
 |---|---|
 | Conversation and planning | Ollama, `gemma4:e2b` |
 | Screen analysis | Ollama, `qwen3.5:4b` |
+| Building apps | Ollama, `qwen3.5:4b` or `qwen3.5:9b` |
 | Speech recognition | faster-whisper, Silero VAD |
 | Speech synthesis | Supertonic |
 | Laughter detection | YAMNet (ONNX) |
@@ -134,6 +152,7 @@ vox/
   desktop.py      Apps, windows, mouse, keyboard, files
   terminal.py     Terminal and Claude Code control
   models.py       Written answers, switching and installing models
+  builder.py      Code Mode: writes, stores and isolates apps
   en.py, ko.py    Prompts, word patterns and replies in each language
   lang.py         Current language
   settings.py     Settings and their allowed values
@@ -157,6 +176,7 @@ The terminal shows the reason and how to fix it. Common cases:
 
 - While the PC screen is locked, you can talk to VOX but it can't control the PC.
 - With 8 GB of graphics memory, switching models takes about 10 to 30 seconds.
+- Code Mode suits small apps of one screen, such as lists, calculators and a snake game. Bigger games such as Tetris or 2048 often come out broken. A small local model can make mistakes, so check anything important, such as calculations.
 - VOX uses small local models, so it sometimes misunderstands requests. Models smaller than 2.5 GB only write answers, and the default model keeps planning the PC work.
 
 ## Uninstall

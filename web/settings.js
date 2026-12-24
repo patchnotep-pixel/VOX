@@ -99,6 +99,7 @@ const settings = (() => {
   function told(m) {
     if (m.t === 'hello') { version = m.version; modelName = m.model; }
     if (m.t === 'models') modelName = m.current;
+    if (m.t === 'chat' && m.model !== undefined) modelName = m.model;
     if (m.settings) {
       const before = JSON.stringify([v, repo]), lang = v.lang; v = m.settings; repo = m.repo; T.use(v.lang); tools.apply(v);
       if (repo && asking === 'repo') asking = '';

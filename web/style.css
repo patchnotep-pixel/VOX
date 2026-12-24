@@ -86,8 +86,8 @@ svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.75;strok
 body.calm #bar{opacity:.3;transition:opacity 1.2s}
 
 /* 메뉴가 열리면 뒤 화면이 흐려지고 아래 버튼만 또렷하게 남는다 */
-#face,#thread,#compose,#ideas{transition:filter .28s,opacity .28s}
-body.veil :is(#face,#thread,#caption,#compose,#ideas){filter:blur(16px) brightness(.55)}
+#face,#thread,#compose,#ideas,#hero,#stage{transition:filter .28s,opacity .28s}
+body.veil :is(#face,#thread,#caption,#compose,#ideas,#hero,#stage){filter:blur(16px) brightness(.55)}
 #menu{--r:28px;left:min(calc(50% - 60px),calc(100% - 244px));bottom:calc(var(--sb) + 86px);width:234px;padding:6px;display:grid;gap:3px;opacity:0;transform:scale(.4) translateY(24px);transform-origin:62% 100%;transition:transform .2s ease-in,opacity .16s,visibility 0s .2s}
 #menu.open{visibility:visible;opacity:1;transform:none;transition:transform .46s var(--spring),opacity .14s,visibility 0s}
 #menu button{height:54px;padding:0 15px;border-radius:22px;display:flex;align-items:center;gap:13px;font-size:17px;font-weight:500;letter-spacing:-.01em;text-align:left;background:var(--fill);transition:background .15s}
@@ -148,7 +148,7 @@ body.tight .sheet{top:calc(var(--st) + 6px)}
 .body::-webkit-scrollbar{display:none}
 /* 이어진 줄들은 한 덩어리처럼 붙고, 덩어리의 바깥 모서리만 둥글다 */
 .group{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin-bottom:24px}
-.group:empty{display:none}
+.group:empty,.group[hidden]{display:none}
 .group>*:not(h2){border-radius:7px;background:var(--fill);overflow:hidden}
 .group>h2+*,.group>:first-child:not(h2){border-top-left-radius:22px;border-top-right-radius:22px}
 .group>:last-child:not(h2){border-bottom-left-radius:22px;border-bottom-right-radius:22px}
@@ -206,21 +206,21 @@ body.tight .sheet{top:calc(var(--st) + 6px)}
 .sheet .big{font-weight:650;font-size:19px;font-variant-numeric:tabular-nums}
 .sheet .row.faint{color:var(--mute);font-size:15px}
 .sheet :focus-visible{outline:2px solid var(--soft);outline-offset:-2px}
-body.deep :is(#model,#fresh,#tasks,#thread,#ideas,#panel){opacity:0!important;pointer-events:none}
+body.deep :is(#model,#fresh,#shelf,#tasks,#thread,#ideas,#hero,#stage,#panel){opacity:0!important;pointer-events:none}
 body.deep #panel>*{pointer-events:none}
 #panel{transition:opacity .22s}
 
 /* 메시지 창: 얼굴은 위에 작게, 대화는 아래에. 아직 아무 말도 없으면 복스가 크게 앉아 기다린다 */
-#thread,#compose,#ideas{display:none}
-#model,#fresh{--r:22px;top:calc(var(--st) + 10px);height:44px;display:flex;align-items:center;opacity:0;transform:translateY(-14px);transition:opacity .25s,transform .4s var(--spring),visibility 0s .25s}
+#thread,#compose,#ideas,#hero,#stage{display:none}
+#model,#fresh,#shelf{--r:22px;top:calc(var(--st) + 10px);height:44px;display:flex;align-items:center;opacity:0;transform:translateY(-14px);transition:opacity .25s,transform .4s var(--spring),visibility 0s .25s}
 #model{left:calc(var(--sl) + 12px);gap:5px;padding:0 11px 0 16px;max-width:calc(50vw - 40px);font-size:15px;font-weight:500;letter-spacing:-.01em}
 #model span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #model svg{width:18px;height:18px;flex:none;opacity:.7}
 #model.pulling::before{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p2);background:var(--ac);transition:width .3s}
 #model.warming span::after{content:" " attr(data-w);color:var(--mute)}
-#fresh{right:calc(var(--sr) + 12px);width:44px;justify-content:center}
-#fresh svg{width:21px;height:21px}
-[data-chat]:is([data-mode=home],[data-mode=ask]) :is(#model,#fresh){visibility:visible;opacity:1;transform:none;transition:opacity .25s,transform .4s var(--spring),visibility 0s}
+#fresh,#shelf{right:calc(var(--sr) + 12px);width:44px;justify-content:center}
+:is(#fresh,#shelf) svg{width:21px;height:21px}
+[data-chat]:is([data-mode=home],[data-mode=ask]):not([data-side=code]) #fresh,[data-chat][data-side=code]:is([data-mode=home],[data-mode=ask]) #shelf,[data-chat]:is([data-mode=home],[data-mode=ask]) #model{visibility:visible;opacity:1;transform:none;transition:opacity .25s,transform .4s var(--spring),visibility 0s}
 [data-chat]:is([data-mode=home],[data-mode=ask]):not([data-empty]) #space{flex:0 0 118px;margin:0 60px 0 41%}
 [data-chat]:is([data-mode=home],[data-mode=ask]) #thread{display:flex;flex-direction:column;gap:18px;position:relative;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:24px max(18px,calc((100% - 744px)/2)) 18px;font-size:calc(16.5px*var(--t));line-height:1.55;letter-spacing:-.006em;-webkit-user-select:text;user-select:text;scrollbar-width:none;
  -webkit-mask:linear-gradient(transparent,#000 28px,#000 calc(100% - 16px),transparent);mask:linear-gradient(transparent,#000 28px,#000 calc(100% - 16px),transparent)}
@@ -280,6 +280,64 @@ body.far:not(.tight) #down{opacity:1;transform:none;pointer-events:auto}
 [data-chat][data-mode=home] #bar{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding-block:0}
 body.typing #bar{display:none!important}
 
+/* Code Mode: 처음에는 큰 제목과 복스, 앱이 생기면 대화 자리에 그 앱이 그대로 뜬다 */
+[data-chat][data-side=code][data-empty][data-mode=home] #hero{display:block;flex:none;padding:0 24px 22px;text-align:center;font-size:calc(33px*var(--t));font-weight:720;line-height:1.1;letter-spacing:-.034em;text-wrap:balance;animation:rise .55s var(--ease) backwards}
+body.tight #hero{display:none!important}
+[data-chat][data-stage][data-side=code] #thread,[data-chat][data-stage] #down{display:none!important}
+[data-chat][data-stage]:is([data-mode=home],[data-mode=ask]):not([data-empty]) #space{flex-basis:82px}
+[data-chat][data-stage][data-side=code]:is([data-mode=home],[data-mode=ask]) #stage{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 9px;border-radius:30px;background:rgba(var(--p),.15);overflow:hidden;animation:rise .42s var(--ease)}
+#stage header{flex:none;display:flex;align-items:center;gap:1px;padding:4px}
+#stage header button{flex:none;width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:rgba(255,255,255,.82);transition:transform .3s var(--spring),opacity .2s,background .15s}
+#stage header button:active{transform:scale(.88);background:var(--fill)}
+#stage header svg{width:21px;height:21px;stroke-width:1.9}
+#stage header button:disabled{opacity:.26;pointer-events:none}
+#undo:disabled:has(+#redo:disabled),#undo:disabled+#redo:disabled{display:none!important}
+#apptitle{flex:1;min-width:0;padding:0 6px;font-size:16.5px;font-weight:620;letter-spacing:-.012em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wide .in,[data-wide] #wide .go{display:none}[data-wide] #wide .in{display:block}
+#frame{position:relative;flex:1;min-height:0;margin:0 4px 4px;border-radius:26px;overflow:hidden;background:#fff}
+#frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .25s}
+#frame iframe.up{opacity:1}
+#bad{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;padding:7px 7px 7px 17px;border-radius:26px;background:#1b1f27;font-size:14px;line-height:1.35;animation:rise .4s var(--spring)}
+#bad[hidden]{display:none}
+#bad span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#bad button{flex:none;height:44px;padding:0 18px;border-radius:22px;font-weight:600;font-size:15.5px;background:var(--ac);color:var(--on)}
+#busy{display:none;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);align-items:center;gap:6px;height:44px;padding:0 19px 0 16px;border-radius:22px;background:#14181f;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;animation:light .3s}
+body.making #busy{display:flex}
+:is(#busy,.making small)::before,:is(#busy,.making small)::after{content:"";flex:none;order:-1;width:8px;height:19px;border-radius:4px;background:linear-gradient(var(--e1),var(--em),var(--e2));animation:eye 1.7s infinite}
+#busy::after,.making small::after{margin-right:7px}
+body.making #frame{background:#0c0f14}
+body.making #frame iframe{opacity:.35}
+[data-wide] #stage{position:fixed!important;z-index:6;inset:0;margin:0!important;border-radius:0!important;padding:var(--st) var(--sr) 0 var(--sl);background:#0a0c10!important}
+[data-wide] #frame{margin:0;border-radius:22px 22px 0 0}
+[data-wide] :is(#panel,#model,#shelf,#face){visibility:hidden!important}
+/* 쓰고 있는 코드는 몇 줄만 흘러가듯 보인다 */
+#thread .making{width:100%;border-radius:24px;padding:14px 18px 15px;background:rgba(var(--p),.13)}
+#thread .making pre{height:calc(9*1.55*12.5px);padding:0;overflow:hidden;font:12.5px/1.55 ui-monospace,Menlo,"DejaVu Sans Mono",monospace;color:rgba(255,255,255,.72);display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;-webkit-mask:linear-gradient(transparent,#000 70%);mask:linear-gradient(transparent,#000 70%)}
+.making small{display:flex;align-items:center;gap:6px;margin-top:11px;font-size:calc(14.5px*var(--t));color:var(--mute);font-variant-numeric:tabular-nums}
+.tile{flex:none;width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-style:normal;font-size:21px;font-weight:700;color:var(--on);background:linear-gradient(var(--e1),var(--em) 50%,var(--e2))}
+#thread .card{width:min(100%,430px);border-radius:26px;background:rgba(var(--p),.13);transition:background .3s}
+.card .go{display:flex;align-items:center;gap:13px;width:100%;padding:11px 13px 11px 11px;border-radius:26px;text-align:left}
+.card .go>span{flex:1;min-width:0;font-weight:620;line-height:1.3}
+.card small,.one small{display:block;font-size:calc(13.5px*var(--t));font-weight:400;line-height:1.4;color:var(--mute);margin-top:1px;font-variant-numeric:tabular-nums}
+.card em{flex:none;font-style:normal;font-size:15.5px;font-weight:600;min-height:40px;display:grid;place-items:center;padding:0 17px;border-radius:20px;background:var(--fill)}
+.card.now em{background:var(--ac);color:var(--on)}
+.card .go:active em{background:var(--fill2)}
+.card:not(.now) .tile{filter:grayscale(1);opacity:.5}
+.card .src{display:none;height:44px;margin-top:-8px;padding:0 19px 6px 70px;font-size:15px;color:var(--soft)}
+.card.now .src{display:block}
+#thread .card .code{margin:0 6px 6px;border-radius:20px}
+#thread .card pre{max-height:46vh;overflow:auto;font-size:14px}
+/* 내 앱 */
+.sheet .one{display:flex;align-items:center;transition:background .3s}
+.one .go{flex:1;min-width:0;display:flex;align-items:center;gap:13px;padding:9px 6px 9px 13px;min-height:64px;text-align:left;font-weight:550}
+.one .go>span{min-width:0;overflow-wrap:anywhere}
+.one [aria-current=true]>span{color:var(--soft)}
+.one .del{flex:none;min-width:48px;height:48px;margin-right:5px;border-radius:24px;display:grid;place-items:center;color:var(--mute);font-size:15px;font-weight:600}
+.one .del.hot{padding:0 15px;background:#c22f3d;color:#fff}
+#newapp{font-weight:600}
+#newapp svg{color:var(--soft)}
+#noapps{padding:2px 15px;color:var(--mute);font-size:15px}
+
 /* 모델 */
 .sheet :is(.have,.offer){min-height:58px;padding:8px 15px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;font-size:16.5px;line-height:1.3;transition:background .3s}
 .sheet :is(.have,.offer):active{background:var(--fill2);transition:background 0s}
@@ -324,10 +382,12 @@ body.typing #bar{display:none!important}
  [data-side=task]:not([data-chat])[data-mode=home] :is(#space,#panel){margin:0 calc(min(40vw,330px) + 96px) 0 0}
  [data-side=task]:not([data-chat])[data-mode=ask] :is(#space,#panel){margin:0 calc(min(40vw,330px) + 20px) 0 0}
  [data-chat]:is([data-mode=home],[data-mode=ask]) #space,[data-chat]:is([data-mode=home],[data-mode=ask]):not([data-empty]) #space{position:absolute;left:var(--sl);top:52px;bottom:0;width:31%;margin:0}
- [data-chat]:is([data-mode=home],[data-mode=ask]) :is(#thread,#panel,#ideas){margin-left:31%;margin-right:76px}
- body.typing[data-chat] :is(#thread,#panel,#ideas){margin-right:0}
+ [data-chat]:is([data-mode=home],[data-mode=ask]) :is(#thread,#panel,#ideas,#hero){margin-left:31%;margin-right:76px}
+ [data-chat][data-stage][data-side=code]:is([data-mode=home],[data-mode=ask]) #stage{margin:8px 84px 6px 31%}
+ [data-chat][data-side=code][data-empty][data-mode=home] #hero{padding-bottom:14px;font-size:calc(27px*var(--t))}
+ body.typing[data-chat] :is(#thread,#panel,#ideas,#hero){margin-right:0}
  #model{max-width:calc(31vw - 70px)}
- #fresh{right:auto;left:calc(var(--sl) + 31vw - 50px)}
+ #fresh,#shelf{right:auto;left:calc(var(--sl) + 31vw - 50px)}
  [data-mode=pin]{flex-direction:row;align-items:center}
  [data-mode=pin] #space{align-self:stretch}
  [data-mode=pin] #panel{width:344px;gap:6px;padding:0 24px 0 0}

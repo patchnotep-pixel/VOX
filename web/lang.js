@@ -19,6 +19,12 @@ const T = (() => {
 
     copy: ['Copy', '복사'], copied: ['Copied', '복사했어'], latest: ['Go to the latest message', '맨 아래로'],
 
+    build: ['What should I build?', '어떤 앱 만들까?'], change: ['What should I change?', '뭐 바꿀까?'], apps: ['My apps', '내 앱'], newapp: ['New app', '새 앱'], noapps: ['Apps you build show up here.', '만든 앱이 여기에 모여.'],
+    stage: ['Your app', '만든 앱'], full: ['Full screen', '전체 화면'], unfull: ['Leave full screen', '전체 화면 닫기'], undo: ['Previous version', '이전 버전'], redo: ['Next version', '다음 버전'], open: ['Open', '열기'], code: ['Code', '코드'],
+    ver: ['Version {}', '버전 {}'], nlines: ['{} lines', '{}줄'], writing: ['Writing the code · {} lines', '코드 쓰는 중 · {}줄'], fixit: ['Fix it', '고쳐줘'], fixsay: ['The app shows this error. Fix it: {}', '앱에서 이 오류가 나. 고쳐줘: {}'],
+    drop2: ['Move to the trash', '휴지통으로'], sure4: ['Trash?', '버릴까?'], s_code: ['Coding model', '코딩 모델'], pickmodel: ['Pick a model', '모델 고르기'],
+    needcoder: ['To build apps I need a model that\'s good at coding. The top one suits this PC best.', '앱을 만들려면 코딩 잘하는 모델이 있어야 해. 맨 위에 있는 게 이 PC에 제일 잘 맞아.'],
+
     settings: ['Settings', '설정'], close: ['Close', '닫기'], language: ['Language', '언어'], star: ['Star on GitHub', 'GitHub에서 스타 누르기'],
     norepo: ['The GitHub address isn\'t set yet. Paste the address of this project.', '아직 GitHub 주소가 없어. 이 프로젝트의 주소를 붙여 넣어 줘.'], save: ['Save', '저장'], repobad: ['That isn\'t a GitHub project address.', 'GitHub 프로젝트 주소가 아니야.'],
     s_voice: ['Voice', '목소리'], who: ['Voice', '누구 목소리'], woman: ['Woman', '여자'], man: ['Man', '남자'], speed: ['Speed', '빠르기'], volume: ['Volume on this phone', '이 폰에서 소리 크기'], chimes: ['Listening sound', '알림 소리'], sample: ['Hear a sample', '들어 보기'],
@@ -41,6 +47,7 @@ const T = (() => {
   };
   const EXAMPLES = [['What\'s on my screen?', 'Play some jazz on YouTube', 'Will it rain tomorrow?', 'Open the calculator', 'What\'s in my Downloads folder?', 'Open the text editor and write good morning', 'Set the volume to 40 percent', 'Remember that I love ramen', 'How much memory is free on this PC?'],
     ['화면에 뭐 떠 있어?', '유튜브에서 재즈 틀어줘', '내일 비 와?', '계산기 켜줘', '다운로드 폴더에 뭐 있어?', '메모장 열어서 좋은 아침이라고 적어줘', '소리 40퍼센트로 해줘', '나 라면 좋아하는 거 기억해', 'PC 메모리 얼마나 남았어?']];
+  const BUILDS = [['A to-do list', 'A snake game', 'A tip calculator', 'A workout timer', 'A drawing pad', 'A habit tracker'], ['할 일 목록', '뱀 게임', '더치페이 계산기', '운동 타이머', '그림판', '습관 기록장']];
   let ko = document.documentElement.lang === 'ko';
   const t = (key, fill) => W[key][ko ? 1 : 0].replace('{}', fill ?? '');
   function paint(root = document) {
@@ -50,5 +57,5 @@ const T = (() => {
   }
   function use(code) { if ((code === 'ko') === ko) return false; ko = code === 'ko'; document.documentElement.lang = code; paint(); return true; }
   document.addEventListener('DOMContentLoaded', () => paint());
-  return {t, use, paint, examples: () => EXAMPLES[ko ? 1 : 0]};
+  return {t, use, paint, examples: () => EXAMPLES[ko ? 1 : 0], builds: () => BUILDS[ko ? 1 : 0]};
 })();

@@ -10,6 +10,7 @@ from aiohttp import WSMsgType, web
 
 from . import VERSION
 from . import settings as conf
+from .builder import GUARD, QUESTION, SKIPPED, Studio, lines, parse, tidy, whole
 from .lang import L, words
 from .brain import EYES, INFO
 from .desktop import ToolError
@@ -17,7 +18,7 @@ from .net import PORT
 from .speech import RATE, Ear, split_wake
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
-FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'chat.js': 'chat.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
+FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'chat.js': 'chat.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
          'hands.webp': 'hands.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png'}
 PAUSES = {'short': .42, 'normal': .62, 'long': 1.15}      # 이만큼(초) 조용하면 말이 끝난 것으로 본다
 LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|(\W*(a?(ha){2,}h?|(he){2,}h?|(ho){2,}|ha|heh|lol|lmao)\b\W*)+', re.I)
@@ -70,6 +71,11 @@ class Talk:
     def __init__(self, speech, brain, library, settings, gate):
         self.speech, self.brain, self.library, self.set, self.lock = speech, brain, library, settings, gate
         brain.memory.keep = settings['remember']
+        self.studio = Studio()       # Code Mode에서 만드는 앱
+        self.fixes = 0               # 앱에서 오류가 나면 알아서 고칠 수 있는 남은 횟수
+        self.making = ''             # 지금 쓰고 있는 코드
+        self.oops = None             # 하던 일이 끝나면 볼 앱 오류
+        self.building = False        # 코드를 쓰는 중. 다 쓰고 말하는 동안은 아니다
         self.voicing = None          # 목소리를 바꾼 뒤 들려주는 중
         self.turns = []              # 말로 했든 글로 했든 주고받은 말 전부. 메시지 창에 그대로 보인다
         self.writing = False         # 폰에서 메시지 창을 열어 두었는지
@@ -89,7 +95,7 @@ class Talk:
         self.partial = False
         self.woke = False            # 이번 말이 "헤이 복스"로 시작했는지
         self.segment = 0
-        self.mode = 'normal'         # 'task'면 할 일 패널이 함께 보인다
+        self.mode = 'normal'         # 'task'면 할 일 패널이 함께 보이고, 'code'면 말하는 대로 앱을 만든다
         self.auto = False            # 복잡한 부탁 때문에 저절로 바뀐 것인지
         self.tasks = []
         self.last, self.after = '', ''          # 방금 시킨 말, 그 일이 끝나면 이어서 할 말
@@ -100,7 +106,13 @@ class Talk:
         self.watch = None
 
     def note(self, role, text):
+        if self.mode == 'code':              # 앱마다 나눈 말은 그 앱과 함께 남는다
+            self.studio.note(role, text)
+            return
         self.turns = [*self.turns, {'role': role, 'text': text}][-60:]
+
+    def shown(self):
+        return self.studio.turns if self.mode == 'code' else self.turns
 
     # -------------------------------------------- 보내기
     async def send(self, **msg):
@@ -130,8 +142,8 @@ class Talk:
         if self.brain.ready and not self.elsewhere():
             asyncio.create_task(self.brain.open_eyes())
         talking, self.speaking = bool(self.speaking), 0      # 끊긴 기기에 들려주던 말은 더 기다리지 않는다
-        await self.send(t='hello', ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, tasks=self.tasks, chat=self.turns, draft=self.draft, model=self.library.current,
-                        settings=self.set.all(), version=VERSION, repo=conf.repo())
+        await self.send(t='hello', ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, tasks=self.tasks, chat=self.shown(), draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
+                        app=self.studio.view(), making=self.making, settings=self.set.all(), version=VERSION, repo=conf.repo())
         if self.asking:
             await self.send(t='confirm', id=self.asking[0], text=self.asking[2])
 
@@ -288,21 +300,28 @@ class Talk:
 
     # -------------------------------------------- 처리
     async def ask(self, text, aloud=False):
-        text = text.strip()[:6000 if self.writing else 600]
+        text = text.strip()[:6000 if self.writing or self.mode == 'code' else 600]
         if not text:
             return
         if self.job:
             await self.send(t='hint', text=L('Let me finish this first.', '하던 거 먼저 끝낼게.'))
             return
-        self.last, self.acted = text, False
+        self.last, self.acted = text, self.mode == 'code'
         self.job = asyncio.create_task(self._run(text, aloud))
 
-    async def _run(self, text, aloud):
+    async def _run(self, text, aloud, fix=False):
         try:
             self.asleep, self.hushed = False, self.writing and not aloud
+            if fix:
+                await self._fix(text)
+                return
             self.note('user', text)
             await self.send(t='heard', text=text)
             await self.face('thinking')
+            if self.mode == 'code':
+                self.fixes = 1
+                await self.build(text, aloud)
+                return
             if words(text).SLEEP.match(text) and not self.writing:
                 await self.say(L('Good night. Call me if you need me.', '응, 잘 자. 필요하면 불러.'), 'tired')
                 self.asleep = True
@@ -337,10 +356,13 @@ class Talk:
             await self.say(L('Oops, I got tangled up. Say that once more.', '어, 나 지금 뭔가 꼬였어. 한 번만 다시 말해 줘.'), 'error')
         finally:
             if self.job is asyncio.current_task():
-                self.job = None
+                self.job, self.building = None, False
                 if self.after:
                     text, self.after = self.after, ''
                     asyncio.create_task(self.ask(text, aloud=True))
+                elif self.oops:
+                    m, self.oops = self.oops, None
+                    asyncio.create_task(self.app_error(m))
 
     # -------------------------------------------- 메시지 창에서 하는 대화
     async def chat(self, text, aloud):
@@ -372,27 +394,157 @@ class Talk:
             await self.say(' '.join(self.speech.sentences(plain)[:4])[:300], 'speaking', shown=True)
         await self.face('idle')
 
-    async def models(self):
+    # -------------------------------------------- Code Mode: 말하는 대로 앱 만들기
+    async def build(self, text, aloud):
+        """앱을 만들거나 고친다. 쓰는 코드는 나오는 대로 보여 주고, 다 되면 폰에서 바로 열어 준다."""
+        if not await self.library.coding():
+            await self.say(L('I need a model that\'s good at coding first. Pick one from the list.', '코딩 잘하는 모델이 먼저 있어야 해. 목록에서 하나 골라 줘.'), 'curious')
+            await self.send(t='need-coder')
+            return
+        studio, said, code, seen, first = self.studio, '', '', 0, ''
+        self.building = True
         try:
-            await self.send(t='models', **await self.library.state())
-        except ToolError as e:
-            await self.send(t='models', error=str(e), current=self.library.current, have=[], offer=[], pull=self.library.pulling)
+            for again in (False, True):
+                answer, sent, last = '', 0, 0
+                if again:
+                    await self.send(t='code', text='', start=True)
+                async for bit in self.library.write(studio.ask(text, again)):
+                    answer += bit
+                    if time.monotonic() - last < .07:
+                        continue
+                    last = time.monotonic()
+                    said, code = parse(answer, studio.rules)
+                    if not again and len(said) > seen:
+                        seen, self.draft, piece = len(said), said, said[seen:]
+                        await self.send(t='bit', text=piece)
+                    if len(code) > sent:
+                        if not sent:
+                            await self.face('working')
+                        sent, self.making, piece = len(code), code, code[sent:]
+                        await self.send(t='code', text=piece, lines=lines(code))
+                said, code = parse(answer, studio.rules)
+                if not again:
+                    first, piece = said, said[seen:]
+                    if piece.strip():
+                        await self.send(t='bit', text=piece)
+                if whole(code) and not SKIPPED.search(code) or not code and (QUESTION.search(text) or again):
+                    break
+                if self.library.cut or again:
+                    raise ToolError(L('That got too long for me to finish. Ask for something smaller, or one change at a time.', '너무 길어서 끝까지 못 썼어. 조금 작게, 아니면 하나씩 나눠서 부탁해 줘.'))
+            said = first or said
+            if not code and not QUESTION.search(text) and said.strip():
+                raise ToolError(L('This model only talked and didn\'t write the change. Say it another way, or pick another model.', '이 모델이 말만 하고 고치지는 않았어. 다르게 말해 보거나 다른 모델을 골라 줘.'))
+            if not code and not said.strip():
+                raise ToolError(L('This model didn\'t write anything. Ask again or pick another model.', '이 모델이 아무것도 안 썼어. 다시 부탁하거나 다른 모델을 골라 줘.'))
+            if not said.strip():
+                said = L('Here it is. Try it!', '다 됐어. 한번 써 봐!')
+                await self.send(t='bit', text=said)
+            said = said.strip()
+        finally:
+            self.draft = self.making = ''
+            await asyncio.shield(self.send(t='bit', text='', end=True))
+        if code:
+            studio.keep(tidy(code))
+        self.building = False
+        studio.note('assistant', said)
+        if code:
+            studio.note('app', studio.title, v=studio.at, lines=lines(code))
+            await self.send(t='app', app=studio.view(), made=True)
+        if aloud and self.sound:
+            await self.say(' '.join(self.speech.sentences(re.sub(r'[`*#]', '', said))[:3])[:300], 'success' if code else 'speaking', shown=True)
+            await self.face('idle')
+        elif code:
+            asyncio.create_task(self._proud())
+        else:
+            await self.face('idle')
 
-    async def pick(self, name):
-        before = self.library.current
-        await self.library.use(name)
-        if name != before:
+    async def _proud(self):
+        """다 만들고 잠깐 좋아한다. 그사이에도 되돌리거나 다음 부탁을 할 수 있다."""
+        mark = self.serial
+        await self.face('success')
+        await asyncio.sleep(1.4)
+        if not self.job and not self.speaking and self.serial == mark:
+            await self.face('idle')
+
+    async def _fix(self, error):
+        """앱을 돌려 보니 난 오류를 한 번은 알아서 고친다."""
+        await self.send(t='turn', role='note', text=L(f'It hit an error, so I\'m fixing it: {error}', f'오류가 나서 고치는 중이야: {error}'))
+        await self.send(t='wait')
+        await self.face('thinking')
+        await self.build(f'The app shows this error when it runs: {error}\nFind the cause and fix it.' + L('', '\n(답은 한국어 반말로)'), False)
+
+    async def app_show(self, **more):
+        await self.send(t='chat', items=self.studio.turns, app=self.studio.view(), **more)
+
+    async def app_list(self, _=None):
+        await self.send(t='apps', items=[{'id': x['id'], 'title': x['title'], 'v': x['v'], 'when': x['when']} for x in self.studio.list()][:200], now=self.studio.id)
+
+    async def app_open(self, m):
+        await self.stop(quiet=True)
+        self.fixes = 0
+        self.studio.open(str(m.get('id')))
+        await self.app_show(show=True)
+
+    async def app_go(self, m):
+        if self.building:
+            await self.send(t='hint', text=L('Let me finish this first.', '하던 거 먼저 끝낼게.'))
+        elif type(m.get('v')) is int:
+            self.fixes = 0
+            self.studio.go(m['v'])
+            await self.send(t='app', app=self.studio.view())
+
+    async def app_data(self, m):
+        if m.get('id') == self.studio.id:
+            self.studio.store(m.get('data'))
+
+    async def app_code(self, _):
+        await self.send(t='source', text=self.studio.code())
+
+    async def app_drop(self, m):
+        await asyncio.to_thread(self.studio.drop, str(m.get('id')), self.brain.pc.trash_file)
+        if not self.studio.dir:
+            await self.app_show()
+        await self.app_list()
+
+    async def app_error(self, m):
+        """앱이 돌다가 난 오류. 방금 만든 것이면 바로 고치고, 아니면 알려만 준다."""
+        s, text = self.studio, re.sub(r'\s+', ' ', str(m.get('text')))[:240]
+        if m.get('id') != s.id or m.get('v') != s.at:
+            return
+        if self.job:                                 # 열리자마자 난 오류는 다 됐다고 말하는 중에 온다. 끝나고 본다
+            self.oops = self.oops or m
+            return
+        if self.fixes > 0:
+            self.fixes -= 1
+            self.job = asyncio.create_task(self._run(text, False, fix=True))
+        else:
+            await self.send(t='app-bad', text=text)
+
+    APP = {'apps': app_list, 'app-open': app_open, 'app-go': app_go, 'app-data': app_data, 'app-code': app_code, 'app-drop': app_drop, 'app-error': app_error}
+
+    async def models(self):
+        code = self.mode == 'code'
+        try:
+            await self.send(t='models', **await self.library.state(code))
+        except ToolError as e:
+            await self.send(t='models', error=str(e), current=self.library.coder if code else self.library.current, have=[], offer=[], pull=self.library.pulling, code=code)
+
+    async def pick(self, name, code=False):
+        before = self.library.coder if code else self.library.current
+        await self.library.use(name, code)
+        if name != before or code:
             self.settle(before)
 
     async def install(self, name):
         """앱에서 바로 모델을 받는다. 화면을 닫아도 PC에서는 계속 받는다."""
         async def report():
             await self.send(t='pull', **self.library.pulling)
+        code = self.mode == 'code'
         try:
             name = await self.library.pull(name, report)
-            await self.pick(name)
+            await self.pick(name, code)
             await self.models()
-            await self.send(t='turn', role='note', text=L(f'{name} is installed. I\'ll answer with it from now on.', f'{name} 다 받았어. 이제 이걸로 대답할게.'))
+            await self.send(t='turn', role='note', text=L(f'{name} is installed. I\'ll build with it from now on.', f'{name} 다 받았어. 이제 이걸로 만들게.') if code else L(f'{name} is installed. I\'ll answer with it from now on.', f'{name} 다 받았어. 이제 이걸로 대답할게.'))
         except ToolError as e:
             await self.models()
             await self.send(t='pull', error=str(e))
@@ -404,21 +556,45 @@ class Talk:
         if mode != self.mode or not auto:
             self.auto = auto
         if mode != self.mode:
+            coding = 'code' in (mode, self.mode)
+            if coding and self.job and (self.building or self.mode != 'code'):     # 만들던 앱이나 하던 PC 일을 말없이 끊지 않는다
+                await self.send(t='mode', mode=self.mode)
+                await self.send(t='hint', text=L('Let me finish this first. Tap stop if you don\'t need it.', '하던 거 먼저 끝낼게. 필요 없으면 멈추기를 눌러 줘.'))
+                return
             self.mode = mode
             await self.send(t='mode', mode=mode)
+            if coding:
+                await self.stop(quiet=True)
+                if mode == 'code':
+                    try:
+                        await self.library.coding()
+                    except ToolError:
+                        pass
+                await self.send(t='chat', items=self.shown(), app=self.studio.view() if mode == 'code' else None, model=self.library.coder if mode == 'code' else self.library.current)
+                if mode == 'code' and not self.library.coder:
+                    await self.send(t='need-coder')
+                    return                           # 모델을 고르기 전까지는 평소 모델을 내리지 않는다
+                self.settle()
 
     def elsewhere(self):
         """기본 모델 말고 따로 고른 모델을 쓰는 중인지."""
-        return self.library.current != self.library.HOME_MODEL
+        return self.library.current != self.library.HOME_MODEL or self.mode == 'code'
 
-    def settle(self, before):
+    def settle(self, *before):
         """고른 모델을 그래픽 메모리에 미리 올린다. 그래야 첫 대답이 안 늦는다."""
         async def go():
             await self.send(t='warming', on=True)
             try:
-                old, self.brain.mind = self.brain.mind, await self.library.mind()
-                for name in {before, old} - {self.brain.mind, self.library.current}:
-                    await self.library.release(name)
+                lib = self.library
+                if self.mode == 'code':              # 코딩 모델은 커서, 평소 모델은 모두 자리를 비켜 준다
+                    for name in {*before, self.brain.mind, lib.current, EYES} - {lib.coder, ''}:
+                        await lib.release(name)
+                    await lib.prepare(code=True)
+                    await self.send(t='warming', on=False)
+                    return
+                old, self.brain.mind = self.brain.mind, await lib.mind()
+                for name in {*before, old, lib.coder} - {self.brain.mind, lib.current, ''}:
+                    await lib.release(name)
                 if self.elsewhere():
                     await self.library.prepare()
                 await self.brain.warm()
@@ -450,7 +626,7 @@ class Talk:
 
     async def _watch(self):
         news = await self.brain.watch()
-        while news and (self.job or self.speaking or self.asking):
+        while news and (self.job or self.speaking or self.asking or self.mode == 'code'):       # 앱을 만드는 중이면 끝나고 알려 준다
             await asyncio.sleep(.5)
         if news:
             self.job = asyncio.create_task(self._tell(news))
@@ -541,14 +717,14 @@ class Talk:
 
     async def stop(self, quiet=False):
         """말하기와 하던 일을 멈춘다. 이미 실행된 동작은 되돌리지 않는다."""
-        busy, self.after = bool(self.job) or bool(self.speaking), ''
+        busy, self.after, self.oops = bool(self.job) or bool(self.speaking), '', None
         self.speaking = 0
         self.serial += 1
         if self.asking:
             self.resolve(False)
         if self.job:
             self.job.cancel()
-            self.job = None
+            self.job, self.building = None, False
         if busy:
             await self.send(t='quiet')
             if not quiet:
@@ -614,7 +790,8 @@ class Talk:
     async def forget_all(self, _):
         self.brain.memory.forget()
         self.turns = []
-        await self.send(t='chat', items=[])
+        if self.mode != 'code':
+            await self.send(t='chat', items=[])
         await self.facts()
 
     async def status(self, _):
@@ -633,6 +810,7 @@ class Talk:
 
     async def leave_all(self, _):
         self.lock.sessions.clear()
+        self.studio.keys.clear()
         await self.stop(quiet=True)
         if self.ws and not self.ws.closed:
             await self.ws.close()
@@ -670,13 +848,13 @@ class Talk:
             self.sound = m.get('on') is True
         elif t == 'writing':
             self.writing = m.get('on') is True
-        elif t == 'mode' and m.get('mode') in ('task', 'normal'):
+        elif t == 'mode' and m.get('mode') in ('task', 'normal', 'code'):
             await self.set_mode(m['mode'])
         elif t == 'models':
             await self.models()
         elif t == 'model' and isinstance(m.get('name'), str):
             try:
-                await self.pick(m['name'])
+                await self.pick(m['name'], self.mode == 'code')
             except ToolError as e:
                 await self.send(t='pull', error=str(e))
             await self.models()
@@ -690,8 +868,18 @@ class Talk:
                 self.pull.cancel()
         elif t == 'new':
             await self.stop(quiet=True)
+            if self.mode == 'code':
+                self.studio.new()
+                await self.app_show()
+                return
             self.turns = []
             await self.send(t='chat', items=[])
+        elif t in self.APP:
+            if self.mode == 'code':
+                try:
+                    await self.APP[t](self, m)
+                except ToolError as e:
+                    await self.send(t='turn', role='note', text=str(e))
         elif t in self.SETTINGS:
             await getattr(self, 'set_' if t == 'set' else t.replace('-', '_'))(m)
         elif t == 'sleep':
@@ -713,6 +901,7 @@ class App:
         app.router.add_post('/pair', self.pair)
         app.router.add_post('/leave', self.leave)
         app.router.add_get('/ws', self.socket)
+        app.router.add_get('/app/{key}', self.made)
         app.router.add_get('/{name}', self.static)
         app.router.add_get('/', self.static)
         return app
@@ -724,11 +913,11 @@ class App:
         if (req.method == 'POST' or req.path == '/ws') and req.headers.get('Origin') != f'{self.scheme}://{req.host}':
             raise web.HTTPForbidden()
         res = await handler(req)
-        if not res.prepared:
+        if not res.prepared and 'Content-Security-Policy' not in res.headers:
             res.headers.update({
                 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
                                            f"connect-src 'self' {'wss' if self.scheme == 'https' else 'ws'}://{req.host}; worker-src 'self'; "
-                                           "media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                                           "media-src 'self' blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
                 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()'})
         return res
@@ -743,6 +932,15 @@ class App:
         if name == 'index.html':                 # 로그인 화면부터 고른 언어와 눈 색으로
             return web.Response(text=(WEB / name).read_text().replace('lang="en"', f'lang="{self.talk.set["lang"]}"', 1).replace('data-eyes="blue"', f'data-eyes="{self.talk.set["eyes"]}"', 1), content_type='text/html')
         return web.FileResponse(WEB / name)
+
+    async def made(self, req):
+        """만든 앱. AI가 쓴 코드라서 VOX와 다른 출처(sandbox)로 떼어 놓고 인터넷도 막는다. 주소는 로그인한 기기에만 알려 준 비밀이다."""
+        page = self.talk.studio.page(req.match_info['key'])
+        if page is None:
+            raise web.HTTPNotFound()
+        return web.Response(text=page, content_type='text/html', headers={
+            'Content-Security-Policy': GUARD, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
+            'Permissions-Policy': 'microphone=(), camera=(), geolocation=()'})
 
     async def pair(self, req):
         try:

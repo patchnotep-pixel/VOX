@@ -37,5 +37,5 @@ def clock(asked):
     t = time.localtime()
     if re.search(r'time|시', asked.replace('시각', '').lower()):
         return L(f'It\'s {t.tm_hour % 12 or 12}:{t.tm_min:02} {"AM" if t.tm_hour < 12 else "PM"}.',
-                 f'지금 {"오전" if t.tm_hour < 12 else "오후"} {t.tm_hour % 12 or 12}시{f" {t.tm_min}분" if t.tm_min else ""}이야.')
+                 f'지금 {"오전" if t.tm_hour < 12 else "오후"} {t.tm_hour % 12 or 12}시{f" {t.tm_min}분이" if t.tm_min else ""}야.')
     return L(f'It\'s {DAYS[t.tm_wday]}, {MONTHS[t.tm_mon - 1]} {t.tm_mday}.', f'오늘은 {t.tm_mon}월 {t.tm_mday}일 {"월화수목금토일"[t.tm_wday]}요일이야.')

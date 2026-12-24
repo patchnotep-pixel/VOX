@@ -56,13 +56,14 @@ const chat = (() => {
   const down = () => { box.scrollTop = box.scrollHeight; };
   const far = () => document.body.classList.toggle('far', box.scrollHeight - box.scrollTop - box.clientHeight > 260);
   // 아직 아무 말도 없을 때 눌러 볼 수 있는 말
-  function ideas() { $('ideas').replaceChildren(...T.examples().slice(0, 5).map(x => { const b = el('button', '', x); b.type = 'button'; return b; })); }
-  function turn(role, text) {
-    const stick = near(), d = el('div', role); role === 'assistant' ? paint(d, text) : d.append(text);
+  const coding = () => document.body.dataset.side === 'code', hint = () => T.t(!coding() ? 'message' : studio.app ? 'change' : 'build');
+  function ideas() { field.placeholder = hint(); $('ideas').replaceChildren(...(coding() ? T.builds() : T.examples()).slice(0, 6).map(x => { const b = el('button', '', x); b.type = 'button'; return b; })); }
+  function turn(role, text, more) {
+    const stick = near(), d = role === 'app' ? studio.card(more) : el('div', role); if (role === 'assistant') paint(d, text); else if (role !== 'app') d.append(text);
     live && live !== d && role !== 'assistant' ? box.insertBefore(d, live) : box.append(d); if (stick || role === 'user') down(); return d;
   }
   // 일하는 중에는 멈추기 버튼이 되고, Task Mode에서 글을 쓰면 할 일을 더 시키는 보내기 버튼으로 돌아온다
-  const halting = () => busy && !(document.body.dataset.side === 'task' && field.value.trim());
+  const halting = () => busy && !(document.body.dataset.side !== 'normal' && field.value.trim());
   function working(on) { busy = on; const h = halting(); $('send').classList.toggle('stop', h); $('send').classList.toggle('full', !!field.value.trim()); $('send').setAttribute('aria-label', T.t(h ? 'halt' : 'send')); }
   // 할 일 목록. 옆 패널과 대화 안에서 같이 쓴다
   function todo(list, items) {
@@ -86,8 +87,8 @@ const chat = (() => {
   function grow() { field.style.height = 'auto'; field.style.height = Math.min(field.scrollHeight, 130) + 'px'; }
 
   // ---------------------------------------------- 모델
-  function name(m) { model = m || model; $('model').querySelector('span').textContent = model.replace(/:latest$/, ''); }
-  function sheet(open) { if (open === $('models').classList.contains('open')) return; document.body.classList.toggle('deep', open); $('models').classList.toggle('open', open); $('models').setAttribute('aria-hidden', !open); if (open) { note(''); $('models').querySelector('.body').scrollTop = 0; send({t: 'models'}); } else $('which').blur(); tools.layout(); }
+  function name(m) { model = m ?? model; $('model').querySelector('span').textContent = model.replace(/:latest$/, '') || T.t('pickmodel'); }
+  function sheet(open, text = '') { if (open === $('models').classList.contains('open')) return; document.body.classList.toggle('deep', open); $('models').classList.toggle('open', open); $('models').setAttribute('aria-hidden', !open); if (open) { note(text); $('models').querySelector('.body').scrollTop = 0; send({t: 'models'}); } else $('which').blur(); tools.layout(); }
   function note(text) { $('pullnote').textContent = text; }
   function row(m, kind) {
     const b = el('button', kind); b.dataset.name = m.name; const s = el('span'); s.append(m.name.replace(/:latest$/, ''), el('small', '', [m.note, m.gb + 'GB'].filter(Boolean).join(' · ')));
@@ -101,6 +102,7 @@ const chat = (() => {
   }
   function models(m) {
     if (!m.pull && $('model').classList.contains('pulling') && m.current !== model) setTimeout(() => sheet(false), 900);   // 다 받았으면 저절로 닫는다
+    $('modtitle').textContent = T.t(m.code ? 's_code' : 's_chat'); $('other').hidden = !!m.code; $('getnew').hidden = !!m.code && !m.offer.length;
     name(m.current); $('have').replaceChildren(...m.have.map(x => row(x, 'have'))); $('offer').replaceChildren(...m.offer.map(x => row(x, 'offer')));
     progress(m.pull); if (m.error) note(m.error);
   }
@@ -133,9 +135,10 @@ const chat = (() => {
   }
   // PC가 보낸 것. 창이 닫혀 있어도 받아 두어서, 언제 열어도 하던 이야기가 그대로 있다
   function told(m) {
-    if (m.settings) ideas();
-    if (m.t === 'hello' || m.t === 'chat') { asking = false; box.replaceChildren(); live = board = null; field.placeholder = T.t('message'); for (const x of m.chat || m.items || []) turn(x.role, x.text); if ((m.tasks || []).some(x => x.state !== 'done')) tasks(m.tasks); if (m.busy) { waiting(); if (m.draft) { live.raw = m.draft; live.classList.remove('wait'); paint(live, m.draft); } } else working(false); down(); if (m.model) name(m.model); }
-    else if (m.t === 'heard') { asking = false; live?.remove(); live = null; turn('user', m.text); waiting(); field.placeholder = T.t('message'); }
+    if (m.t === 'hello' || m.t === 'chat') { asking = false; box.replaceChildren(); live = board = null; for (const x of m.chat || m.items || []) turn(x.role, x.text, x); if ((m.tasks || []).some(x => x.state !== 'done')) tasks(m.tasks); if (m.busy) { waiting(); if (m.draft) { live.raw = m.draft; live.classList.remove('wait'); paint(live, m.draft); } } else working(false); down(); if (m.model !== undefined) name(m.model); ideas(); }
+    else if (m.t === 'heard') { asking = false; live?.remove(); live = null; turn('user', m.text); waiting(); field.placeholder = hint(); }
+    else if (m.t === 'wait') waiting();
+    else if (m.t === 'app') field.placeholder = hint();
     else if (m.t === 'bit') {
       if (!live && !m.text.trim()) { if (m.end) working(false); return; }
       if (!live) { live = turn('assistant', ''); live.raw = ''; }
@@ -159,5 +162,5 @@ const chat = (() => {
     else if (m.t === 'models') models(m);
     else if (m.t === 'pull') { if (m.error) { note(m.error); if (!$('models').classList.contains('open')) turn('note', m.error); } else progress(m); }
   }
-  return {init, told, todo, paint, down, open: () => sheet(true), close: () => sheet(false)};
+  return {init, told, todo, paint, down, turn, draw, code, ideas, open: text => sheet(true, text), close: () => sheet(false)};
 })();
