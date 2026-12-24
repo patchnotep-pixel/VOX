@@ -50,7 +50,7 @@ svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.75;strok
 #dots i.on{width:14px;height:32px;background:linear-gradient(var(--e1),var(--em),var(--e2))}
 #dots.wrong{animation:no .42s}
 #dots.right i{animation:nod .42s var(--ease)}
-#dots.right i:nth-child(2){animation-delay:.05s}#dots.right i:nth-child(3){animation-delay:.1s}#dots.right i:nth-child(4){animation-delay:.15s}
+#dots.right i:nth-child(2){animation-delay:.05s}#dots.right i:nth-child(3){animation-delay:.1s}#dots.right i:nth-child(n+4){animation-delay:.15s}
 @keyframes no{20%{transform:translateX(-11px)}45%{transform:translateX(9px)}70%{transform:translateX(-6px)}}
 @keyframes nod{40%{transform:translateY(-9px)}}
 #keys{display:grid;grid-template-columns:repeat(3,90px);grid-auto-rows:55px;gap:9px 10px;transition:opacity .2s}

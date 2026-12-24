@@ -14,7 +14,7 @@ from .builder import GUARD, QUESTION, SKIPPED, Studio, lines, parse, tidy, whole
 from .lang import L, words
 from .brain import EYES, INFO
 from .desktop import ToolError
-from .net import PORT
+from .link import tell
 from .speech import RATE, Ear, split_wake
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
@@ -22,47 +22,6 @@ FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings
          'hands.webp': 'hands.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png'}
 PAUSES = {'short': .42, 'normal': .62, 'long': 1.15}      # 이만큼(초) 조용하면 말이 끝난 것으로 본다
 LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|(\W*(a?(ha){2,}h?|(he){2,}h?|(ho){2,}|ha|heh|lol|lmao)\b\W*)+', re.I)
-
-
-class Gate:
-    """PIN 로그인. 실패가 쌓일수록 잠기는 시간이 길어져서 9000가지를 다 넣어 볼 수 없다."""
-    WAITS = (60, 300, 1800, 7200, 43200)
-
-    def __init__(self, settings):
-        self.set = settings
-        self.renew()
-        self.fails = 0
-        self.until = 0
-        self.sessions = {}
-
-    def renew(self):
-        self.pin = str(1000 + secrets.randbelow(9000))
-        return self.pin
-
-    def login(self, pin):
-        now = time.monotonic()
-        if now < self.until:
-            left = int(self.until - now)
-            raise PermissionError(L(f'Too many wrong tries, so login is locked. Try again in {left // 60 + 1} min. Restarting VOX on the PC also unlocks it.', f'너무 많이 틀려서 잠겼어. {left // 60 + 1}분 뒤에 다시 해 줘. PC에서 VOX를 다시 켜도 풀려.'))
-        if not secrets.compare_digest(pin.encode(), self.pin.encode()):
-            self.fails += 1
-            if self.fails % 5 == 0:
-                wait = self.WAITS[min(self.fails // 5, len(self.WAITS)) - 1]
-                self.until = now + wait
-                print(L(f'⚠ {self.fails} wrong PINs. Login is locked for {wait // 60} min.', f'⚠ PIN이 {self.fails}번 틀려서 {wait // 60}분 동안 로그인을 잠갔어.'))
-                raise PermissionError(L(f'Five wrong tries. Locked for {wait // 60} min.', f'다섯 번 틀려서 {wait // 60}분 동안 잠겼어.'))
-            raise ValueError(L(f'Wrong PIN. {5 - self.fails % 5} left.', f'PIN이 달라. {5 - self.fails % 5}번 남았어.'))
-        self.fails = 0
-        token = secrets.token_urlsafe(32)
-        self.sessions[token] = now + self.set['stay'] * 3600
-        return token
-
-    def valid(self, token):
-        end = self.sessions.get(token or '', 0)
-        if end < time.monotonic():
-            self.sessions.pop(token, None)
-            return False
-        return True
 
 
 class Talk:
@@ -83,6 +42,7 @@ class Talk:
         self.hushed = False          # 글로 물은 것에는 글로만 대답한다
         self.pull = self.warming = None
         self.ws = None
+        self.token = None            # 지금 연결된 기기의 로그인 표
         self.ear = None
         self.awake_until = 0
         self.asleep = False
@@ -125,6 +85,7 @@ class Talk:
 
     async def face(self, state, **more):
         self.state = state
+        tell('face', s=state)
         await self.send(t='state', s=state, **more)
 
     def ready(self):
@@ -803,13 +764,24 @@ class Talk:
                  L(f'Thinks with {self.brain.mind}, sees with {EYES}', f'생각은 {self.brain.mind}, 화면은 {EYES}')]
         await self.send(t='status', rows=rows)
 
-    async def new_pin(self, _):
-        pin = self.lock.renew()
-        print(L(f'· New PIN: {pin}', f'· 새 PIN: {pin}'), flush=True)
-        await self.send(t='pin', pin=pin)
+    async def new_pin(self, m):
+        """폰에서 PIN 바꾸기. 바꾼 기기만 남고 나머지는 다시 로그인한다."""
+        try:
+            await asyncio.to_thread(self.lock.pin.set, str(m.get('pin', ''))[:16])
+        except ValueError as e:
+            await self.send(t='pin', ok=False, why=str(e))
+            return
+        self.lock.renewed(self.token)
+        print(L('· The PIN was changed from the phone.', '· 폰에서 PIN을 바꿨어.'), flush=True)
+        tell('pin', size=self.lock.pin.size)
+        await self.send(t='pin', ok=True)
 
-    async def leave_all(self, _):
-        self.lock.sessions.clear()
+    async def leave_all(self, _=None):
+        self.lock.forget()
+        await self.shut()
+
+    async def shut(self):
+        """지금 연결된 기기를 내보낸다."""
         self.studio.keys.clear()
         await self.stop(quiet=True)
         if self.ws and not self.ws.closed:
@@ -890,7 +862,7 @@ class Talk:
 
 
 class App:
-    COOKIE = '__Host-vox'
+    COOKIE, DEVICE = '__Host-vox', '__Host-vox-device'
 
     def __init__(self, gate, talk, hosts, scheme='https'):
         self.gate, self.talk, self.hosts, self.scheme = gate, talk, set(hosts), scheme
@@ -930,7 +902,7 @@ class App:
             self.visitors.add(req.remote)
             print(L(f'· Someone opened the page ({req.remote})', f'· 접속 화면이 열렸어 ({req.remote})'))
         if name == 'index.html':                 # 로그인 화면부터 고른 언어와 눈 색으로
-            return web.Response(text=(WEB / name).read_text().replace('lang="en"', f'lang="{self.talk.set["lang"]}"', 1).replace('data-eyes="blue"', f'data-eyes="{self.talk.set["eyes"]}"', 1), content_type='text/html')
+            return web.Response(text=(WEB / name).read_text('utf-8').replace('lang="en"', f'lang="{self.talk.set["lang"]}"', 1).replace('data-eyes="blue"', f'data-eyes="{self.talk.set["eyes"]}"', 1).replace('data-pin="4"', f'data-pin="{self.gate.pin.size or 4}"', 1), content_type='text/html')
         return web.FileResponse(WEB / name)
 
     async def made(self, req):
@@ -945,7 +917,7 @@ class App:
     async def pair(self, req):
         try:
             data = await req.json()
-            token = self.gate.login(str(data.get('pin', ''))[:16])
+            token, device = await asyncio.to_thread(self.gate.login, str(data.get('pin', ''))[:16], req.cookies.get(self.DEVICE, ''))
         except PermissionError as e:
             return web.json_response({'error': str(e)}, status=429)
         except (ValueError, AttributeError) as e:
@@ -953,6 +925,7 @@ class App:
         print(L(f'✓ Correct PIN, device connected ({req.remote})', f'✓ PIN 확인, 기기가 연결됐어 ({req.remote})'))
         res = web.json_response({'ok': True})
         res.set_cookie(self.COOKIE, token, max_age=self.gate.set['stay'] * 3600, secure=True, httponly=True, samesite='Strict', path='/')
+        res.set_cookie(self.DEVICE, device, max_age=400 * 86400, secure=True, httponly=True, samesite='Strict', path='/')
         return res
 
     async def leave(self, req):
@@ -975,7 +948,9 @@ class App:
             raise web.HTTPUnauthorized()
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024, compress=False)
         await ws.prepare(req)
+        self.talk.token = token
         await self.talk.attach(ws)
+        tell('phone', on=True)
         try:
             async for msg in ws:
                 if not self.gate.valid(token) or self.talk.ws is not ws:
@@ -992,6 +967,7 @@ class App:
                         await self.careful(self.talk.message(data))
         finally:
             if self.talk.ws is ws:
+                tell('phone', on=False)
                 self.talk.ws = None
                 self.talk.ear = None
                 self.talk.speaking = 0

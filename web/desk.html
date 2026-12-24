@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="desk.css">
+<title>VOX</title>
+</head>
+<body data-step="boot" data-eyes="blue">
+<canvas id="face" role="img" aria-label="Vox"></canvas>
+<main id="space"></main>
+<section id="foot">
+  <p id="line" role="status" aria-live="polite"></p>
+  <button id="addr" type="button"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sheets" d="M8.5 8.5v-2A2.5 2.5 0 0 1 11 4h6.5A2.5 2.5 0 0 1 20 6.500V13a2.5 2.5 0 0 1-2.5 2.500h-2"/><rect class="sheets" x="4" y="8.5" width="11.5" height="11.5" rx="2.5"/><path class="done" d="m5 12.5 4.5 4.500L19 7.5"/></svg></button>
+  <ul id="why"></ul>
+  <div id="load" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p id="note"></p>
+  <div id="pad">
+    <div id="dots" aria-hidden="true"></div>
+    <div id="keys">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button data-key="back"><svg viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.500l5 5m0-5-5 5"/></svg></button><button>0</button>
+      <button data-key="next"><svg viewBox="0 0 24 24"><path d="M5 12h13.500M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <button id="later" type="button"></button>
+  </div>
+  <div id="acts"><button id="act" type="button"></button><button id="seelog" type="button"></button></div>
+  <nav id="dock">
+    <button id="toqr" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M13.7 13.700h2.600v2.600M20 13.700v.01M20 17v3h-3M13.7 19.900v.01"/></svg><span></span></button>
+    <button id="topin" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="3"/><path d="M8.2 10.500V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg><span></span></button>
+    <button id="more" type="button" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="dot" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
+  </nav>
+</section>
+<figure id="qr" aria-hidden="true"><canvas></canvas><figcaption></figcaption></figure>
+<div id="menu" class="pane" role="menu" aria-hidden="true">
+  <div id="tongue" role="radiogroup"><button type="button" role="radio" data-lang="en">English</button><button type="button" role="radio" data-lang="ko">한국어</button></div>
+  <button id="login" type="button" role="menuitemcheckbox"><span></span><i></i></button>
+  <button id="keep" type="button" role="menuitemcheckbox"><span></span><i></i></button>
+  <button id="log" type="button" role="menuitem"><span></span></button>
+  <button id="quit" type="button" role="menuitem"><span></span></button>
+  <small id="ver"></small>
+</div>
+<script src="face.js"></script>
+<script src="desk.js"></script>
+</body>
+</html>

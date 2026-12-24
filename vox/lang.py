@@ -1,12 +1,28 @@
 """Language. English by default; settings.json switches it to Korean while running."""
 import importlib
 import re
+import sys
 import time
+from pathlib import Path
 
 code = 'en'
 HANGUL = re.compile('[가-힣ㄱ-ㅎ]')
 DAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+
+
+def _system():
+    """(English, Korean) name of the system this PC runs."""
+    if sys.platform == 'win32':
+        return 'Windows', '윈도우'
+    try:
+        name = re.search(r'^NAME="?([^"\n]+)', Path('/etc/os-release').read_text(), re.M)[1].split()[0]
+    except (OSError, TypeError):
+        name = 'Linux'
+    return name, {'Ubuntu': '우분투', 'Debian': '데비안'}.get(name, name)
+
+
+SYSTEM = _system()
 
 
 def use(new):
@@ -24,6 +40,11 @@ def words(text=None):
     With text, the word patterns for the language that text is written in."""
     name = code if text is None else 'ko' if HANGUL.search(text) else 'en' if re.search('[A-Za-z]', text) else code
     return importlib.import_module('.' + name, __package__)
+
+
+def here(prompt):
+    """Names the system this PC really runs in a prompt."""
+    return prompt.replace('an Ubuntu PC', ('an ' if SYSTEM[0][0] in 'AEIOU' else 'a ') + SYSTEM[0] + ' PC').replace('Ubuntu PC', SYSTEM[0] + ' PC').replace('우분투 PC', SYSTEM[1] + ' PC')
 
 
 def now_line():

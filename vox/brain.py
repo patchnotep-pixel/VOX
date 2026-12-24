@@ -20,14 +20,15 @@ from PIL import ImageChops
 
 from . import lang
 from . import settings as conf
-from .desktop import SITES, Desktop, ToolError, flat
-from .lang import L, clock, now_line, words
+from .desktop import SITES, ToolError, flat
+from .lang import L, clock, here, now_line, words
 from .terminal import HARMLESS, LOOKS, SHELLS
 
 MIND = os.getenv('VOX_MODEL', 'gemma4:e2b')
 EYES = os.getenv('VOX_EYES', 'qwen3.5:4b')
 EMOTIONS = ('happy', 'sad', 'angry', 'surprised', 'confused', 'skeptical', 'bored', 'tired', 'curious', 'laughing', 'idle')
 MAX_ROUNDS = 4
+LOAD = {'use_mmap': True}        # 모델을 파일에 이어서 올린다. 안 그러면 2.5GB가 비울 수 없는 메모리로 묶인다. 모든 요청이 같아야 다시 안 올린다
 HEAT = {'calm': .3, 'normal': .7, 'wild': 1.05}      # 설정의 "대답 분위기"
 PATIENCE = 30        # 이만큼(초) 지나면 새로 시도하지 않고 어디까지 됐는지 말한다
 AD = re.compile(r'sponsored|스폰서|광고|\bad\b|\bads\b|파워링크', re.I)
@@ -88,7 +89,7 @@ class NeedUser(ToolError):
 
 
 class Brain:
-    def __init__(self, desktop: Desktop, memory, url='http://127.0.0.1:11434', settings=None):
+    def __init__(self, desktop, memory, url='http://127.0.0.1:11434', settings=None):
         self.pc, self.memory, self.url, self.set = desktop, memory, url, settings or conf.defaults()
         self.http = self.before = None
         self.asked = ''              # 지금 처리 중인 말 그대로
@@ -105,7 +106,7 @@ class Brain:
 
     async def ask(self, model, messages, schema=None, timeout=60, **options):
         body = {'model': model, 'messages': messages, 'stream': False, 'think': False, 'keep_alive': -1 if model == self.mind else '30m',
-                'options': {'num_ctx': 6144 if model == MIND else 8192 if model == self.mind else 4096, 'temperature': 0, 'presence_penalty': 0, 'num_predict': 400, **options}}
+                'options': {'num_ctx': 6144 if model == MIND else 8192 if model == self.mind else 4096, 'temperature': 0, 'presence_penalty': 0, 'num_predict': 400, **LOAD, **options}}
         if schema:
             body['format'] = schema
         if not self.http:
@@ -118,6 +119,8 @@ class Brain:
                     del body['think']                       # 생각을 끌 수 없는 모델
                     continue
                 if r.status != 200:
+                    if re.search(r'memory|terminated|killed|allocate', str(data.get('error'))):
+                        raise ToolError(L('This PC doesn\'t have enough free memory for my brain. Close something heavy and I\'ll try again.', 'PC에 빈 메모리가 모자라서 머리를 못 켰어. 무거운 프로그램을 닫아 주면 다시 해 볼게.'))
                     raise ToolError(L('My AI model isn\'t ready yet.', 'AI 모델이 아직 준비되지 않았어.') if r.status == 404 else L('Something went wrong with my AI model.', 'AI 모델에 문제가 생겼어.'))
                 text = data['message']['content']
                 break
@@ -146,7 +149,7 @@ class Brain:
     # ------------------------------------------------ 할 일 정하기
     async def plan(self, text, results=None, known=''):
         say, rule = words(), words(text)      # 지시문은 설정한 언어로, 낱말 규칙은 말한 언어로
-        msgs = [{'role': 'system', 'content': say.PLAN_SYSTEM}]
+        msgs = [{'role': 'system', 'content': here(say.PLAN_SYSTEM)}]
         for q, steps in say.PLAN_SHOTS:
             msgs += [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': json.dumps({'steps': steps}, ensure_ascii=False)}]
         for u, v in self.recent(2, 300):
@@ -324,7 +327,7 @@ class Brain:
     async def terminal_run(self, command):
         t, command = self.pc.terminal, command.strip()
         if not t.exe:
-            raise NeedUser(L('tmux, which I use to work in the terminal, isn\'t installed. Run ./start.sh again on the PC and it will be installed.', '터미널을 다루는 tmux가 안 깔려 있어. PC에서 ./start.sh를 다시 실행하면 설치해 줘.'))
+            raise NeedUser(L('tmux, which I use to work in the terminal, isn\'t installed. On the PC, run: sudo apt install tmux', '터미널을 다루는 tmux가 안 깔려 있어. PC에서 sudo apt install tmux 를 실행해 줘.'))
         if not command or '\n' in command or len(command) > 600:
             raise ToolError(L('I\'m not sure which command to run.', '실행할 명령을 잘 모르겠어.'))
         await asyncio.to_thread(t.open)
@@ -352,7 +355,7 @@ class Brain:
         if look.kind != 'shell':
             return L(f'{name_of(name)} is open.', f'{name_of(name)} 켰어.') if look.kind != 'busy' else L(f'{name_of(name)} is running.', f'{name_of(name)} 돌아가는 중이야.')
         out = await asyncio.to_thread(t.output, before)
-        if re.search(r'command not found|명령을 찾을 수 없|No such file or directory', out):
+        if re.search(r'command not found|명령을 찾을 수 없|No such file or directory|is not recognized as|인식되지 않습니다', out):
             raise ToolError(L(f'There\'s no "{name}" command on this PC.', f'"{name}" 명령이 이 PC에 없어.') if 'directory' not in out else out[-300:])
         return L('Output:\n', '실행 결과:\n') + '\n'.join(x for x in out.splitlines() if command not in x)[-1200:]
 
@@ -391,7 +394,7 @@ class Brain:
         yes = look.kind == 'yesno' or any(re.match(r'yes|allow|trust|proceed|예|허용', o, re.I) for o in look.options)
         if not yes:
             raise NeedUser(self.choices(look))
-        folder = re.search(r'^\s*(/\S.*)$', look.question, re.M)
+        folder = re.search(r'^\s*((?:/|[A-Za-z]:\\)\S.*)$', look.question, re.M)
         if re.search(r'trust', look.question, re.I):
             q = L(f'{name_of(look.program)} asks if you trust the files in {("your " + self.pc.show(Path(folder[1].strip())) + " folder") if folder else "this folder"}. Is that okay?', f'{name_of(look.program)}가 "{self.pc.show(Path(folder[1].strip())) if folder else "이 폴더"}" 폴더 안의 파일을 믿어도 되냐고 물어봐. 괜찮아?')
         else:
@@ -681,7 +684,7 @@ class Brain:
         facts = self.memory.facts(25)
         old = self.memory.search(text, 3, time.time() - 1800)
         say = words()
-        system = say.TALK_SYSTEM + say.LENGTHS.get(self.set['length'], '') + (say.CALLED.format(self.set['name']) if self.set['name'] else '') + (say.STYLE + self.set['style'] if self.set['style'] else '') + now_line()
+        system = here(say.TALK_SYSTEM) + say.LENGTHS.get(self.set['length'], '') + (say.CALLED.format(self.set['name']) if self.set['name'] else '') + (say.STYLE + self.set['style'] if self.set['style'] else '') + now_line()
         if facts:
             system += L('\n[What you remember about your friend]\n', '\n[친구에 대해 기억하는 것]\n') + '\n'.join('- ' + f for f in facts)
         if old:

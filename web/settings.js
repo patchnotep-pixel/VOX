@@ -55,9 +55,16 @@ const settings = (() => {
   // ---------------------------------------------- GitHub
   function starRow() {
     if (repo) return [link('star', repo, STAR, 'row star')];
-    const out = [act('star', () => { asking = asking ? '' : 'repo'; bad = false; draw(); if (asking) box().querySelector('.repo input')?.focus(); }, STAR, 'row star')];
+    const out = [act('star', () => { asking = asking === 'repo' ? '' : 'repo'; bad = false; draw(); if (asking) box().querySelector('.repo input')?.focus(); }, STAR, 'row star')];
     if (asking === 'repo') out.push(el('form', {className: 'repo', on: {submit: e => { e.preventDefault(); const x = e.target.querySelector('input').value.trim(); if (x) { bad = false; tools.send({t: 'repo', url: x}); } }}},
       el('p', {textContent: t(bad ? 'repobad' : 'norepo'), role: 'status'}), el('div', {className: 'row'}, el('input', {type: 'text', inputMode: 'url', placeholder: 'github.com/…/VOX', 'aria-label': 'GitHub', autocapitalize: 'off', autocomplete: 'off', spellcheck: false}), el('button', {className: 'small', textContent: t('save')}))));
+    return out;
+  }
+  function pinRow() {
+    if (pin === true) return [el('p', {className: 'row big', role: 'status', textContent: t('pinset')})];
+    const out = [act('newpin', () => { asking = asking === 'pin' ? '' : 'pin'; pin = ''; draw(); if (asking) box().querySelector('.newpin input')?.focus(); }, DOWN)];
+    if (asking === 'pin') out.push(el('form', {className: 'repo newpin', on: {submit: e => { e.preventDefault(); const x = e.target.querySelector('input').value.trim(); if (x) tools.send({t: 'new-pin', pin: x}); }}},
+      el('p', {textContent: pin || t('pinask'), role: 'status'}), el('div', {className: 'row'}, el('input', {type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, placeholder: t('pinph'), 'aria-label': t('newpin'), autocomplete: 'off'}), el('button', {className: 'small', textContent: t('save')}))));
     return out;
   }
   const memory = () => el('div', {className: 'inside'}, ...(facts || []).map(f => el('div', {className: 'fact'}, el('span', {textContent: f}), el('button', {type: 'button', 'aria-label': `${t('drop')}: ${f}`, on: {click: () => tools.send({t: 'unlearn', text: f})}}, icon(X)))),
@@ -78,7 +85,7 @@ const settings = (() => {
       group('s_work', toggle('autotask', 'autotask'), toggle('askall', 'askall', 'askall2'), pickOne('search', 'search', [['google', 'Google'], ['naver', 'Naver'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing']])),
       group('s_memory', toggle('remember', 'remember'), fold('facts', 'facts', memory), twice('erase', 'sure', () => tools.send({t: 'forget-all'}), 'erased')),
       group('s_chat', act(el('span', {className: 'label'}, t('chatmodel'), el('small', {textContent: modelName})), () => { close(); tools.models(); }, GO)),
-      group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), pin ? el('p', {className: 'row big', role: 'status', textContent: t('pinis', pin)}) : act('newpin', () => tools.send({t: 'new-pin'})), act('leave', () => fetch('/leave', {method: 'POST', credentials: 'same-origin'}).finally(() => location.reload())), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
+      group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), ...pinRow(), act('leave', () => fetch('/leave', {method: 'POST', credentials: 'same-origin'}).finally(() => location.reload())), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
       group('s_pc', fold('status', 'status', () => el('div', {className: 'inside'}, ...(status || []).map(x => el('p', {textContent: x}))))),
       group('s_about', fold('examples', 'examples', () => el('div', {className: 'inside'}, ...T.examples().map(x => el('button', {type: 'button', className: 'try', textContent: x, on: {click: () => { close(); tools.run(x); }}})))),
         repo ? link('source', repo) : null, repo ? link('issue', repo + '/issues') : null, twice('reset', 'sure3', () => tools.send({t: 'defaults'}), 'wasreset'), el('p', {className: 'row faint'}, el('span', {textContent: t('version')}), el('span', {textContent: version}))));
@@ -109,7 +116,7 @@ const settings = (() => {
     }
     if (m.t === 'facts') { facts = m.items; const d = box().querySelector('.fold'); if (isOpen() && d) d.querySelector('.inside').replaceWith(memory()); }
     if (m.t === 'status') { status = m.rows; if (isOpen()) draw2(); }
-    if (m.t === 'pin') { pin = m.pin; draw(); }
+    if (m.t === 'pin') { pin = m.ok || m.why; if (m.ok) asking = ''; draw(); if (!m.ok) box().querySelector('.newpin input')?.focus(); }
     if (m.t === 'repo-bad') { bad = true; draw(); box().querySelector('.repo input')?.focus(); }
   }
   let drawn = '';

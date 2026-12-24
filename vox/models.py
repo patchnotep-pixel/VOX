@@ -5,11 +5,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 import aiohttp
 
-from .brain import EYES, HEAT, MIND, ToolError
+from .brain import EYES, HEAT, LOAD, MIND, ToolError
 from .lang import L, now_line, words
 
 # 받을 수 있는 모델 추천 (이름, GB, 설명). 크기는 ollama.com 등록 정보에서 확인했다.
@@ -43,9 +44,13 @@ class Library:
 
     def _limit(self):
         """이 PC에서 돌릴 만한 크기(GB). 그래픽 메모리에 RAM 일부까지."""
-        ram = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 1e9
+        if sys.platform == 'win32':
+            import psutil
+            ram, quiet = psutil.virtual_memory().total / 1e9, {'creationflags': subprocess.CREATE_NO_WINDOW}
+        else:
+            ram, quiet = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 1e9, {}
         try:
-            vram = int(subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=5).stdout.split()[0]) / 953.7
+            vram = int(subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=5, **quiet).stdout.split()[0]) / 953.7
         except (OSError, ValueError, IndexError, subprocess.SubprocessError):
             vram = 0
         self.vram = vram
@@ -176,7 +181,7 @@ class Library:
             else:
                 kept.insert(0, {'role': m['role'], 'content': m['text']})
         body = {'model': self.current, 'messages': [{'role': 'system', 'content': system}, *kept], 'stream': True, 'think': False,
-                'keep_alive': -1, 'options': {'num_ctx': 8192 if self.current != MIND else 6144, 'temperature': HEAT[s['mood']], 'num_predict': 2400}}
+                'keep_alive': -1, 'options': {'num_ctx': 8192 if self.current != MIND else 6144, 'temperature': HEAT[s['mood']], 'num_predict': 2400, **LOAD}}
         async for bit in self._talk(body):
             yield bit
 
@@ -184,7 +189,7 @@ class Library:
 
     def _code_options(self):
         """Ollama는 조심스러워서 9B 모델을 8GB 그래픽카드에 다 안 올린다. 전부 올리면 두 배 빠르다. 안 들어가면 알아서 나누게 한다."""
-        return {'num_ctx': self.CODE_ROOM, **({'num_gpu': 99} if self.fits else {})}
+        return {'num_ctx': self.CODE_ROOM, **LOAD, **({'num_gpu': 99} if self.fits else {})}
 
     async def write(self, messages):
         """Code Mode: 고른 코딩 모델이 앱을 쓴다."""
@@ -252,7 +257,7 @@ class Library:
             return
         if self.current != EYES:
             await self._keep(EYES, 0)
-        await self._keep(self.current, -1, options={'num_ctx': 8192})
+        await self._keep(self.current, -1, options={'num_ctx': 8192 if self.current != MIND else 6144, **LOAD})
 
     async def _crowd(self):
         """코딩 모델과 자리를 다투는 VOX의 다른 모델들. 코딩 모델이 이미 밀려나 반쪽만 올라갔으면 그것도 다시 올려야 해서 함께 준다."""

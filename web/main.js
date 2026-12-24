@@ -283,15 +283,16 @@ setInterval(() => {
 }, 400);
 
 // ------------------------------------------------ PIN
-let digits = '', checking = false;
+let digits = '', checking = false; const SIZE = +body.dataset.pin || 4;
+$('dots').append(...Array.from({length: SIZE}, () => document.createElement('i')));
 function pin(message = '') { settings.close(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
 function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
 async function key(k) {
   if (checking) return;
   if (k === 'back') { digits = digits.slice(0, -1); if (!digits) face.set('curious'); }
-  else if (digits.length < 4) { digits += k; face.set('peeking'); face.pinch(); face.look((digits.length - 2.5) / 5, .35); }      // 안 보는 척
+  else if (digits.length < SIZE) { digits += k; face.set('peeking'); face.pinch(); face.look((digits.length / SIZE - .6) * .8, .35); }      // 안 보는 척
   dots(); say();
-  if (digits.length < 4) return;
+  if (digits.length < SIZE) return;
   checking = true; $('keys').classList.add('busy'); audio(); keepOn();   // 마지막 숫자를 누른 손짓으로 소리를 켠다
   try {
     const r = await fetch('/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin: digits}), credentials: 'same-origin'});

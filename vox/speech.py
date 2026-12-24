@@ -9,12 +9,12 @@ import sys
 import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 from . import lang
 from . import settings as conf
 from .lang import L
+from .prepare import HOME
 
 RATE = 16000
 WAKE = re.compile(r'^.{0,3}?(?:(?:헤이|해이|헤잇|에이|헤|해|hey|hay|hei|a)(?:복스|폭스|박스|벅스|복쓰|복수|북스|목스|보크스|복즈|복시|팍스|vox|box|fox|vax|voks|vocs|bogs)'
@@ -50,8 +50,13 @@ def split_wake(text, whole=False):
 
 def load_cuda():
     """pip으로 받은 CUDA 라이브러리를 먼저 올려 둔다. 드라이버는 건드리지 않는다."""
-    base = next((p for p in sys.path if os.path.isdir(os.path.join(p, 'nvidia/cublas'))), None)
-    if base:
+    base = next((p for p in [*sys.path, str(HOME / 'gpu')] if os.path.isdir(os.path.join(p, 'nvidia/cublas'))), None)
+    if base and sys.platform == 'win32':
+        folders = [os.path.join(base, 'nvidia', x, 'bin') for x in ('cublas', 'cudnn')]
+        for f in folders:
+            os.add_dll_directory(f)
+        os.environ['PATH'] = os.pathsep.join([*folders, os.environ.get('PATH', '')])        # ctranslate2는 PATH에서 찾는다
+    elif base:
         for lib in sorted(glob.glob(base + '/nvidia/cublas/lib/libcublas*.so.12') + glob.glob(base + '/nvidia/cudnn/lib/libcudnn*.so.9')):
             try:
                 ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
@@ -178,7 +183,7 @@ class Speech:
         self.hear_pool = ThreadPoolExecutor(1, 'stt')
         self.say_pool = ThreadPoolExecutor(1, 'tts')
 
-    def load(self, log, home=Path.home() / '.local/share/vox'):
+    def load(self, log, home=HOME):
         def ears():
             try:
                 from faster_whisper import WhisperModel

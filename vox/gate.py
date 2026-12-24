@@ -1,0 +1,145 @@
+"""로그인. PIN은 사용자가 정하고, 바꾸기 전까지 그대로 쓴다.
+
+PIN은 원래 숫자가 아니라 scrypt로 갈아 만든 값만 pin.json에 저장한다.
+틀린 횟수는 두 갈래로 센다. 전에 로그인한 적이 있는 기기는 따로 세어서, 모르는 사람이 마구 눌러도 내 폰은 잠기지 않는다.
+"""
+import hashlib
+import json
+import re
+import secrets
+import threading
+import time
+
+from .lang import L
+
+SIZES = range(4, 9)
+
+
+def weak(pin):
+    """쓸 수 없는 PIN이면 그 이유."""
+    if not re.fullmatch(r'[0-9]{4,8}', pin):
+        return L('Use 4 to 8 digits.', '숫자 4~8자리로 정해 줘.')
+    steps = {(int(b) - int(a)) % 10 for a, b in zip(pin, pin[1:])}
+    if steps in ({0}, {1}, {9}):                      # 1111, 1234, 4321
+        return L('That\'s the first thing anyone would try. Pick another one.', '누구나 제일 먼저 눌러 볼 번호야. 다른 걸로 해 줘.')
+    return ''
+
+
+def _save(file, data):
+    new = file.with_suffix('.new')
+    new.touch(0o600)
+    new.write_text(json.dumps(data))
+    new.replace(file)
+
+
+def _load(file):
+    try:
+        data = json.loads(file.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class Pin:
+    def __init__(self, home):
+        self.file = home / 'pin.json'
+        self.load()
+
+    def load(self):
+        data = _load(self.file)
+        try:
+            self.salt, self.hash, self.size = bytes.fromhex(data['salt']), bytes.fromhex(data['hash']), int(data['size'])
+        except (KeyError, ValueError, TypeError):
+            self.salt, self.hash, self.size = b'', b'', 0
+
+    @staticmethod
+    def grind(pin, salt):
+        return hashlib.scrypt(pin.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+
+    def set(self, pin):
+        why = weak(pin)
+        if why:
+            raise ValueError(why)
+        salt = secrets.token_bytes(16)
+        _save(self.file, {'salt': salt.hex(), 'hash': self.grind(pin, salt).hex(), 'size': len(pin)})
+        self.load()
+
+    def right(self, pin):
+        return bool(self.size) and secrets.compare_digest(self.grind(pin, self.salt), self.hash)
+
+
+class Gate:
+    WAITS = (60, 300, 1800, 7200, 43200, 86400)
+
+    def __init__(self, settings, home, tell=lambda *a, **k: None):
+        self.set, self.pin, self.tell = settings, Pin(home), tell
+        self.file = home / 'devices.json'
+        data = _load(self.file)
+        self.known = [x for x in data.get('known', []) if isinstance(x, str)][-30:]
+        self.fails, self.until = {True: 0, False: int(data.get('fails', 0))}, {True: 0, False: float(data.get('until', 0))}
+        self.sessions = {}
+        self.one = threading.Lock()      # 한꺼번에 여러 개를 던져도 하나씩 센다
+
+    def _keep(self):
+        _save(self.file, {'known': self.known[-30:], 'fails': self.fails[False], 'until': self.until[False]})
+
+    @staticmethod
+    def mark(device):
+        return hashlib.sha256((device or '').encode()).hexdigest()
+
+    def login(self, pin, device=''):
+        with self.one:
+            return self._login(pin, device)
+
+    def _login(self, pin, device):
+        """맞으면 (로그인 표, 기기 표). 틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다."""
+        now, mine = time.time(), self.mark(device) in self.known
+        if not self.pin.size:
+            raise PermissionError(L('Choose a PIN in the VOX app on the PC first.', '먼저 PC의 VOX 앱에서 PIN을 정해 줘.'))
+        if now < self.until[mine]:
+            left = int(self.until[mine] - now)
+            raise PermissionError(L(f'Too many wrong tries, so login is locked. Try again in {self.long(left)}, or choose a new PIN in the VOX app on the PC.',
+                                    f'너무 많이 틀려서 잠겼어. {self.long(left)} 뒤에 다시 하거나, PC의 VOX 앱에서 PIN을 새로 정해 줘.'))
+        if not self.pin.right(pin):
+            self.fails[mine] += 1
+            n = self.fails[mine]
+            if n % 5 == 0:
+                wait = self.WAITS[min(n // 5, len(self.WAITS)) - 1]
+                self.until[mine] = now + wait
+                self._keep()
+                print(L(f'⚠ {n} wrong PINs. Login is locked for {self.long(wait)}.', f'⚠ PIN이 {n}번 틀려서 {self.long(wait)} 동안 로그인을 잠갔어.'), flush=True)
+                self.tell('tries', n=n, mine=mine)
+                raise PermissionError(L(f'Five wrong tries. Locked for {self.long(wait)}.', f'다섯 번 틀려서 {self.long(wait)} 동안 잠겼어.'))
+            if not mine:
+                self._keep()
+            raise ValueError(L(f'Wrong PIN. {5 - n % 5} left.', f'PIN이 달라. {5 - n % 5}번 남았어.'))
+        self.fails[mine], self.until[mine] = 0, 0
+        if not mine:
+            device = secrets.token_urlsafe(32)
+            self.known.append(self.mark(device))
+        self._keep()
+        token = secrets.token_urlsafe(32)
+        self.sessions[token] = time.monotonic() + self.set['stay'] * 3600
+        return token, device
+
+    @staticmethod
+    def long(s):
+        return L(f'{s // 3600} h' if s >= 5400 else f'{s // 60 + (s % 60 > 0)} min', f'{s // 3600}시간' if s >= 5400 else f'{s // 60 + (s % 60 > 0)}분')
+
+    def valid(self, token):
+        if self.sessions.get(token or '', 0) < time.monotonic():
+            self.sessions.pop(token, None)
+            return False
+        return True
+
+    def renewed(self, keep=None):
+        """PIN이 바뀌었다. 잠긴 것을 풀고, 바꾼 기기만 빼고 모두 다시 로그인하게 한다."""
+        self.pin.load()
+        self.forget(keep)
+        self.fails, self.until = {True: 0, False: 0}, {True: 0, False: 0}
+        self._keep()
+
+    def forget(self, keep=None):
+        self.sessions = {k: v for k, v in self.sessions.items() if k == keep}
+        self.known = []
+        self._keep()

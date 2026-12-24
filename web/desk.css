@@ -1,0 +1,107 @@
+/* PC에서 보는 VOX 앱 창. 폰 화면(style.css)과 같은 색, 같은 버튼을 쓴다. */
+body{padding:0 0 26px;cursor:default}
+
+#foot{display:flex;flex-direction:column;align-items:center;gap:14px;padding:0 28px;transition:opacity .3s,filter .28s}
+#foot>*{margin:0}
+#line{order:1;font-size:17px;line-height:1.45;color:var(--dim);text-align:center;max-width:32em;text-wrap:balance;word-break:keep-all}
+#line:empty,#note:empty,#why:empty{display:none}
+#line.loud{color:#f1f4f9;font-size:24px;font-weight:550;letter-spacing:-.02em;line-height:1.3}
+#line.swap{animation:light .45s ease-out}
+
+/* 주소가 이 창의 주인공이다 */
+#addr{order:0;display:none;align-items:center;gap:14px;padding:4px 18px;margin:0 -18px;border-radius:22px;font-size:clamp(30px,6.4vw,54px);line-height:1.15;font-weight:620;letter-spacing:-.035em;font-variant-numeric:tabular-nums;transition:background .2s,transform .3s var(--spring)}
+#addr svg{width:26px;height:26px;color:var(--dim);transition:color .2s}
+#addr .done{display:none}
+#addr:hover svg{color:var(--soft)}
+#addr:active{transform:scale(.98)}
+#addr.copied svg{color:var(--soft)}
+#addr.copied .sheets{display:none}
+#addr.copied .done{display:block;stroke-width:2.4}
+[data-step=open] #addr{display:flex}
+[data-step=open][data-phone] #addr{font-size:22px;font-weight:500;letter-spacing:-.015em;color:var(--dim);order:2;padding:2px 12px;gap:9px}
+[data-step=open][data-phone] #addr svg{width:19px;height:19px}
+
+#note{order:3;font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums;text-align:center;max-width:34em;word-break:keep-all}
+#note.hot{color:#ffb4a8}
+#why{order:3;list-style:none;padding:0;display:grid;gap:5px;max-width:40em;font-size:15px;line-height:1.5;color:var(--dim);text-align:center;word-break:keep-all;overflow-wrap:anywhere;max-height:26vh;overflow-y:auto;-webkit-user-select:text;user-select:text;cursor:text}
+
+/* 받는 만큼 눈 색이 차오른다 */
+#load{order:2;display:none;width:min(320px,60vw);height:10px;border-radius:5px;background:#171c24;overflow:hidden}
+[data-load] #load{display:block}
+#load i{display:block;height:100%;width:100%;border-radius:5px;background:linear-gradient(90deg,var(--e2),var(--em),var(--e1));transform:translateX(calc(var(--v,0)*100% - 100%));transition:transform .35s ease-out}
+[data-load=wait] #load i{width:34%;transform:none;animation:pace 1.5s ease-in-out infinite alternate}
+@keyframes pace{from{transform:translateX(-20%)}to{transform:translateX(214%)}}
+
+/* PIN 정하기 */
+#pad{order:4}
+body[data-step] #pad{display:none}
+body[data-pin] #pad{display:grid;justify-items:center;gap:16px;animation:rise .6s var(--ease) backwards}
+body[data-pin] :is(#addr,#why,#load,#note,#acts,#dock){display:none}
+#keys button:hover{background:rgba(var(--p),.3)}
+#keys button:active{background:var(--ac)}
+#keys [data-key]:hover{background:var(--ink)}
+#keys [data-key=next]{background:var(--ac);color:var(--on);transition:opacity .25s,transform .3s var(--spring)}
+#keys [data-key=next][disabled]{background:var(--ink);color:var(--mute);opacity:.45;pointer-events:none}
+#later{height:38px;padding:0 18px;border-radius:19px;color:var(--mute);font-size:15px}
+#later:hover{color:#fff;background:var(--ink)}
+#later[hidden]{display:none}
+
+#acts{order:5;display:none;gap:10px}
+:is([data-step=problem],[data-step=failed],[data-step=busy]) #acts{display:flex}
+#acts button{height:46px;padding:0 24px;border-radius:23px;font-size:16px;font-weight:550;background:var(--ink)}
+#acts #act{background:var(--ac);color:var(--on)}
+#acts button:active{transform:scale(.97)}
+#acts button[hidden]{display:none}
+
+/* 아래 버튼 */
+#dock{order:6;display:flex;gap:3px;padding:6px;border-radius:29px;background:rgba(var(--p),.17);margin-top:8px;transition:opacity .3s}
+:is([data-step=boot],[data-step=bye]) #dock{opacity:0;pointer-events:none}
+#dock button{height:46px;padding:0 17px 0 14px;border-radius:23px;display:flex;align-items:center;gap:9px;font-size:16px;font-weight:500;letter-spacing:-.01em;color:rgba(255,255,255,.82);transition:background .2s,color .2s,transform .3s var(--spring)}
+#dock button:hover{background:var(--ink)}
+#dock button:active{transform:scale(.95)}
+#dock button[aria-pressed=true],#dock button[aria-expanded=true]{background:var(--ink);color:var(--soft)}
+#dock svg{width:22px;height:22px}
+#dock #more{padding:0 12px}
+body:not([data-step=open]) #toqr{display:none}
+[data-step=busy] #topin{display:none}
+
+/* QR은 흰 바탕이라야 폰이 읽는다 */
+#qr{position:fixed;z-index:4;right:6vw;top:50%;margin:0;display:grid;justify-items:center;gap:12px;opacity:0;visibility:hidden;transform:translateY(-58%) scale(.7);transition:transform .22s ease-in,opacity .16s,visibility 0s .22s}
+#qr canvas{width:min(250px,34vw,46vh);background:#fff;border-radius:24px;image-rendering:pixelated}
+#qr figcaption{font-size:15px;color:var(--dim)}
+[data-qr] #qr{visibility:visible;opacity:1;transform:translateY(-58%);transition:transform .5s var(--spring),opacity .16s,visibility 0s}
+
+@media (min-width:641px){[data-qr] #foot{width:calc(100% - min(250px,34vw,46vh) - 9vw)}}
+#foot{transition:opacity .3s,filter .28s}
+
+/* 메뉴 */
+body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
+#menu{left:50%;margin-left:-150px;bottom:92px;width:300px;transform-origin:62% 100%}
+#menu button{justify-content:space-between;font-size:16px;height:50px}
+#menu button:hover{background:var(--fill2)}
+#menu button i{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.17);position:relative;flex:none;transition:background .22s}
+#menu button i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:transform .32s var(--spring),background .2s}
+#menu button[aria-checked=true]{background:var(--fill);font-weight:500}
+#menu button[aria-checked=true] i{background:var(--ac)}
+#menu button[aria-checked=true] i::after{transform:translateX(18px);background:var(--on)}
+#tongue{display:flex;gap:3px;padding:3px;border-radius:22px;background:var(--fill)}
+#menu #tongue button{flex:1;justify-content:center;height:42px;border-radius:19px;background:none;padding:0}
+#menu #tongue button[aria-checked=true]{background:var(--fill2);font-weight:600}
+#menu #quit.hot{background:#c22f3d}
+#ver{text-align:center;color:var(--mute);font-size:13px;padding:5px 0 4px}
+
+@media (orientation:landscape){
+ body[data-pin]{flex-direction:row;align-items:center;padding-bottom:0}
+ body[data-pin] #space{align-self:stretch}
+ body[data-pin] #foot{width:400px;padding:0 40px 0 0}
+ body[data-pin] #foot #line{order:0}
+}
+@media (max-width:640px){
+ #dock button span{display:none}
+ #dock button{padding:0 14px}
+ #qr{right:50%;top:26%;transform:translate(50%,-50%) scale(.7)}
+ [data-qr] #qr{transform:translate(50%,-50%)}
+ #qr canvas{width:min(230px,60vw,40vh)}
+}
+#line small{display:block;margin-top:8px;font-size:16px;font-weight:400;letter-spacing:-.005em;color:var(--dim)}
+textarea.off{position:fixed;left:-99px;width:9px;opacity:0}

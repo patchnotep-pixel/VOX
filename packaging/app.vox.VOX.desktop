@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=VOX
+GenericName=AI companion
+Comment=Talk to your PC from your iPhone
+Comment[ko]=아이폰으로 말해서 PC를 움직이는 AI 친구
+Exec=vox
+Icon=vox
+Terminal=false
+Categories=Utility;
+Keywords=AI;assistant;voice;remote;iPhone;비서;음성;원격;복스;
+StartupWMClass=app.vox.VOX

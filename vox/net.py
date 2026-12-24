@@ -6,6 +6,7 @@
 """
 import asyncio
 import datetime as dt
+import http.client
 import ipaddress
 import json
 import os
@@ -19,9 +20,10 @@ from pathlib import Path
 
 from aiohttp import web
 from cryptography import x509
+from . import acme, upnp
 from .lang import L
 
-PORT = 1234
+PORT = int(os.getenv('VOX_PORT', '1234'))
 ACME_PORT = 80
 RENEW_BEFORE = dt.timedelta(days=3)   # IP 인증서 수명은 약 6일
 CGNAT = ipaddress.ip_network('100.64.0.0/10')
@@ -45,6 +47,10 @@ def is_public(addr):
 
 
 def local_addresses():
+    if sys.platform == 'win32':
+        import psutil
+        up = psutil.net_if_stats()
+        return [a.address for name, found in psutil.net_if_addrs().items() if name in up and up[name].isup for a in found if a.family == socket.AF_INET and not a.address.startswith(('127.', '169.254.'))]
     out = subprocess.run(['ip', '-j', '-4', 'addr', 'show', 'up'], capture_output=True, timeout=5).stdout
     return [a['local'] for d in json.loads(out or b'[]') if not d['ifname'].startswith(SKIP_IF)
             for a in d['addr_info'] if not a['local'].startswith('169.254.')]
@@ -95,26 +101,21 @@ class Route:
         if self.kind != 'nat':
             return False
         try:
-            import miniupnpc
-            u = miniupnpc.UPnP()
-            u.discoverdelay = 1500
-            if not u.discover():
+            router = upnp.find(self.lan)
+            if not router:
                 return False
-            u.selectigd()
-            self.router_wan = u.externalipaddress()
+            self.router_wan = router.outside()
             if self.router_wan != self.public:      # 공유기 위에 NAT가 하나 더 있다
                 self.kind = 'cgnat'
                 return False
             for port in (ACME_PORT, PORT):
-                found = u.getspecificportmapping(port, 'TCP')
-                if found and found[0] == self.lan and int(found[1]) == port:
-                    continue
-                if found:                           # 다른 기기가 쓰는 규칙은 건드리지 않는다
+                found = router.rule(port)
+                if found and found != (self.lan, port):     # 다른 기기가 쓰는 규칙은 건드리지 않는다
                     return False
-                if not u.addportmapping(port, 'TCP', self.lan, port, 'VOX', '', 0):
-                    return False
+                if not found:
+                    router.open(port, self.lan)
             return True
-        except Exception:
+        except (upnp.Refused, OSError, ValueError, http.client.HTTPException):
             return False
 
     def advice(self):
@@ -140,13 +141,6 @@ def reachable(port):
         return None
 
 
-def firewall_on():
-    try:
-        return bool(re.search(r'^ENABLED=yes', Path('/etc/ufw/ufw.conf').read_text(), re.M))
-    except OSError:
-        return False
-
-
 # ---------------------------------------------------------------- 인증서
 class Certificate:
     """공인 IP용 Let's Encrypt 인증서. 아이폰에 설치할 것이 없다."""
@@ -156,17 +150,20 @@ class Certificate:
         self.base = Path(home) / 'tls'
         self.webroot = self.base / 'webroot'
         (self.webroot / '.well-known/acme-challenge').mkdir(parents=True, exist_ok=True)
-        live = self.base / 'config/live' / ('vox-' + addr)
-        self.chain, self.key = live / 'fullchain.pem', live / 'privkey.pem'
-        self.log = self.base / 'certbot.log'
+        self.chain, self.key = self.base / addr / 'chain.pem', self.base / addr / 'key.pem'
+        live = self.base / 'config/live' / ('vox-' + addr)          # 3.x가 certbot으로 받아 둔 것
+        self.old = live / 'fullchain.pem', live / 'privkey.pem'
         self.server = os.getenv('VOX_ACME', 'https://acme-v02.api.letsencrypt.org/directory')
         self.context = None
         self.expires = None
 
     def load(self):
         """디스크의 인증서가 쓸 만하면 불러온다."""
+        return self._load(self.chain, self.key) or self._load(*self.old)
+
+    def _load(self, chain, key):
         try:
-            leaf = x509.load_pem_x509_certificate(self.chain.read_bytes())
+            leaf = x509.load_pem_x509_certificate(chain.read_bytes())
             names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
             if ipaddress.ip_address(self.addr) not in names.get_values_for_type(x509.IPAddress):
                 return False
@@ -175,7 +172,7 @@ class Certificate:
             if self.context is None:
                 self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 self.context.minimum_version = ssl.TLSVersion.TLSv1_2
-            self.context.load_cert_chain(self.chain, self.key)   # 갱신된 인증서도 새 연결부터 바로 적용
+            self.context.load_cert_chain(chain, key)   # 갱신된 인증서도 새 연결부터 바로 적용
             self.expires = leaf.not_valid_after_utc
             return True
         except (OSError, ValueError, x509.ExtensionNotFound):
@@ -185,32 +182,26 @@ class Certificate:
         return not self.expires or self.expires - dt.datetime.now(dt.timezone.utc) < RENEW_BEFORE
 
     async def issue(self):
-        cmd = [str(Path(sys.executable).parent / 'certbot'), 'certonly', '--non-interactive', '--agree-tos',
-               '--register-unsafely-without-email', '--server', self.server,
-               '--preferred-profile', 'shortlived', '--ip-address', self.addr, '--cert-name', 'vox-' + self.addr,
-               '--webroot', '--webroot-path', str(self.webroot), '--force-renewal',
-               '--config-dir', str(self.base / 'config'), '--work-dir', str(self.base / 'work'),
-               '--logs-dir', str(self.base / 'logs')]
-        with self.log.open('wb') as log:
-            proc = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log)
-            try:
-                code = await asyncio.wait_for(proc.wait(), 180)
-            except BaseException:
-                if proc.returncode is None:
-                    proc.kill()
-                raise
-        if code or not self.load():
-            raise RuntimeError(self.reason())
+        try:
+            await asyncio.to_thread(acme.issue, self.server, self.addr, self.webroot, self.base / 'account.pem', self.chain, self.key)
+        except acme.Refused as e:
+            raise RuntimeError(self.reason(e)) from e
+        except (OSError, ValueError, KeyError, StopIteration) as e:
+            raise RuntimeError(L(f'Couldn\'t get a certificate: {type(e).__name__} {e}', f'인증서 발급에 실패했어: {type(e).__name__} {e}')) from e
+        if not self.load():
+            raise RuntimeError(L('The certificate that came back can\'t be used.', '받은 인증서를 쓸 수 없어.'))
 
-    def reason(self):
-        text = self.log.read_text(errors='replace').lower() if self.log.exists() else ''
-        if 'too many' in text or 'ratelimited' in text:
+    @staticmethod
+    def reason(e):
+        if e.kind == 'rateLimited':
             return L('Too many certificates were requested, so there is a short limit. I\'ll try again automatically in a while.', '인증서를 너무 자주 발급받아서 잠시 제한됐어. 조금 뒤에 자동으로 다시 시도할게.')
-        if 'unauthorized' in text or 'invalid response' in text:
+        if e.kind in ('unauthorized', 'incorrectResponse'):
             return L(f'Another program or the router answered the check on port {ACME_PORT}.', f'{ACME_PORT}번 포트로 온 확인 요청에 다른 프로그램이나 공유기가 대답했어.')
-        if 'timeout' in text or 'refused' in text or 'connection' in text:
+        if e.kind in ('connection', 'slow'):
             return L(f'The certificate authority couldn\'t reach port {ACME_PORT} on this PC from outside.', f'인증기관이 외부에서 이 PC의 {ACME_PORT}번 포트까지 들어오지 못했어.')
-        return L(f'Couldn\'t get a certificate. Details: {self.log}', f'인증서 발급에 실패했어. 자세한 내용: {self.log}')
+        if e.kind == 'offline':
+            return L('I can\'t reach the certificate authority.', '인증기관에 연결이 안 돼.')
+        return L(f'Couldn\'t get a certificate. {e}', f'인증서 발급에 실패했어. {e}')
 
 
 # ---------------------------------------------------------------- 포트
@@ -240,7 +231,7 @@ class Listener:
 
     async def start(self, port, host='0.0.0.0'):
         self.sock = socket.socket()
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_EXCLUSIVEADDRUSE', socket.SO_REUSEADDR), 1)       # 윈도우의 REUSEADDR은 남이 쓰는 포트도 뺏는다
         self.sock.bind((host, port))
         self.sock.listen(64)
         self.sock.setblocking(False)

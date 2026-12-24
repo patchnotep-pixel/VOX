@@ -40,7 +40,7 @@ const T = (() => {
     motion: ['Movement', '움직임'], lively: ['Lively', '활발'], hands: ['Show hands', '손 보이기'], text: ['Text size', '글자 크기'], small: ['Small', '작게'], large: ['Large', '크게'], huge: ['Huge', '아주 크게'],
     captions: ['Show what we say as text', '주고받는 말을 글로 보이기'], screen: ['Keep the phone screen on', '폰 화면 켜 두기'], doze: ['Fall asleep when nobody talks', '말이 없으면 잠들기'], min: ['After {} min', '{}분 뒤'], never: ['Never', '안 잠'],
     s_chat: ['AI model', 'AI 모델'], chatmodel: ['Model Vox thinks with', '생각하는 모델'],
-    s_safe: ['Signing in', '로그인'], stay: ['Stay signed in', '로그인 유지'], h1: ['1 hour', '1시간'], h24: ['1 day', '하루'], h168: ['1 week', '일주일'], newpin: ['Make a new PIN', '새 PIN 만들기'], pinis: ['New PIN: {}', '새 PIN: {}'],
+    s_safe: ['Signing in', '로그인'], stay: ['Stay signed in', '로그인 유지'], h1: ['1 hour', '1시간'], h24: ['1 day', '하루'], h168: ['1 week', '일주일'], newpin: ['Change the PIN', 'PIN 바꾸기'], pinph: ['4 to 8 digits', '숫자 4~8자리'], pinask: ['Every other device has to sign in again.', '다른 기기는 모두 다시 로그인해야 해.'], pinset: ['The PIN is changed', 'PIN을 바꿨어'],
     leave: ['Sign out', '로그아웃'], leaveall: ['Sign out on every device', '모든 기기에서 로그아웃'], sure2: ['Tap again to sign out', '한 번 더 누르면 로그아웃해'],
     s_pc: ['This PC', '이 PC'], status: ['Status', '상태'], s_about: ['About', '정보'], examples: ['What you can say', '이렇게 말해 봐'], source: ['See the source code', '소스 코드 보기'], issue: ['Report a problem', '문제 알리기'], version: ['Version', '버전'],
     reset: ['Reset settings', '설정 처음으로 되돌리기'], sure3: ['Tap again to reset', '한 번 더 누르면 되돌려'], wasreset: ['Reset', '되돌렸어'],

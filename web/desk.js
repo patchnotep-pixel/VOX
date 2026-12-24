@@ -1,0 +1,161 @@
+'use strict';
+/* PC의 VOX 앱 창. 상태는 앱(host.py)이 알려 주고, 여기서는 보여 주기만 한다. */
+(() => {
+const $ = id => document.getElementById(id), body = document.body, wait = ms => new Promise(r => setTimeout(r, ms));
+const W = {
+  hi: ['Hi, I\'m Vox.\nPick a PIN for your phone.', '안녕, 나 복스야.\n폰에서 쓸 PIN을 정해 줘.'], change: ['Pick a new PIN.\nYour phone will ask for it.', '새 PIN을 정해 줘.\n폰에서 다시 물어볼 거야.'], rule: ['4 to 8 digits. 6 or more is safer.', '숫자 4~8자리. 6자리부터가 더 안전해.'],
+  twice: ['Once more, so I get it right.', '확인하게 한 번 더 눌러 줘.'], differ: ['Those two were different. From the top.', '두 번호가 달라. 처음부터 다시.'], pinok: ['Got it. I didn\'t peek.', '좋아. 난 안 봤어.'], later: ['Cancel', '취소'],
+  back: ['Delete', '지우기'], next: ['Next', '다음'],
+  opening: ['Opening the door to the internet', '인터넷으로 나가는 문을 여는 중'], open: ['Type this into Safari on your iPhone.', '아이폰 Safari 주소창에 이걸 쳐 줘.'], phone: ['Your iPhone is here.', '아이폰이랑 연결됐어.'], copied: ['Copied.', '복사했어.'], copy: ['Copy the address', '주소 복사'],
+  problem: ['Your phone can\'t reach me yet.', '아직 폰에서 들어올 수 없어.'], failed: ['I got stuck.', '하다가 막혔어.'], busy: ['Another Vox is already running on this PC.', '이 PC에 다른 복스가 이미 켜져 있어.'], busy2: ['It was started from a terminal. Turn it off and continue here?', '터미널에서 켠 거야. 그걸 끄고 여기서 이어 할까?'],
+  again: ['Try again', '다시 해 보기'], take: ['Continue here', '여기서 이어 하기'], seelog: ['Show the log', '기록 보기'], bye: ['Bye. See you soon.', '안녕, 또 봐.'],
+  of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
+  tries: ['Someone typed a wrong PIN {} times.', '누가 PIN을 {}번 틀렸어.'], unseen: ['The outside check couldn\'t get in.', '바깥에서 확인해 보니 들어오지 못했어.'],
+  qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Stay on when the window closes', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
+};
+let s = {step: 'boot', ready: {}}, ko = document.documentElement.lang === 'ko', said = '', flash = 0;
+const t = (k, ...x) => x.reduce((a, b) => a.replace('{}', b), W[k][ko ? 1 : 0]);
+const send = async m => { try { return await (await fetch('do', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(m)})).json(); } catch { return {}; } };
+
+// ------------------------------------------------ 자리
+function layout() {
+  body.style.setProperty('--h', innerHeight + 'px');
+  let {left, top, width, height} = $('space').getBoundingClientRect(); const wide = innerWidth > 640, q = body.hasAttribute('data-qr');
+  if (q && wide) width = $('qr').offsetLeft - 10; else if (q) { top = innerHeight; height = 200; }
+  face.sit({left, top: top + 8, width, height: Math.max(120, height - 4)});
+}
+new ResizeObserver(() => requestAnimationFrame(layout)).observe($('foot'));
+addEventListener('resize', layout);
+function say(text, loud = false) {
+  $('line').classList.toggle('loud', loud); if (text === said) return;
+  said = text; $('line').textContent = text; $('line').classList.remove('swap'); void $('line').offsetWidth; $('line').classList.add('swap');
+}
+
+// ------------------------------------------------ 상태 그리기
+const gb = n => (n / 1e9).toFixed(1), FACES = {boot: 'booting', setup: 'working', opening: 'connecting', open: 'idle', problem: 'confused', failed: 'sad', busy: 'curious', bye: 'shutdown'};
+let mood = 0;
+function draw() {
+  if (body.dataset.step !== s.step) { body.dataset.step = s.step; mood = 0; if (s.step !== 'open') qr(false); }
+  body.toggleAttribute('data-phone', s.step === 'open' && s.phone); body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal'});
+  if (choosing) return;
+  if (!s.pin && !['busy', 'bye', 'boot'].includes(s.step)) { pick(true); return; }
+  const part = s.step === 'setup' ? s : s.step === 'open' && s.get ? s.get : null, load = part ? part.total ? 'part' : 'wait' : s.step === 'opening' ? 'wait' : '';
+  load ? body.dataset.load = load : delete body.dataset.load;
+  if (part?.total) { const v = Math.min(1, part.done / part.total); $('load').style.setProperty('--v', v.toFixed(4)); $('load').setAttribute('aria-valuenow', Math.round(v * 100)); }
+  $('addr').firstElementChild.textContent = s.url;
+  if (s.step === 'setup') say(s.what + (s.what && !/[.…]$/.test(s.what) ? '…' : ''), true);
+  else if (s.step === 'opening') say(s.what || t('opening'), true);
+  else if (s.step === 'open') s.phone ? say(t('phone'), true) : say(performance.now() < flash ? t('copied') : t('open'));
+  else if (s.step === 'bye') say(t('bye'), true);
+  else if (s.step === 'busy') say(t('busy'), true);
+  else if (s.step !== 'boot') say(t(s.step), true);
+  let note = '', hot = false;
+  if (part?.total) note = (s.step === 'open' ? t('brain') + ' · ' : '') + (part.total > 5e7 ? t('of', gb(part.done), gb(part.total)) : Math.round(part.done / part.total * 100) + '%');
+  else if (s.step === 'open') { if (s.stuck) { note = s.stuck; hot = true; } else if (s.tries) { note = t('tries', s.tries); hot = true; } else if (s.ready.mind === 'loading') note = t('waking'); else if (s.ready.hear === 'loading' || s.ready.voice === 'loading') note = t('ears'); }
+  $('note').textContent = note; $('note').classList.toggle('hot', hot);
+  const why = s.step === 'busy' ? [t('busy2')] : ['problem', 'failed'].includes(s.step) || s.step === 'open' && !s.phone ? s.lines || [] : [];
+  $('why').replaceChildren(...why.map(x => { const e = document.createElement('li'); e.textContent = x; return e; }));
+  $('act').textContent = t(s.step === 'busy' ? 'take' : 'again'); $('seelog').textContent = t('seelog'); $('seelog').hidden = s.step !== 'failed'; $('act').hidden = s.step === 'busy' && s.windows;
+  if (s.step === 'open' && s.phone) { if (face.state !== s.face) face.set(s.face === 'idle' ? 'idle' : s.face); }
+  else if (performance.now() > mood) face.set(FACES[s.step] || 'idle');
+}
+function words() {
+  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['login', 'login'], ['keep', 'keep'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
+  for (const [id, k] of [['addr', 'copy'], ['more', 'more'], ['tongue', 'lang'], ['toqr', 'qr'], ['topin', 'pin']]) $(id).setAttribute('aria-label', t(k));
+  $('qr').querySelector('figcaption').textContent = t('scan'); $('later').textContent = t('later');
+  document.querySelector('[data-key=back]').setAttribute('aria-label', t('back')); document.querySelector('[data-key=next]').setAttribute('aria-label', t('next'));
+  for (const b of $('tongue').children) b.setAttribute('aria-checked', b.dataset.lang === (ko ? 'ko' : 'en'));
+}
+function told(m) {
+  const before = s; s = {...s, ...m};
+  if ('lang' in m) { ko = m.lang === 'ko'; document.documentElement.lang = m.lang; words(); if (choosing) ask(); }
+  if ('qr' in m) paint();
+  if (m.pin && choosing && !busy && $('later').hidden) pick(false);       // 다른 곳에서 이미 정했다
+  $('login').setAttribute('aria-checked', !!s.login); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
+  if (before.step !== 'open' && s.step === 'open' && before.step !== 'boot' && !choosing) glad('success', 1500);
+  if (!before.phone && s.phone) glad('happy', 1800);
+  draw();
+}
+function glad(name, ms) { mood = performance.now() + ms; face.set(name); setTimeout(draw, ms + 30); }
+
+// ------------------------------------------------ PIN 정하기: 두 번 눌러서 맞으면 저장
+let choosing = false, digits = '', first = '', busy = false;
+function pick(open, initial = !s.pin) {
+  choosing = open; body.toggleAttribute('data-pin', open); digits = first = ''; busy = false; menu(false); qr(false);
+  if (open) { $('later').hidden = initial; face.set('curious'); ask(); } else { said = ''; mood = 0; draw(); }
+  dots(); requestAnimationFrame(layout);
+}
+function ask() {
+  if (first) { say(t('twice'), true); return; }
+  const [a, b] = t(s.pin ? 'change' : 'hi').split('\n');
+  say(a + ' ' + b, true); $('line').replaceChildren(a, document.createElement('br'), b, Object.assign(document.createElement('small'), {textContent: t('rule')}));
+}
+function dots() {
+  const n = Math.max(first ? first.length : 4, digits.length);
+  while ($('dots').children.length < n) $('dots').append(document.createElement('i'));
+  while ($('dots').children.length > n) $('dots').lastChild.remove();
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length));
+  document.querySelector('[data-key=next]').disabled = digits.length < (first ? first.length : 4);
+}
+async function no(text) { $('dots').classList.add('wrong'); face.set('skeptical'); setTimeout(() => $('dots').classList.remove('wrong'), 450); digits = first = ''; dots(); say(text, true); }
+async function key(k) {
+  if (busy) return;
+  if (k === 'back') { digits = digits.slice(0, -1); if (!digits) face.set('curious'); dots(); return; }
+  if (k !== 'next') { if (digits.length < 8) { digits += k; face.set('peeking'); face.pinch(); face.look((digits.length / 8 - .6) * .8 + .3, .35); } dots(); return; }
+  if (digits.length < 4) return;
+  if (!first) {
+    busy = true; const r = await send({do: 'check', pin: digits}); busy = false;
+    if (r.error) { no(r.error); return; }
+    first = digits; digits = ''; dots(); ask(); return;
+  }
+  if (first !== digits) { no(t('differ')); return; }
+  busy = true; const r = await send({do: 'pin', pin: digits});
+  if (r.error !== undefined) { busy = false; no(r.error); return; }
+  $('dots').classList.add('right'); face.set('success'); say(t('pinok'), true); await wait(1100); $('dots').classList.remove('right'); s.pin = s.pin || digits.length; pick(false);
+}
+$('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) key(b.dataset.key || b.textContent); b?.blur(); });
+$('later').onclick = () => pick(false);
+$('topin').onclick = () => pick(true, false);
+
+// ------------------------------------------------ QR, 주소, 메뉴
+function paint() {
+  const c = $('qr').querySelector('canvas'), g = c.getContext('2d'), rows = s.qr || [], n = rows.length + 8, k = 8;
+  c.width = c.height = n * k; g.fillStyle = '#fff'; g.fillRect(0, 0, n * k, n * k); g.fillStyle = '#000';
+  rows.forEach((row, y) => [...row].forEach((x, i) => { if (x === '1') g.fillRect((i + 4) * k, (y + 4) * k, k, k); }));
+}
+function qr(open) { body.toggleAttribute('data-qr', open); $('qr').setAttribute('aria-hidden', !open); $('toqr').setAttribute('aria-pressed', open); layout(); if (open) face.look(.9, 0); }
+$('toqr').onclick = () => qr(!body.hasAttribute('data-qr'));
+$('addr').onclick = async () => {
+  const text = s.url; let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { const e = document.createElement('textarea'); e.value = text; e.className = 'off'; body.append(e); e.select(); ok = document.execCommand('copy'); e.remove(); }
+  if (ok) { flash = performance.now() + 1800; $('addr').classList.add('copied'); glad('happy', 1500); draw(); setTimeout(() => { $('addr').classList.remove('copied'); draw(); }, 1850); }
+};
+let armed = 0;
+function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (!open) { disarm(); document.activeElement?.blur(); } }
+function disarm() { clearTimeout(armed); armed = 0; $('quit').classList.remove('hot'); $('quit').firstElementChild.textContent = t('quit'); }
+$('more').onclick = () => menu(!$('menu').classList.contains('open'));
+document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); } }, true);
+$('tongue').onclick = e => { const b = e.target.closest('button'); if (b) send({do: 'set', key: 'lang', value: b.dataset.lang}); };
+$('login').onclick = () => send({do: 'login', on: !s.login});
+$('keep').onclick = () => send({do: 'keep', on: !s.keep});
+$('log').onclick = $('seelog').onclick = () => { menu(false); send({do: 'log'}); };
+$('quit').onclick = () => { if (armed) { menu(false); send({do: 'quit'}); return; } $('quit').classList.add('hot'); $('quit').firstElementChild.textContent = t('sure'); armed = setTimeout(disarm, 4000); };
+$('act').onclick = () => { send({do: s.step === 'busy' ? 'takeover' : 'again'}); face.set('thinking'); mood = performance.now() + 1500; };
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('menu').classList.contains('open')) menu(false); else if (body.hasAttribute('data-qr')) qr(false); else if (choosing && !$('later').hidden) pick(false); return; }
+  if (!choosing || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('back'); else if (e.key === 'Enter' && !e.target.closest('button')) key('next');
+});
+$('face').addEventListener('pointermove', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9));
+document.addEventListener('pointerdown', e => face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .9), {capture: true, passive: true});
+let taps = [];
+$('face').onclick = () => { const n = performance.now(); taps = [...taps.filter(x => n - x < 1600), n]; if (taps.length >= 4) { taps = []; glad('laughing', 2200); } else if (!choosing) { face.blink(); } };
+
+// 혼자 있을 때 가끔 두리번거린다
+setInterval(() => { if (s.step === 'open' && !s.phone && !choosing && performance.now() > mood && Math.random() < .5) glad(Math.random() < .6 ? 'looking' : 'curious', 2400); }, 14000);
+
+words(); layout();
+const feed = new EventSource('events'), born = performance.now();
+feed.onmessage = e => { const m = JSON.parse(e.data), left = 900 - (performance.now() - born); left > 0 && s.step === 'boot' ? setTimeout(() => told(m), left) : told(m); };
+})();

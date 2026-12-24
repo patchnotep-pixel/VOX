@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# 데비안·우분투용 vox_<버전>_amd64.deb를 만든다.  ./packaging/deb.sh [나올 폴더]
+set -Eeuo pipefail
+umask 022
+cd -- "$(dirname -- "$(readlink -f -- "$0")")/.."
+out=$(readlink -f -- "${1:-.}"); version=$(sed -n "s/VERSION = '\(.*\)'/\1/p" vox/__init__.py)
+root=$(mktemp -d); trap 'rm -rf -- "$root"' EXIT; chmod 755 "$root"
+lib=$root/usr/lib/vox
+install -d "$lib/vox" "$lib/web" "$root/usr/bin" "$root/DEBIAN" "$root/usr/share/doc/vox" "$root/usr/lib/sysctl.d"
+install -m644 vox/*.py "$lib/vox/"; rm -f "$lib/vox/windows.py" "$lib/vox/console.py"
+install -m644 web/* "$lib/web/"; install -m644 requirements.txt repo.txt "$lib/"
+install -Dm644 packaging/app.vox.VOX.desktop "$root/usr/share/applications/app.vox.VOX.desktop"
+for s in 512 256 128 64 48 32 24 16; do install -Dm644 "packaging/icons/$s.png" "$root/usr/share/icons/hicolor/${s}x$s/apps/vox.png"; done
+install -m644 README.md README.ko.md "$root/usr/share/doc/vox/"
+
+cat > "$root/usr/bin/vox" <<'E'
+#!/bin/sh
+# VOX 앱을 연다. 창 없이 켜려면: vox --terminal
+cd /usr/lib/vox && exec /usr/bin/python3 -m vox.host "$@"
+E
+chmod 755 "$root/usr/bin/vox"
+
+# 인증서를 받으려면 관리자 권한 없이 80번 포트를 열 수 있어야 한다
+printf '# VOX: Let\x27s Encrypt checks the PC through port 80\nnet.ipv4.ip_unprivileged_port_start=80\n' > "$root/usr/lib/sysctl.d/60-vox.conf"
+
+cat > "$root/DEBIAN/control" <<E
+Package: vox
+Version: $version
+Architecture: amd64
+Maintainer: VOX <noreply@users.noreply.github.com>
+Installed-Size: $(du -sk "$root/usr" | cut -f1)
+Section: utils
+Priority: optional
+Homepage: $(cat repo.txt)
+Depends: python3 (>= 3.11), python3-venv, python3-gi, gir1.2-glib-2.0, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-pipewire, wireplumber, libglib2.0-bin, xdg-user-dirs, xdg-utils, ca-certificates, zstd, tar, iproute2, tmux
+Recommends: gnome-shell, fonts-noto-cjk
+Description: AI character you talk to from your iPhone
+ VOX runs on your own PC. Open its address in Safari on your iPhone, talk to it,
+ and it answers, sees the screen, opens apps and works on the PC for you.
+ .
+ The first start downloads the speech tools and AI models (about 10 GB).
+E
+
+cat > "$root/DEBIAN/postinst" <<'E'
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    py3compile -p vox /usr/lib/vox || true
+    sysctl -q -p /usr/lib/sysctl.d/60-vox.conf || true
+    # 방화벽을 켜 둔 PC에서만, VOX가 쓰는 두 포트를 연다
+    if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; then
+        ufw allow 80/tcp comment VOX >/dev/null || true
+        ufw allow 1234/tcp comment VOX >/dev/null || true
+    fi
+fi
+E
+cat > "$root/DEBIAN/prerm" <<'E'
+#!/bin/sh
+set -e
+py3clean -p vox /usr/lib/vox 2>/dev/null || true
+E
+cat > "$root/DEBIAN/postrm" <<'E'
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    if [ ! -e /etc/sysctl.d/60-vox.conf ]; then sysctl -q -w net.ipv4.ip_unprivileged_port_start=1024 || true; fi
+    if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; then
+        ufw delete allow 80/tcp >/dev/null || true
+        ufw delete allow 1234/tcp >/dev/null || true
+    fi
+fi
+E
+chmod 755 "$root/DEBIAN/"p*
+dpkg-deb --root-owner-group -Zxz --build "$root" "$out/vox_${version}_amd64.deb"

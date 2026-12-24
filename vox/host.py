@@ -1,0 +1,458 @@
+"""VOX 앱. 창을 띄우고, 필요한 것을 설치하고, 서버를 켜고 지켜본다.
+
+창 안의 화면은 이 프로그램이 127.0.0.1에 여는 작은 페이지(web/desk.html)다. 주소에 비밀 글자가 들어 있어서 다른 프로그램은 열 수 없다.
+"""
+import json
+import os
+import queue
+import secrets
+import signal
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import VERSION, lang
+from .gate import Pin, weak
+from .lang import L
+from .prepare import HOME, QUIET, ROOT, WINDOWS, Prepare, Stopped
+
+WEB = ROOT / 'web'
+FILES = {'': 'desk.html', **{n: n for n in ('desk.js', 'desk.css', 'style.css', 'face.js', 'hands.webp', 'cover.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png')}}
+KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2'}
+
+
+LOCAL = ['--local'] if '--local' in sys.argv else []        # 이 PC에서만 시험할 때. 인터넷에 열지 않는다
+
+
+def settings():
+    try:
+        saved = json.loads((HOME / 'settings.json').read_text('utf-8'))
+        return saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class Log:
+    """화면에 찍던 기록을 파일로. 너무 커지면 앞을 버린다."""
+
+    def __init__(self, file):
+        self.file = file
+        if file.exists() and file.stat().st_size > 2_000_000:
+            file.write_bytes(file.read_bytes()[-300_000:])
+        self.out = file.open('a', encoding='utf-8')
+
+    def write(self, line):
+        self.out.write(line)
+        self.out.flush()
+
+    def flush(self):
+        pass
+
+
+class Host:
+    def __init__(self):
+        own = settings()
+        lang.use(own.get('lang', 'en'))
+        self.pin, self.window, self.server, self.leaving = Pin(HOME), None, None, False
+        self.key, self.watchers, self.lock = secrets.token_urlsafe(24), [], threading.Lock()
+        self.last, self.begun = [], 0
+        try:
+            self.own = json.loads((HOME / 'host.json').read_text('utf-8'))
+        except (OSError, ValueError):
+            self.own = {}
+        self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'ready': {}, 'tries': 0, 'pin': self.pin.size,
+                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'version': VERSION, 'windows': WINDOWS}
+
+    # ------------------------------------------------ 상태 알리기
+    def tell(self, **new):
+        with self.lock:
+            if all(self.state.get(k) == v for k, v in new.items()):
+                return
+            self.state.update(new)
+            for q in self.watchers:
+                q.put(new)
+
+    # ------------------------------------------------ 서버
+    def work(self):
+        """설치 → 서버 켜기 → 지켜보기. 죽으면 다시 켠다."""
+        quick = 0
+        while not self.leaving:
+            try:
+                self.tell(step='setup', what=L('Getting ready', '준비하는 중'), done=0, total=0, lines=[])
+                shown = [0.]
+
+                def report(what, done, total):
+                    if time.monotonic() - shown[0] > .2 or what != self.state['what']:
+                        shown[0] = time.monotonic()
+                        self.tell(what=what, done=done, total=total)
+                command, env = Prepare(report).run()
+            except Stopped as e:
+                self.tell(step='failed', lines=[str(e)])
+                self.pause(60)
+                continue
+            except Exception as e:
+                print(traceback.format_exc(), flush=True)
+                self.tell(step='failed', lines=[f'{type(e).__name__}: {e}'[:200]])
+                self.pause(60)
+                continue
+            self.begun = time.monotonic()
+            self.tell(step='opening', what='', done=0, total=0)
+            code = self.serve(command + LOCAL, env)
+            if self.leaving:
+                return
+            quick = quick + 1 if time.monotonic() - self.begun < 60 else 0
+            print(L(f'· The server stopped ({code}). Starting it again.', f'· 서버가 멈췄어 ({code}). 다시 켤게.'), flush=True)
+            if quick >= 3:
+                self.tell(step='failed', phone=False, lines=[L('VOX keeps stopping. The last lines of the log:', 'VOX가 자꾸 멈춰. 기록의 마지막 부분이야:'), *self.last[-4:]])
+                self.pause(120)
+                quick = 0
+
+    def pause(self, seconds):
+        self.wake = threading.Event()
+        self.wake.wait(seconds)
+
+    def serve(self, command, env):
+        self.server = subprocess.Popen(command, env=env, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', **QUIET)
+        for line in self.server.stdout:
+            if line.startswith('\x1e'):
+                try:
+                    self.heard(json.loads(line[1:]))
+                except (ValueError, KeyError):
+                    pass
+            else:
+                print(line, end='', flush=True)
+                if line.strip():
+                    self.last = [*self.last, line.strip()[:160]][-20:]
+        return self.server.wait()
+
+    def heard(self, m):
+        ev = m['ev']
+        if ev == 'door':
+            step = {'opening': 'opening', 'certificate': 'opening', 'pin': 'opening', 'open': 'open', 'problem': 'problem'}[m['s']]
+            self.tell(step=step, what=L('Getting a security certificate', '보안 인증서를 받는 중') if m['s'] == 'certificate' else '', **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
+        elif ev == 'ready':
+            lang.use(m['lang'])
+            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, lang=m['lang'], eyes=m['eyes'])
+            if m['mind'] == 'ready':
+                self.tell(get=None)
+        elif ev == 'get':
+            self.tell(get={'name': m['name'], 'done': m['done'], 'total': m['total']} if m['name'] else None)
+        elif ev == 'stuck':
+            self.tell(stuck=m['why'])
+        elif ev == 'phone':
+            self.tell(phone=m['on'], face='idle', tries=0 if m['on'] else self.state['tries'])
+        elif ev == 'face':
+            self.tell(face=m['s'])
+        elif ev == 'pin':
+            self.tell(pin=m['size'])
+        elif ev == 'tries':
+            self.tell(tries=m['n'])
+
+    def order(self, **what):
+        try:
+            self.server.stdin.write(json.dumps(what) + '\n')
+            self.server.stdin.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    # ------------------------------------------------ 창에서 누른 것
+    def do(self, m):
+        what = m.get('do')
+        if what == 'pin':
+            try:
+                self.pin.set(str(m.get('pin', ''))[:16])
+            except ValueError as e:
+                return {'error': str(e)}
+            self.order(do='pin')
+            self.tell(pin=self.pin.size, tries=0)
+        elif what == 'check':
+            return {'error': why} if (why := weak(str(m.get('pin', '')))) else {}
+        elif what == 'again':
+            self.order(do='again')
+            if hasattr(self, 'wake'):
+                self.wake.set()
+        elif what == 'set' and m.get('key') in ('lang', 'eyes'):
+            if self.state['ready']:
+                self.order(do='set', key=m['key'], value=m.get('value'))
+            elif m['key'] == 'lang' and m.get('value') in ('en', 'ko'):       # 서버가 아직 없으면 직접 적어 둔다
+                (HOME / 'settings.json').write_text(json.dumps({**settings(), 'lang': m['value']}, ensure_ascii=False, indent=1), 'utf-8')
+                lang.use(m['value'])
+                self.tell(lang=m['value'])
+        elif what == 'login':
+            self.autostart(bool(m.get('on')))
+            self.tell(login=self.autostart())
+        elif what == 'keep':
+            self.own['keep'] = bool(m.get('on'))
+            self.save()
+            self.tell(keep=self.own['keep'])
+        elif what == 'log':
+            subprocess.Popen(['explorer', '/select,', str(HOME / 'vox.log')] if WINDOWS else ['xdg-open', str(HOME / 'vox.log')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif what == 'takeover':
+            threading.Thread(target=self.takeover, daemon=True).start()
+        elif what == 'show' and self.window:
+            self.window.show()
+        elif what == 'quit':
+            threading.Thread(target=self.quit, daemon=True).start()
+        return {}
+
+    def save(self):
+        (HOME / 'host.json').write_text(json.dumps(self.own), 'utf-8')
+
+    def closing(self):
+        """창을 닫을 때. 계속 켜 두기로 했으면 True, 아니면 끄기 시작한다."""
+        if self.own.get('keep', True) and self.state['step'] != 'busy':
+            if not self.own.get('told'):
+                self.own['told'] = True
+                self.save()
+                self.window.notice(L('VOX is still on', 'VOX는 계속 켜져 있어'), L('Open VOX again to see it or turn it off.', '다시 보거나 끄려면 VOX를 한 번 더 열어 줘.'))
+            return True
+        threading.Thread(target=self.quit, daemon=True).start()
+        return False
+
+    def quit(self):
+        self.leaving = True
+        self.tell(step='bye')
+        if self.server and self.server.poll() is None:
+            self.order(do='stop')
+            try:
+                self.server.wait(12)
+            except subprocess.TimeoutExpired:
+                self.server.kill()
+        (HOME / 'app.json').unlink(missing_ok=True)
+        print(L('· VOX is off.', '· VOX를 껐어.'), flush=True)
+        os._exit(0)
+
+    def autostart(self, on=None):
+        """컴퓨터에 로그인할 때 함께 켜기. on이 없으면 지금 상태만 본다."""
+        if WINDOWS:
+            import winreg
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as k:
+                if on:
+                    winreg.SetValueEx(k, 'VOX', 0, winreg.REG_SZ, f'"{sys.executable}" --hidden')
+                try:
+                    if on is False:
+                        winreg.DeleteValue(k, 'VOX')
+                    return bool(winreg.QueryValueEx(k, 'VOX')[0])
+                except OSError:
+                    return False
+        file = Path(os.getenv('XDG_CONFIG_HOME') or Path.home() / '.config') / 'autostart/vox.desktop'
+        if on:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            command = 'vox' if Path('/usr/bin/vox').exists() and str(ROOT).startswith('/usr') else f'"{ROOT / "start.sh"}"'
+            file.write_text(f'[Desktop Entry]\nType=Application\nName=VOX\nExec={command} --hidden\nIcon=vox\nX-GNOME-Autostart-enabled=true\n', 'utf-8')
+        elif on is False:
+            file.unlink(missing_ok=True)
+        return file.exists()
+
+    # ------------------------------------------------ 하나만 켜지게
+    def alone(self):
+        """처음 켠 것이면 True."""
+        HOME.mkdir(parents=True, exist_ok=True)
+        self.guard = open(HOME / 'start.lock', 'a')
+        try:
+            if WINDOWS:
+                import msvcrt
+                msvcrt.locking(self.guard.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    @staticmethod
+    def wake_other():
+        """이미 켜져 있는 VOX 앱의 창을 앞으로 부른다."""
+        try:
+            there = json.loads((HOME / 'app.json').read_text('utf-8'))
+            url = f'http://127.0.0.1:{int(there["port"])}'
+            req = urllib.request.Request(f'{url}/{there["key"]}/do', b'{"do":"show"}', {'Origin': url, 'Content-Type': 'application/json'})
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=4).read()
+            return True
+        except (OSError, ValueError, KeyError):
+            return False
+
+    def takeover(self):
+        """앱이 아닌 옛 VOX(터미널에서 켠 것)를 끄고 이어받는다."""
+        lock, mine = (HOME / 'start.lock').stat(), os.getpid()
+        for p in Path('/proc').glob('[0-9]*'):
+            try:
+                if int(p.name) != mine and any((s := f.stat()).st_ino == lock.st_ino and s.st_dev == lock.st_dev for f in (p / 'fd').iterdir()) and b'vox' in (p / 'cmdline').read_bytes().split(b'\0'):
+                    os.kill(int(p.name), signal.SIGINT)
+            except OSError:
+                pass
+        end = time.monotonic() + 20
+        while time.monotonic() < end:
+            if self.alone():
+                self.start()
+                return
+            time.sleep(.5)
+        self.tell(lines=[L('It didn\'t stop. Close the terminal where it is running, then try again.', '안 꺼져. 그걸 켠 터미널을 닫고 다시 해 줘.')])
+
+    def start(self):
+        threading.Thread(target=self.work, daemon=True).start()
+
+    # ------------------------------------------------ 창 안의 페이지
+    def page(self):
+        host = self
+
+        class Page(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *a):
+                pass
+
+            def path_in(self):
+                """비밀 글자가 맞고, 이 창에서 온 요청일 때만."""
+                key, _, rest = self.path.lstrip('/').partition('/')
+                if self.headers.get('Host') != f'127.0.0.1:{host.port}' or not secrets.compare_digest(key.encode(), host.key.encode()):
+                    self.reply(404)
+                    return None
+                return rest.partition('?')[0]
+
+            def reply(self, code, body=b'', kind='application/json'):
+                self.send_response(code)
+                for k, v in (('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'),
+                             ('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                name = self.path_in()
+                if name is None:
+                    return
+                if name == 'events':
+                    self.stream()
+                elif name in FILES:
+                    body = (WEB / FILES[name]).read_bytes()
+                    if not name:
+                        body = body.replace(b'lang="en"', f'lang="{host.state["lang"]}"'.encode(), 1).replace(b'data-eyes="blue"', f'data-eyes="{host.state["eyes"]}"'.encode(), 1)
+                    self.reply(200, body, KINDS[FILES[name].rsplit('.', 1)[-1]])
+                else:
+                    self.reply(404)
+
+            def do_POST(self):
+                name, size = self.path_in(), int(self.headers.get('Content-Length') or 0)
+                if name is None:
+                    return
+                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 4096:
+                    self.close_connection = True
+                    self.reply(403)
+                    return
+                try:
+                    m = json.loads(self.rfile.read(size))
+                    self.reply(200, json.dumps(host.do(m) if isinstance(m, dict) else {}, ensure_ascii=False).encode())
+                except ValueError:
+                    self.reply(400)
+
+            def stream(self):
+                q = queue.Queue()
+                with host.lock:
+                    q.put(dict(host.state))
+                    host.watchers.append(q)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                try:
+                    while True:
+                        try:
+                            new = q.get(timeout=15)
+                            self.wfile.write(f'data: {json.dumps(new, ensure_ascii=False)}\n\n'.encode())
+                        except queue.Empty:
+                            self.wfile.write(b':\n\n')
+                        self.wfile.flush()
+                except OSError:
+                    pass
+                finally:
+                    self.close_connection = True
+                    with host.lock:
+                        host.watchers.remove(q)
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Page)
+        server.daemon_threads = True
+        self.port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        file = HOME / 'app.json'
+        file.unlink(missing_ok=True)
+        with os.fdopen(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+            json.dump({'port': self.port, 'key': self.key}, f)
+        return f'http://127.0.0.1:{self.port}/{self.key}/'
+
+
+def terminal(host):
+    """창 없이 터미널에서. 원격으로 들어와서 켤 때 쓴다."""
+    import getpass
+    if not host.alone():
+        sys.exit(L('✗ VOX is already running.', '✗ VOX가 이미 켜져 있어.'))
+    while not host.pin.size or '--pin' in sys.argv:
+        try:
+            host.pin.set(getpass.getpass(L('Choose a PIN (4 to 8 digits): ', 'PIN을 정해 줘 (숫자 4~8자리): ')).strip())
+            break
+        except ValueError as e:
+            print(e)
+        except (EOFError, KeyboardInterrupt):
+            sys.exit()
+    shown = ['', -1]
+
+    def report(what, done, total):
+        now = int(done / total * 10) if total else -1
+        if [what, now] != shown:
+            shown[:] = [what, now]
+            print(f'· {what}' + (f'  {now * 10}%  ({total / 1e9:.1f}GB)' if total else ''), flush=True)
+    try:
+        command, env = Prepare(report).run()
+    except Stopped as e:
+        sys.exit(f'✗ {e}')
+    except KeyboardInterrupt:
+        sys.exit()
+    os.set_inheritable(host.guard.fileno(), True)
+    os.chdir(ROOT)
+    os.execve(command[0], [c for c in command if c != '--app'] + LOCAL, env)
+
+
+def main():
+    if not WINDOWS:
+        os.umask(0o077)
+        if os.geteuid() == 0:
+            sys.exit('Run VOX as yourself, without sudo.')
+    HOME.mkdir(parents=True, exist_ok=True)
+    if '--version' in sys.argv:
+        print(VERSION)
+        return
+    host = Host()
+    if '--terminal' in sys.argv and not WINDOWS:
+        terminal(host)
+        return
+    first = host.alone()
+    if not first and host.wake_other():
+        return
+    sys.stdout = sys.stderr = Log(HOME / 'vox.log')
+    print(time.strftime(f'\n—— VOX {VERSION}  %Y-%m-%d %H:%M:%S'), flush=True)
+    url = host.page()
+    if first:
+        host.start()
+    else:
+        host.tell(step='busy')
+    from . import window
+    if not WINDOWS:
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(s, lambda *a: threading.Thread(target=host.quit, daemon=True).start())
+    try:
+        host.window = window.Window(host, url, '--hidden' in sys.argv and first and bool(host.pin.size))
+        host.window.run()
+    except Exception as e:
+        if WINDOWS:                             # 아무 말 없이 꺼지면 이유를 알 길이 없다
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, L(f'VOX couldn\'t open its window: {e}\n\nLog: {HOME}\\vox.log', f'VOX 창을 열지 못했어: {e}\n\n기록: {HOME}\\vox.log'), 'VOX', 0x10)
+        host.quit()
+        raise
+
+
+if __name__ == '__main__':
+    main()
