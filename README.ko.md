@@ -1,6 +1,6 @@
 # VOX
 
-[English](README.md)
+**[공식 웹사이트: heyvox.pages.dev](https://heyvox.pages.dev)** · [English](README.md)
 
 아이폰 Safari로 말을 걸면 대답하고, 윈도우나 리눅스 PC를 대신 조작해 주는 AI 캐릭터입니다.
 음성 인식, 대화, 화면 분석, 음성 합성이 모두 내 PC 안에서 돌아가고, 아이폰에는 아무것도 설치하지 않습니다.

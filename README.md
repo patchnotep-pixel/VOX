@@ -1,6 +1,6 @@
 # VOX
 
-[한국어](README.ko.md)
+**[Official website: heyvox.pages.dev](https://heyvox.pages.dev)** · [한국어](README.ko.md)
 
 VOX is an AI character you talk to from Safari on your iPhone. It answers you and controls your Windows or Linux PC for you.
 Speech recognition, conversation, screen analysis and speech synthesis all run on your own PC, and nothing is installed on the iPhone.
