@@ -9,7 +9,7 @@ Speech recognition, conversation, screen analysis and speech synthesis all run o
 
 ![The VOX app on the PC: choosing a PIN, the address for the iPhone, and the QR code](docs/desk.webp)
 
-![Official Website](heyvox.pages.dev)
+[Official Website](heyvox.pages.dev)
 
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
