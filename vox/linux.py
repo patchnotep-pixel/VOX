@@ -47,6 +47,14 @@ APP_ALIAS = {'파이어폭스': 'firefox', '파폭': 'firefox', '크롬': 'chrom
              'clock': 'clocks', 'vscode': 'code', 'visualstudiocode': 'code', 'imageviewer': 'loupe', 'photoviewer': 'loupe', 'documentviewer': 'papers',
              'pdfviewer': 'papers', 'systemmonitor': 'resources', 'taskmanager': 'resources', 'appcenter': 'snap-store', 'appstore': 'snap-store', 'unity': 'unityhub'}
 BROWSERS = ('firefox', 'chrome', 'chromium', 'brave', 'edge', 'vivaldi')
+# 열기만 해도 프로그램이 실행되거나 설치되는 파일
+RUNS = {'.desktop', '.sh', '.bash', '.zsh', '.fish', '.csh', '.py', '.pyw', '.pyc', '.pyz', '.appimage', '.run', '.bin', '.bundle', '.elf', '.out', '.deb', '.rpm', '.snap', '.flatpak', '.flatpakref',
+        '.flatpakrepo', '.jar', '.jnlp', '.exe', '.msi', '.bat', '.cmd', '.com', '.scr', '.pif', '.ps1', '.vbs', '.vbe', '.wsf', '.hta', '.lnk', '.reg', '.service', '.apk', '.docm', '.xlsm', '.pptm', '.xlam', '.dotm'}
+RUN_KINDS = {'application/x-executable', 'application/x-pie-executable', 'application/x-sharedlib', 'application/x-shellscript', 'application/x-desktop', 'application/x-java-archive', 'application/java-archive', 'application/x-java-jnlp-file',
+             'application/x-ms-dos-executable', 'application/x-msdownload', 'application/vnd.microsoft.portable-executable', 'application/x-msi', 'application/x-ms-shortcut', 'application/vnd.appimage', 'application/x-iso9660-appimage',
+             'application/vnd.debian.binary-package', 'application/x-deb', 'application/x-rpm', 'application/vnd.flatpak', 'application/vnd.flatpak.ref', 'application/vnd.flatpak.repo', 'application/vnd.snap', 'application/vnd.android.package-archive'}
+LAUNCHERS = {'ulauncher', 'albert', 'synapse', 'kupfer', 'rofi', 'wofi', 'cerebro'}
+BLIND = {'alacritty', 'kitty', 'foot', 'wezterm-gui', 'xterm', 'urxvt', 'st', 'rio', 'contour', 'terminology'}      # 창 정보를 안 주는 터미널
 TERMINALS = ('ptyxis', 'terminal', 'console', 'konsole', 'kgx', 'xterm', 'alacritty', 'kitty', 'ghostty')
 # 저장 안 된 작업을 잃을 걱정이 거의 없는 앱은 묻지 않고 끈다
 SAFE_CLOSE = ('calculator', 'firefox', 'nautilus', 'settings', 'clocks', 'loupe', 'papers', 'resources', 'spotify',
@@ -279,6 +287,25 @@ class Windows:
         self.a11y = Gio.DBusConnection.new_for_address_sync(addr, flags, None, None)
         self.a11y.set_exit_on_close(False)
 
+    def shell(self):
+        """창이 아니라 GNOME 자체가 글자를 받고 있는지: 실행 창(alt+f2)이나 활동 화면. 알아낼 수 없으면 그렇다고 본다."""
+        prop = 'org.freedesktop.DBus.Properties'
+        try:
+            if self.bus.call_sync('org.gnome.Shell', '/org/gnome/Shell', prop, 'Get', V('(ss)', ('org.gnome.Shell', 'OverviewActive')), None, 0, 1000, None).unpack()[0]:
+                return True
+            if not self.a11y or self.a11y.is_closed():
+                self._connect()
+            acc = 'org.a11y.atspi.Accessible'
+            for name, path in self._ask('org.a11y.atspi.Registry', '/org/a11y/atspi/accessible/root', acc, 'GetChildren'):
+                try:
+                    if self._ask(name, path, prop, 'Get', V('(ss)', (acc, 'Name'))) == 'gnome-shell':
+                        return any(self._ask(wn, wp, acc, 'GetState')[0] >> 1 & 1 for wn, wp in self._ask(name, path, acc, 'GetChildren'))
+                except GLib.Error:
+                    pass
+        except GLib.Error:
+            self.a11y = None
+        return True
+
     def _ask(self, name, path, iface, method, args=None):
         return self.a11y.call_sync(name, path, iface, method, args, None, 0, 400, None).unpack()[0]
 
@@ -455,8 +482,26 @@ class Desktop(desktop.Desktop):
             path = self.home / {'DOWNLOAD': 'Downloads'}.get(role, role.capitalize())
         return path
 
+    def launcher(self):
+        return self.windows.shell() or flat((self.windows.active() or ('',))[0]) in LAUNCHERS
+
+    def unseen(self):
+        """접근성 정보를 안 주는 터미널이 켜져 있고, 앞에 있는 창이 무엇인지 모를 때."""
+        return not self.windows.active() and any(self.comm(p) in BLIND for p in Path('/proc').glob('[0-9]*'))
+
+    @staticmethod
+    def comm(p):
+        try:
+            return (p / 'comm').read_text().strip() if p.stat().st_uid == os.getuid() else ''
+        except OSError:
+            return ''
+
     def runnable(self, p):
-        return os.access(p, os.X_OK) or p.suffix.lower() in ('.desktop', '.sh', '.py', '.appimage', '.run', '.deb')
+        try:
+            kind = Gio.content_type_guess(p.name, p.open('rb').read(4096))[0]          # 이름을 바꿔 둔 프로그램은 내용으로 알아본다
+        except OSError:
+            kind = ''
+        return os.access(p, os.X_OK) or p.suffix.lower() in RUNS or kind in RUN_KINDS
 
     def show_file(self, p):
         app = Gio.File.new_for_path(str(p)).query_default_handler(None) if p.exists() else None

@@ -48,7 +48,10 @@ EXES = {'windowscalculator': 'calculatorapp', 'immersivecontrolpanel': 'systemse
 TERMINALS = ('windowsterminal', 'powershell', 'pwsh', 'cmd', 'conhost', 'openconsole', 'wezterm', 'alacritty', 'mintty')
 SAFE_CLOSE = ('calculator', 'firefox', 'chrome', 'msedge', 'whale', 'explorer', 'immersivecontrolpanel', 'windowsalarms', 'photos', 'spotify', 'windowsstore', 'taskmgr')
 RUNS = {'.exe', '.bat', '.cmd', '.com', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.msi', '.msp', '.msix', '.appx', '.scr', '.pif', '.cpl', '.lnk', '.url', '.hta', '.reg', '.jar',
-        '.py', '.pyw', '.sh', '.inf', '.gadget', '.application', '.appref-ms', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.settingcontent-ms', '.library-ms', '.search-ms', '.xll', '.docm', '.xlsm', '.pptm'}
+        '.py', '.pyw', '.sh', '.inf', '.gadget', '.application', '.appref-ms', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.settingcontent-ms', '.library-ms', '.search-ms', '.xll', '.docm', '.xlsm', '.pptm',
+        '.msc', '.msu', '.mst', '.appinstaller', '.msixbundle', '.appxbundle', '.diagcab', '.ws', '.wsc', '.sct', '.shb', '.shs', '.scf', '.vb', '.psd1', '.ps1xml', '.jnlp', '.rdp', '.iqy', '.slk', '.theme', '.themepack',
+        '.deskthemepack', '.dotm', '.xltm', '.potm', '.ppam', '.ppsm', '.xlam', '.pyz', '.pyc', '.vsix', '.crx', '.xpi'}
+LAUNCHERS = {'explorer', 'searchhost', 'searchapp', 'searchui', 'startmenuexperiencehost', 'shellexperiencehost', 'taskmgr', 'powertoys.powerlauncher', 'microsoft.cmdpal.ui', 'flow.launcher', 'wox', 'listary', 'keypirinha', 'everything'}
 PLACES = {'DOCUMENTS': 'FDD39AD0-238F-46AF-ADB4-6C85480369C7', 'DOWNLOAD': '374DE290-123F-4565-9164-39C4925E467B', 'DESKTOP': 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641',
           'PICTURES': '33E28130-4E1E-4676-835A-98395C3BC3BB', 'MUSIC': '4BD8D571-6D19-48D3-BE97-422220080E43', 'VIDEOS': '18989B1D-99B5-455B-841C-AB7C74E4DDFC'}
 WEB_NAMES = (('chrome', 'Chrome', 'chrome'), ('firefox', 'Firefox', 'firefox'), ('msedge', 'Edge', 'msedge'), ('whale', 'Whale', 'whale'), ('brave', 'Brave', 'brave'), ('opera', 'Opera', 'opera'), ('vivaldi', 'Vivaldi', 'vivaldi'))
@@ -494,6 +497,11 @@ class Desktop(desktop.Desktop):
             if path.is_relative_to(self.home):
                 return path
         return self.home / {'DOWNLOAD': 'Downloads'}.get(role, role.capitalize())
+
+    def launcher(self):
+        """실행 창, 시작 메뉴, 작업 표시줄, 탐색기의 주소창. 창이 하나도 안 잡히면 바탕화면이라 역시 실행될 수 있다."""
+        now = self.windows.active()
+        return not now or not now[0] or flat(now[0]) in LAUNCHERS
 
     def runnable(self, p):
         return p.suffix.lower() in RUNS or p.suffix.lower() in os.environ.get('PATHEXT', '').lower().split(';')

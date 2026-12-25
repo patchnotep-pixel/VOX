@@ -11,10 +11,12 @@ import datetime as dt
 import logging
 import os
 import signal
+import time
 from pathlib import Path
 
 from aiohttp import web
 from aiohttp.http_exceptions import HttpProcessingError
+from aiohttp.web_protocol import RequestPayloadError
 
 from . import acme, net
 from .app import App, Talk
@@ -49,10 +51,24 @@ def squares(url):
 
 
 class Quiet(logging.Filter):
-    """인터넷 스캐너가 보내는 엉터리 요청은 기록에 쌓지 않는다."""
+    """인터넷 스캐너가 보내는 엉터리 요청은 기록에 쌓지 않는다. 진짜 오류도 같은 자리에서 난 것은 10분에 한 번만 적는다."""
+
+    def __init__(self):
+        super().__init__()
+        self.told = {}
 
     def filter(self, r):
-        return not (r.exc_info and isinstance(r.exc_info[1], (HttpProcessingError, ConnectionError)))
+        e = r.exc_info[1] if r.exc_info else None
+        if isinstance(e, (HttpProcessingError, RequestPayloadError, ConnectionError)):
+            return False
+        at = e.__traceback__ if e else None
+        while at and at.tb_next:
+            at = at.tb_next
+        what, now = (type(e), at and (at.tb_frame.f_code.co_filename, at.tb_lineno)) if e else r.msg, time.monotonic()
+        if now - self.told.get(what, -600) < 600:
+            return False
+        self.told[what] = now
+        return True
 
 
 async def serve(app):

@@ -11,8 +11,10 @@ from dataclasses import dataclass, field
 
 SHELLS = {'bash', 'zsh', 'fish', 'sh', 'dash', 'ksh', 'powershell', 'pwsh', 'cmd'}
 # 보기만 하거나 프로그램을 켜기만 하는 명령. 나머지는 실행 전에 그대로 보여 주고 물어본다.
-HARMLESS = re.compile(r'(claude|codex|gemini)(\s+(-c|--continue|--resume|--version))?$|(ls|dir|pwd|date|whoami|hostname|uptime|df|free|nvidia-smi|top|htop|ps|clear)(\s+-[\w-]+)*(\s+[\w./~가-힣-]+)?$|'
-                      r'git\s+(status|log|diff|branch)(\s+-[\w-]+)*$|[\w.+-]+\s+(--version|-v|-V)$|cd(\s+[\w./~ 가-힣-]+)?$')
+HARMLESS = re.compile(r'(?!.*[\r\n\v\f])(?:(claude|codex|gemini)(\s+(-c|--continue|--resume|--version))?|pwd|whoami|hostname(\s+-[IifsdA])?|clear|top|htop|date(\s+(-[uRI]|\+[\w%:/.-]+))?|uptime(\s+-[ps])?|nvidia-smi(\s+-[Lq])?|'
+                      r'(ls|dir|df|free|ps)(\s+-[\w-]+)*(\s+(?!\S*/\.\w|\.\w)[\w./~가-힣-]+)?|cd(\s+[\w./~ 가-힣-]+)?|'
+                      r'git\s+(status(\s+(-s|-sb|--short))?|log(\s+(--oneline|--stat|--graph|-p|-\d+))*|diff(\s+(--stat|--cached|--staged|--name-only))*|branch(\s+(-a|-r|-v|-vv|--list|--show-current))*)|'
+                      r'(node|npm|npx|pnpm|yarn|bun|deno|python3?|pip3?|uv|ruby|gem|perl|php|java|javac|kotlin|go|rustc|cargo|gcc|g\+\+|clang|cmake|make|git|gh|docker|podman|dotnet|ffmpeg|tmux|curl|wget|code|ollama|flutter|swift)\s+(--version|-V)|(node|npm|yarn|pnpm)\s+-v|java\s+-version)')
 LOGIN = re.compile(r'select login method|sign in|log ?in to|paste code|browser didn.t open|password|passphrase|비밀번호|암호|api key|username for|verification code|one-time|token:', re.I)
 ENTER = re.compile(r'press (enter|return|any key)|enter to continue|엔터를', re.I)
 YESNO = re.compile(r'[\[(]\s*(y(es)?\s*/\s*n(o)?|예\s*/\s*아니요)\s*(/[^\])]*)?[\])]', re.I)

@@ -21,7 +21,7 @@ from PIL import ImageChops
 
 from . import lang
 from . import settings as conf
-from .desktop import SITES, ToolError, flat
+from .desktop import SITE_HOSTS, SITES, ToolError, address, flat
 from .find import KNOWN
 from .lang import L, clock, here, now_line, words
 from .terminal import HARMLESS, LOOKS, SHELLS
@@ -361,14 +361,14 @@ class Brain:
         t, command = self.pc.terminal, command.strip()
         if not t.exe:
             raise NeedUser(L('tmux, which I use to work in the terminal, isn\'t installed. On the PC, run: sudo apt install tmux', '터미널을 다루는 tmux가 안 깔려 있어. PC에서 sudo apt install tmux 를 실행해 줘.'))
-        if not command or '\n' in command or len(command) > 600:
+        if not command or re.search(r'[\x00-\x1f\x7f\x85\u2028\u2029]', command) or len(command) > 600:          # 줄바꿈은 종류에 상관없이 그 자리에서 실행된다
             raise ToolError(L('I\'m not sure which command to run.', '실행할 명령을 잘 모르겠어.'))
         await asyncio.to_thread(t.open)
         name = command.split()[0]
         if any(p == name for _, p, _ in await asyncio.to_thread(t.programs)):
             await asyncio.to_thread(t.show, False)
             return L(f'{name_of(name)} is already open.', f'{name_of(name)}는 이미 켜져 있어.')
-        if not HARMLESS.match(command) and not await self.confirm(L(f'Run this command in the terminal?\n{command}', f'터미널에서 이 명령을 실행할까?\n{command}')):
+        if not HARMLESS.fullmatch(command) and not await self.confirm(L(f'Run this command in the terminal?\n{command}', f'터미널에서 이 명령을 실행할까?\n{command}')):
             raise NeedUser(L('Okay, I won\'t run it.', '알았어, 그 명령은 안 할게.'))
         await asyncio.to_thread(t.show, True)
         before = await asyncio.to_thread(t.text)
@@ -422,10 +422,13 @@ class Brain:
                 return L('Ready to use', '쓸 준비가 됐어')
         raise ToolError(L('Setup is taking too long.', '설정이 너무 오래 걸려.'))
 
+    @staticmethod
+    def asks(look):
+        return look.kind == 'yesno' or any(re.match(r'yes|allow|trust|proceed|예|허용', o, re.I) for o in look.options)
+
     async def permit(self, look):
         """프로그램이 허락을 구하면 그대로 전하고, 사용자가 답한 대로만 고른다."""
-        yes = look.kind == 'yesno' or any(re.match(r'yes|allow|trust|proceed|예|허용', o, re.I) for o in look.options)
-        if not yes:
+        if not self.asks(look):
             raise NeedUser(self.choices(look))
         folder = re.search(r'^\s*((?:/|[A-Za-z]:\\)\S.*)$', look.question, re.M)
         if re.search(r'trust', look.question, re.I):
@@ -525,6 +528,12 @@ class Brain:
     async def terminal_key(self, key):
         if not await asyncio.to_thread(self.pc.terminal.alive):
             raise ToolError(L('My terminal isn\'t open.', 'VOX 터미널이 안 켜져 있어.'))
+        look = await asyncio.to_thread(self.pc.terminal.look)
+        if key == 'enter' and look.kind in ('menu', 'yesno') and self.asks(look):          # 엔터가 "허락"이 되는 자리면 무엇을 허락하는지부터 보여 준다
+            await self.permit(look)
+            return L('I allowed it.', '허락한다고 했어.')
+        if key == 'shift+tab' and look.program not in SHELLS and not await self.confirm(L(f'Change how {name_of(look.program)} works? It might stop asking before it changes files.', f'{name_of(look.program)}의 모드를 바꿀까? 파일을 고치기 전에 안 물어보게 될 수도 있어.')):
+            raise NeedUser(L('Okay, I left it as it was.', '알았어, 그대로 뒀어.'))
         await asyncio.to_thread(self.pc.terminal.key, {'esc': 'Escape', 'enter': 'Enter', 'ctrl+c': 'C-c', 'shift+tab': 'BTab'}[key])
         return L(f'Pressed {key}', f'{key} 누름')
 
@@ -542,7 +551,7 @@ class Brain:
             return await self.work(*self.paused, ui)
         if rule.RESUME.match(text.strip()):
             return 'curious', L('Nothing is on hold right now. What should we start with?', '지금은 멈춰 둔 일이 없어. 뭐부터 할까?'), ''
-        if rule.CLOCK.match(text.strip()):
+        if len(text) < 200 and rule.CLOCK.match(' '.join(text.split())):          # 빈칸이 아주 많은 글에서 멈추지 않게
             await ui.plain()
             return 'happy', clock(text), ''
         steps = None
@@ -684,6 +693,10 @@ class Brain:
                 question = await asyncio.to_thread(self.pc.risk, step)
                 if not question and self.set['askall'] and step['do'] in words().ASK:
                     question = words().ASK[step['do']].format(**{k: str(v)[:160] for k, v in step.items()})
+                if not question and step['do'] == 'open_url' and (known or any(ok and (s['do'] in INFO or s['do'] == 'terminal_run') for s, ok, _ in results)):
+                    url, host = address(step['url'])            # 읽은 글이 시켜서 여는 주소일 수도 있다
+                    if host and host not in SITE_HOSTS and not re.search(rf'(?<![a-z0-9.-]){re.escape(host.removeprefix("www."))}(?![a-z0-9-])', f'{text} {self.asked} {self.whole}'.lower().replace('www.', '')):
+                        question = L(f'I got this address from something I read, not from you. Open it?\n{url[:200]}', f'네가 말한 게 아니라 내가 읽은 글에서 나온 주소야. 열까?\n{url[:200]}')
                 if question and not await ui.confirm(question):
                     return results, True
                 await ui.step(step)

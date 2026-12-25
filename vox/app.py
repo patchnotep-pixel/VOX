@@ -25,7 +25,7 @@ FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings
          **{n: n for n in (f'voice-{c}-{v}.mp3' for c in ('en', 'ko') for v in conf.VOICES)},
          **{n: n for n in ('stickers.webp', 'hats.webp', *(f'hat-{h}.webp' for h in conf.RULES['hat'][1] if h != 'none'))}}
 PAUSES = {'short': .42, 'normal': .62, 'long': 1.15}      # 이만큼(초) 조용하면 말이 끝난 것으로 본다
-LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|(\W*(a?(ha){2,}h?|(he){2,}h?|(ho){2,}|ha|heh|lol|lmao)\b\W*)+', re.I)
+LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|\W*(?:(?:a?(?:ha){2,}h?|(?:he){2,}h?|(?:ho){2,}|ha|heh|lol|lmao)(?:\W+|$))+', re.I)      # 길게 웃어도 금방 끝나게, 낱말 사이는 한 가지로만 읽힌다
 
 
 class Talk(Errands):
@@ -1079,7 +1079,7 @@ class App:
 
     @web.middleware
     async def guard(self, req, handler):
-        if req.host not in self.hosts:
+        if req.headers.get('Host') not in self.hosts:
             raise web.HTTPNotFound()
         if (req.method == 'POST' or req.path == '/ws') and req.headers.get('Origin') != f'{self.scheme}://{req.host}':
             raise web.HTTPForbidden()
@@ -1120,11 +1120,16 @@ class App:
 
     async def pair(self, req):
         try:
-            data = await req.json()
-            token, device = await asyncio.to_thread(self.gate.login, str(data.get('pin', ''))[:16], req.cookies.get(self.DEVICE, ''))
+            try:
+                pin = str((await req.json()).get('pin', ''))[:16]
+            except web.HTTPException:
+                raise
+            except Exception:                    # 모르는 사람이 보낸 엉터리 글. 기록에 남기지 않는다
+                raise ValueError from None
+            token, device = await asyncio.to_thread(self.gate.login, pin, req.cookies.get(self.DEVICE, ''))
         except PermissionError as e:
             return web.json_response({'error': str(e)}, status=429)
-        except (ValueError, AttributeError, RecursionError) as e:
+        except ValueError as e:
             return web.json_response({'error': str(e) if 'PIN' in str(e) else L('Try again.', '다시 입력해 줘.')}, status=403)
         print(L(f'✓ Correct PIN, device connected ({self.who(req)})', f'✓ PIN 확인, 기기가 연결됐어 ({self.who(req)})'))
         res = web.json_response({'ok': True})

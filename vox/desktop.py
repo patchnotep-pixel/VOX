@@ -1,15 +1,18 @@
 """PC 조작에서 운영체제와 상관없는 부분. 정해진 기능만 있고, 어떤 인자도 셸을 거치지 않는다.
 화면, 입력, 앱을 실제로 다루는 코드는 linux.py와 windows.py에 있다.
 """
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
+import unicodedata
 from pathlib import Path
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import quote_plus, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from PIL import ImageChops
@@ -31,9 +34,49 @@ def this_pc(protect=()):
 class ToolError(Exception):
     """사용자에게 그대로 말해도 되는 실패 이유."""
 
+
+def combos(keys):
+    """'win+r, enter' → [{'super', 'r'}, {'enter'}]"""
+    return [frozenset(KEY_ALIAS.get(p, p) for p in re.split(r'\s*\+\s*', c.strip().lower())) for c in re.split(COMBO, keys.strip())[:6]]
+
+
+def address(url):
+    """말한 웹 주소를 (열 주소, 사이트 이름)으로. 웹 주소가 아니면 사이트 이름이 빈 글이다."""
+    url = url.strip()
+    if not re.match(r'[a-z][a-z0-9+.\-]*:', url, re.I):
+        url = SITES.get(flat(url)) or 'https://' + url
+    try:
+        u = urlsplit(url)
+        host = u.hostname or ''
+    except ValueError:
+        return url, ''
+    # 역슬래시는 브라우저가 /로 읽어서, 여기서 본 사이트와 다른 곳이 열린다
+    return url, host if u.scheme in ('http', 'https') and '.' in host and not u.username and not re.search(r'[\s\\]', url) else ''
+
+
+def nearby(host):
+    """인터넷이 아니라 이 PC나 집 안의 기기(공유기 등)를 가리키는 주소인지. 127.1이나 0x7f.0.0.1처럼 다르게 쓴 것도 브라우저처럼 읽는다."""
+    host = unicodedata.normalize('NFKC', unquote(host)).replace('\u3002', '.').strip('.').lower()
+    if host.endswith(('.local', '.localhost', '.localdomain', '.lan', '.home', '.home.arpa', '.internal', '.intranet', '.private', '.corp')):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            ip = ipaddress.ip_address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return False
+    return not (getattr(ip, 'ipv4_mapped', None) or ip).is_global
+
+
+COMBO = r'\s*,\s+|\s+then\s+'                  # 이어서 누를 키를 나누는 말
 KEY_ALIAS = {'control': 'ctrl', 'return': 'enter', '엔터': 'enter', 'escape': 'esc', 'del': 'delete', 'win': 'super',
              '스페이스': 'space', 'page_up': 'pageup', 'page_down': 'pagedown', 'arrowleft': 'left', 'arrowright': 'right',
              'arrowup': 'up', 'arrowdown': 'down', '컨트롤': 'ctrl', '쉬프트': 'shift', '알트': 'alt', '탭': 'tab'}
+
+# 누르면 명령을 칠 수 있는 창이 열리는 키, 그리고 앱을 찾아 켜는 화면이 열리는 키
+RUN_KEYS = {frozenset(k.split()) for k in ('super r', 'super x', 'alt f2', 'ctrl alt t', 'ctrl `', 'ctrl shift `')}
+FIND_KEYS = {frozenset(k.split()) for k in ('super', 'super s', 'super q', 'super a', 'super space', 'ctrl esc')}
 
 BROWSER = {'new_tab': 'ctrl+t', 'close_tab': 'ctrl+w', 'reopen_tab': 'ctrl+shift+t', 'next_tab': 'ctrl+tab',
            'prev_tab': 'ctrl+shift+tab', 'back': 'alt+left', 'forward': 'alt+right', 'reload': 'ctrl+r', 'find': 'ctrl+f'}
@@ -48,6 +91,8 @@ SITES = {'유튜브': 'https://www.youtube.com', '네이버': 'https://www.naver
          'googlemaps': 'https://maps.google.com', 'netflix': 'https://www.netflix.com', 'instagram': 'https://www.instagram.com', 'twitter': 'https://x.com',
          'x': 'https://x.com', 'github': 'https://github.com', 'chatgpt': 'https://chatgpt.com', 'claudewebsite': 'https://claude.ai', 'wikipedia': 'https://www.wikipedia.org',
          'reddit': 'https://www.reddit.com', 'amazon': 'https://www.amazon.com', 'naver': 'https://www.naver.com', 'twitch': 'https://www.twitch.tv', 'facebook': 'https://www.facebook.com'}
+SITE_HOSTS = {urlsplit(u).hostname for u in SITES.values()}
+
 SEARCH = {'google': 'https://www.google.com/search?q=', 'youtube': 'https://www.youtube.com/results?search_query=',
           'naver': 'https://search.naver.com/search.naver?query=', 'duckduckgo': 'https://duckduckgo.com/?q=',
           'bing': 'https://www.bing.com/search?q='}
@@ -93,6 +138,7 @@ class Desktop:
         self.protect = [Path(p).resolve() for p in protect]
         self.english = {}            # 한국어로 들은 앱 이름 → 영어 이름들
         self.last = None             # 마지막에 만진 파일과 그때
+        self.sought = -99            # 실행 창이나 앱 찾기를 연 때
 
     # ------------------------------------------------ 앱
     def alias(self, want, apps):
@@ -172,14 +218,11 @@ class Desktop:
 
     # ------------------------------------------------ 웹
     def open_url(self, url):
-        url = url.strip()
-        if not re.match(r'[a-z][a-z0-9+.\-]*:', url, re.I):
-            url = SITES.get(flat(url)) or 'https://' + url
-        u = urlsplit(url)
-        if u.scheme not in ('http', 'https') or not u.hostname or '.' not in u.hostname or u.username or re.search(r'\s', url):
+        url, host = address(url)
+        if not host:
             raise ToolError(L('That isn\'t a web address I can open.', '열 수 있는 웹 주소가 아니야.'))
         name = self.browse(url)
-        return L(f'Opened {u.hostname} in {name}', f'{name}에서 {u.hostname} 열림')
+        return L(f'Opened {host} in {name}', f'{name}에서 {host} 열림')
 
     def web_search(self, query, site='google'):
         self.open_url(SEARCH.get(site, SEARCH['google']) + quote_plus(query))
@@ -221,6 +264,14 @@ class Desktop:
         now = self.windows.active()
         return bool(now and any(t in flat(now[0]) for t in self.TERMINALS))
 
+    def launcher(self):
+        """실행 창이나 시작 메뉴처럼, 친 글자가 프로그램 실행으로 이어지는 곳이 앞에 있는지. 운영체제마다 다르다."""
+        return False
+
+    def unseen(self):
+        """어떤 창이 앞에 있는지 모르는데 그게 터미널일 수도 있는지."""
+        return False
+
     def type_text(self, text, enter=False):
         text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]', '', text)[:4000]
         if not text:
@@ -232,8 +283,10 @@ class Desktop:
         return L(f'Typed "{text[:60]}"', f'"{text[:60]}" 입력함') + (L(' (and pressed Enter)', ' (엔터까지)') if enter else '')
 
     def press_keys(self, keys):
-        for combo in re.split(r'\s*,\s+|\s+then\s+', keys.strip())[:6]:
+        for combo in re.split(COMBO, keys.strip())[:6]:
             self.screen.keys(combo)
+        if any(c in RUN_KEYS | FIND_KEYS for c in combos(keys)):
+            self.sought = time.monotonic()
         return L(f'Pressed {keys}', f'{keys} 누름')
 
     def scroll(self, direction, amount=5):
@@ -398,26 +451,44 @@ class Desktop:
             d = d / src.name
         elif not d.suffix and src.is_file() and src.suffix:
             d = d.with_name(d.name + src.suffix)
+        if src.is_dir() and d.is_relative_to(src):               # 자기 안에 복사하면 끝없이 겹쳐 복사한다
+            raise ToolError(L(f'I can\'t put {self.show(src)} inside itself.', f'{self.show(src)}을(를) 그 안에 넣을 수는 없어.'))
         if d.exists():
             raise ToolError(L(f'{self.show(d)} already exists, so I stopped.', f'{self.show(d)}이(가) 이미 있어서 멈췄어.'))
         d.parent.mkdir(parents=True, exist_ok=True)
         return d
 
+    @staticmethod
+    def size(p):
+        return p.stat().st_size if p.is_file() else sum(os.lstat(os.path.join(r, f)).st_size for r, _, files in os.walk(p) for f in files)
+
+    def fixed(self, p):
+        """바탕화면이나 문서처럼 PC가 정해 놓고 쓰는 폴더, 또는 그걸 품은 폴더인지."""
+        return any(f.resolve().is_relative_to(p) for f in (self.home, *map(self.folder, FOLDERS.values())))
+
     def move_file(self, source, target):
         s = self.path(source)
         if '/' not in target.replace('\\', '/'):
             target = str(s.with_name(target))
+        if self.fixed(s):
+            raise ToolError(L('I can\'t move a standard folder.', '기본 폴더는 옮길 수 없어.'))
         d = self._target(s, target)
-        shutil.move(str(s), str(d))
+        try:
+            shutil.move(str(s), str(d))
+        except OSError as e:
+            raise ToolError(L(f'I couldn\'t move all of {self.show(s)}. Please check both places.', f'{self.show(s)}을(를) 다 옮기지 못했어. 두 곳을 확인해 줘.')) from e
         self.last = d, time.monotonic()
         return L(f'Moved {self.show(s)} → {self.show(d)}', f'{self.show(s)} → {self.show(d)} 옮김')
 
     def copy_file(self, source, target):
         s = self.path(source)
         d = self._target(s, target)
-        if shutil.disk_usage(self.home).free < 2 * (s.stat().st_size if s.is_file() else 1 << 30):
-            raise ToolError(L('There isn\'t enough disk space.', '디스크 공간이 부족해.'))
-        shutil.copytree(s, d, symlinks=True) if s.is_dir() else shutil.copy2(s, d)
+        try:
+            if shutil.disk_usage(d.parent).free < self.size(s) + (1 << 30):
+                raise ToolError(L('There isn\'t enough disk space.', '디스크 공간이 부족해.'))
+            shutil.copytree(s, d, symlinks=True) if s.is_dir() else shutil.copy2(s, d)
+        except OSError as e:
+            raise ToolError(L(f'I couldn\'t copy all of {self.show(s)}.', f'{self.show(s)}을(를) 다 복사하지 못했어.')) from e
         self.last = d, time.monotonic()
         return L(f'Copied {self.show(s)} → {self.show(d)}', f'{self.show(s)} → {self.show(d)} 복사함')
 
@@ -430,7 +501,7 @@ class Desktop:
 
     def trash_file(self, path):
         p = self.path(path)
-        if p == self.home or p in {self.folder(r) for r in FOLDERS.values()}:
+        if self.fixed(p):
             raise ToolError(L('I can\'t throw away a standard folder.', '기본 폴더는 버릴 수 없어.'))
         self.bin(p)
         return L(f'Moved {self.show(p)} to the trash', f'{self.show(p)} 휴지통으로 옮김')
@@ -465,11 +536,25 @@ class Desktop:
             app = self.match_app(step['name'])
             if app and self.running(app) and not any(s in (app.get_id() or '').lower() for s in self.SAFE_CLOSE):
                 return L(f'Close {app.get_display_name()}? Unsaved work could be lost.', f'{app.get_display_name()} 끌까? 저장 안 한 게 있으면 사라질 수 있어.')
-        if do == 'open_app' and (app := self.match_app(step['name'])) and any(t in (app.get_id() or '').lower() for t in self.TERMINALS):
-            return L('Open the terminal?', '터미널을 열까?')
+        if do == 'open_app':
+            app = self.match_app(step['name'])
+            names = [(app.get_id() or '').lower()] if app else [flat(w) for w in find.spellings(step['name'], self.english.get(flat(step['name']), ()))]       # 메뉴에 없으면 설치 폴더에서 이 이름으로 찾는다
+            if any(t in n for n in names for t in self.TERMINALS):
+                return L('Open the terminal?', '터미널을 열까?')
+        if do == 'open_url' and nearby(address(step['url'])[1]):
+            return L(f'This address is on your PC or your home network, not on the internet. Open it?\n{step["url"][:200]}', f'인터넷이 아니라 네 PC나 집 네트워크 안의 주소야. 열까?\n{step["url"][:200]}')
         if do in ('type_text', 'press_keys') and self.terminal_active():
             what = step.get('text') or step.get('keys')
             return L(f'A terminal window is in front. Type "{what[:120]}" into it?', f'지금 터미널 창이 앞에 있어. 거기에 "{what[:120]}" 넣을까?')
+        pressed = combos(step['keys']) if do == 'press_keys' else []
+        if any(c in RUN_KEYS for c in pressed) or any(c in FIND_KEYS for c in pressed[:-1]):
+            return L(f'Press {step["keys"]}? It opens a place where commands and programs can be started.', f'{step["keys"]} 누를까? 명령이나 프로그램을 실행할 수 있는 창이 열려.')
+        if do == 'type_text' or any('enter' in c for c in pressed):
+            what = (step.get('text') or step.get('keys'))[:120]
+            if time.monotonic() - self.sought < 3 or self.launcher():
+                return L(f'What I type now could start a program or run a command. Type "{what}"?', f'지금 여기에 치면 프로그램이나 명령이 실행될 수 있어. "{what}" 넣을까?')
+            if self.unseen():
+                return L(f'I can\'t tell which window is in front, and it could be a terminal. Type "{what}"?', f'어떤 창이 앞에 있는지 안 보이는데 터미널일 수도 있어. "{what}" 넣을까?')
         if do == 'press_keys' and re.search(r'alt\s*\+\s*f4|delete|ctrl\s*\+\s*q', step['keys'], re.I):
             return L(f'Press {step["keys"]}? It could close a window or delete something.', f'{step["keys"]} 누를까? 창이 닫히거나 뭔가 지워질 수 있어.')
         if do == 'click' and RISKY_WORDS.search(step['target']):

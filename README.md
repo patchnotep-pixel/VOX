@@ -128,12 +128,12 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-5.1.1.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-5.2.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_5.1.1_amd64.deb
+sudo apt install ./vox_5.2.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -173,6 +173,8 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - Someone who opens many connections can't keep you out. VOX limits them and always keeps the place of a phone that has signed in.
 - When you turn VOX off, it also closes the ports it opened on your router.
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
+- It also asks before it types into a terminal, the Run box or the start menu, before it opens an address inside your home network, and before it opens an address that it found in a file or on the screen instead of hearing it from you.
+- VOX doesn't open programs, scripts or installers as files, and doesn't move or delete standard folders such as Documents.
 - Updates are checked against a signing key built into VOX. A file that was changed on the way isn't installed.
 - The app window's page is only reachable from this PC, with a secret address that changes at every start.
 - VOX never fills in password or login screens in the terminal. It hands them to you.
@@ -286,6 +288,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_5.1.1_amd64.deb
-./packaging/windows.sh    # VOX-Setup-5.1.1.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_5.2.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-5.2.0.exe, built on Linux with NSIS and Zig
 ```

@@ -44,15 +44,34 @@ def settings():
 class Log:
     """화면에 찍던 기록을 파일로. 너무 커지면 앞을 버린다."""
 
+    MOST = 2_000_000
+
     def __init__(self, file):
-        self.file = file
-        if file.exists() and file.stat().st_size > 2_000_000:
-            file.write_bytes(file.read_bytes()[-300_000:])
-        self.out = file.open('a', encoding='utf-8')
+        self.file, self.lock = file, threading.Lock()
+        self.open()
+
+    def open(self):
+        size = 0
+        try:
+            size = self.file.stat().st_size if self.file.exists() else 0
+            if size > self.MOST:
+                self.file.write_bytes(self.file.read_bytes()[-300_000:])
+                size = 300_000
+        except OSError:
+            size = 0                             # 지금은 못 줄인다. 다시 이만큼 쌓이면 또 해 본다
+        self.out, self.room = self.file.open('a', encoding='utf-8', errors='replace'), self.MOST - size
 
     def write(self, line):
-        self.out.write(line)
-        self.out.flush()
+        with self.lock:
+            try:
+                self.out.write(line)
+                self.out.flush()
+                self.room -= len(line.encode('utf-8', 'replace'))
+                if self.room < 0:                # 켜져 있는 동안에도 끝없이 커지지 않게
+                    self.out.close()
+                    self.open()
+            except (OSError, ValueError):
+                pass                             # 디스크가 꽉 차도 VOX는 멈추지 않는다
 
     def flush(self):
         pass
