@@ -77,7 +77,7 @@ const settings = (() => {
     box().replaceChildren(
       group('', parts('lang', 'language', [['en', 'English'], ['ko', '한국어']]), ...starRow()),
       group('s_look', el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t('eyes')}, words('eyes'), el('div', {className: 'dye'}, ...['blue', 'mint', 'violet', 'pink', 'amber', 'white'].map(c => el('button', {type: 'button', role: 'radio', className: c, 'aria-checked': v.eyes === c, 'aria-label': t(c), on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); face.blink(); set('eyes', c); }}}, el('i'))))),
-        parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('captions', 'captions'), toggle('screen', 'screen'),
+        act('dress', () => { close(); dress.open(); }, GO), parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('news', 'news', 'news2'), toggle('captions', 'captions'), toggle('screen', 'screen'),
         pickOne('doze', 'doze', [2, 4, 10, 30, 0].map(n => [n, n ? t('min', n) : t('never')]))),
       group('s_voice', pickOne('voice', 'who', ['F', 'M'].flatMap(k => [1, 2, 3, 4, 5].map(n => [k + n, `${t(k === 'F' ? 'woman' : 'man')} ${n}`]))), slide('speed', 'speed', 70, 150, 5), slide('volume', 'volume', 0, 150, 5), toggle('chimes', 'chimes')),
       group('s_listen', toggle('wake', 'wake', 'wake2'), pickOne('follow', 'follow', [0, 5, 8, 15, 30].map(n => [n, sec(n)])), parts('pause', 'pause', ['short', 'normal', 'long'].map(x => [x, t(x)])), toggle('laugh', 'laugh')),
@@ -126,5 +126,5 @@ const settings = (() => {
     addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
     document.addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#settings')) { close(); e.preventDefault(); e.stopPropagation(); tools.shield(); } }, true);
   }
-  return {init, told, open, close, isOpen, get v() { return v; }};
+  return {init, told, open, close, isOpen, put: set, get v() { return v; }};
 })();

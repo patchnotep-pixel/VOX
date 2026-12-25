@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Memory Match|짝 맞추기}}</title>
+<style>
+:root{--bg:#2a1537;--card:#432257;--back:#ff7eb6;--back2:#ffb86b;--text:#fff4fb;--dim:#c9a9da;--accent:#ff7eb6;--ink:#3b0824}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:16px}
+h1{margin:0}
+.line{display:flex;justify-content:space-between;color:var(--dim)}
+.line b{color:var(--text)}
+#board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.card{min-height:0;aspect-ratio:1;padding:0;background:none;perspective:500px}
+.card span{position:relative;display:block;width:100%;height:100%;transform-style:preserve-3d;transition:transform .32s}
+.card i{position:absolute;inset:0;display:grid;place-items:center;border-radius:18px;backface-visibility:hidden;-webkit-backface-visibility:hidden;font-style:normal;font-size:min(38px,10vw)}
+.card i:first-child{background:linear-gradient(135deg,var(--back),var(--back2))}
+.card i:last-child{background:var(--card);transform:rotateY(180deg)}
+.card.up span,.card.done span{transform:rotateY(180deg)}
+.card.done i:last-child{box-shadow:inset 0 0 0 3px var(--back2)}
+#again{background:var(--accent);color:var(--ink)}
+#words{text-align:center;min-height:1.5em;margin:0}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}#board{width:min(100%,100dvh - 172px);margin:0 auto;gap:7px}.card i{border-radius:13px;font-size:min(30px,7dvh)}#words{min-height:0;line-height:1.3}#again{min-height:44px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Memory Match|짝 맞추기}}</h1>
+<div class="line"><span>{{Moves|뒤집은 횟수}} <b id="moves">0</b></span><span>{{Best|최고 기록}} <b id="best">-</b></span></div>
+<div id="board"></div>
+<p id="words"></p>
+<button id="again">{{New game|새 게임}}</button>
+</main>
+<script>
+// easy to change: one picture for every pair
+const PICTURES = ['🐶', '🐱', '🦊', '🐼', '🐸', '🐙', '🦄', '🐝'];
+const LOOK_TIME = 800;       // how long two wrong cards stay open, in milliseconds
+
+const $ = id => document.getElementById(id), KEY = 'memory-best-' + PICTURES.length;
+const mix = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+let open = [], moves = 0, found = 0, busy = false, round = 0;
+
+function show() { $('moves').textContent = moves; $('best').textContent = localStorage.getItem(KEY) || '-'; }
+function flip(card) {
+  if (busy || open.includes(card) || card.classList.contains('done')) return;
+  card.classList.add('up'); open.push(card);
+  if (open.length < 2) return;
+  moves++; const [a, b] = open, mine = round;
+  if (a.dataset.picture === b.dataset.picture) {
+    a.classList.add('done'); b.classList.add('done'); open = []; found++;
+    if (found === PICTURES.length) {
+      const best = +localStorage.getItem(KEY) || Infinity; if (moves < best) localStorage.setItem(KEY, moves);
+      $('words').textContent = moves < best ? `{{A new best: ${moves} moves! 🎉|새 기록! ${moves}번 만에 끝냈어 🎉}}` : `{{All found in ${moves} moves!|${moves}번 만에 다 찾았어!}}`;
+    }
+  } else {
+    busy = true; setTimeout(() => { if (mine !== round) return; a.classList.remove('up'); b.classList.remove('up'); open = []; busy = false; }, LOOK_TIME);
+  }
+  show();
+}
+function start() {
+  round++; open = []; moves = found = 0; busy = false; $('words').textContent = '{{Tap two cards to find a pair.|카드 두 장을 눌러서 같은 그림을 찾아 봐.}}';
+  $('board').replaceChildren(...mix([...PICTURES, ...PICTURES]).map((picture, i) => {
+    const card = document.createElement('button'); card.className = 'card'; card.dataset.picture = picture; card.setAttribute('aria-label', `{{Card|카드}} ${i + 1}`);
+    card.innerHTML = `<span><i></i><i>${picture}</i></span>`; card.onclick = () => flip(card); return card;
+  }));
+  show();
+}
+$('again').onclick = start;
+start();
+</script>
+</body>
+</html>

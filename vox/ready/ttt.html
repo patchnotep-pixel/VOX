@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Tic-Tac-Toe|틱택토}}</title>
+<style>
+:root{--bg:#f4efe6;--card:#fff;--text:#2d2a32;--dim:#847d8c;--you:#ff5d5d;--computer:#3a86ff;--accent:#2d2a32;--ink:#fff}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:400px;margin:0 auto;display:grid;gap:14px;text-align:center}
+h1{margin:0}
+.score{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;color:var(--dim)}
+.score b{display:block;font-size:28px;line-height:1.1;color:var(--text)}
+#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:min(100%,56dvh);margin:0 auto}
+#board button{min-height:0;aspect-ratio:1;padding:0;border-radius:22px;background:var(--card);font-size:min(64px,16vw);font-weight:800;line-height:1;box-shadow:0 2px 0 #0000000d}
+#board .X{color:var(--you)}
+#board .O{color:var(--computer)}
+#board .win{background:#ffe9a8}
+#words{margin:0;font-size:20px;font-weight:650;min-height:1.5em}
+.row{display:flex;gap:8px}
+.row button{flex:1;padding:0 8px}
+#again{background:var(--accent);color:var(--ink)}
+#level{background:var(--card);color:var(--text)}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}.score{font-size:14px}.score b{font-size:22px}#board{width:min(100%,100dvh - 204px);gap:7px}#board button{border-radius:16px;font-size:min(48px,10dvh)}#words{font-size:17px}.row button{min-height:44px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Tic-Tac-Toe|틱택토}}</h1>
+<div class="score"><span><b id="you">0</b>{{You|나}} (X)</span><span><b id="even">0</b>{{Draws|비김}}</span><span><b id="computer">0</b>{{Computer|컴퓨터}} (O)</span></div>
+<p id="words"></p>
+<div id="board"></div>
+<div class="row"><button id="again">{{New game|새 게임}}</button><button id="level"></button></div>
+</main>
+<script>
+// easy to change
+const LEVELS = [['{{Easy|쉬움}}', .75], ['{{Normal|보통}}', .3], ['{{Hard|어려움}}', 0]];   // name, how often the computer moves without thinking
+const THINKING = 450;               // how long the computer waits, in milliseconds
+
+const $ = id => document.getElementById(id), LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+let kept = { you: 0, even: 0, computer: 0, level: 1, ...JSON.parse(localStorage.getItem('ttt') || '{}') }, cells, turn, first = 'X', round = 0;
+
+const line = c => LINES.find(([a, b, d]) => c[a] && c[a] === c[b] && c[a] === c[d]), free = c => c.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+function worth(c, who) {            // looks ahead to the end of the game
+  const won = line(c); if (won) return c[won[0]] === 'O' ? 10 : -10; const left = free(c); if (!left.length) return 0;
+  const all = left.map(i => { c[i] = who; const w = worth(c, who === 'O' ? 'X' : 'O'); c[i] = ''; return w; }); return (who === 'O' ? Math.max(...all) : Math.min(...all)) * .9;
+}
+function show(won) {
+  [...$('board').children].forEach((b, i) => { b.textContent = cells[i]; b.className = cells[i] + (won && won.includes(i) ? ' win' : ''); });
+  for (const k of ['you', 'even', 'computer']) $(k).textContent = kept[k]; $('level').textContent = '{{Level|난이도}}: ' + LEVELS[kept.level][0]; localStorage.setItem('ttt', JSON.stringify(kept));
+}
+function put(i, who) {
+  cells[i] = who; const won = line(cells);
+  if (won) { turn = ''; kept[who === 'X' ? 'you' : 'computer']++; $('words').textContent = who === 'X' ? '{{You win! 🎉|네가 이겼어! 🎉}}' : '{{The computer wins!|컴퓨터가 이겼어!}}'; }
+  else if (!free(cells).length) { turn = ''; kept.even++; $('words').textContent = '{{A draw!|비겼어!}}'; }
+  else { turn = who === 'X' ? 'O' : 'X'; $('words').textContent = turn === 'X' ? '{{Your turn|네 차례야}}' : '{{The computer is thinking…|컴퓨터가 생각하는 중…}}'; if (turn === 'O') think(); }
+  show(won);
+}
+function think() {
+  const mine = round; setTimeout(() => {
+    if (mine !== round || turn !== 'O') return; const left = free(cells); let pick = left[Math.floor(Math.random() * left.length)];
+    if (Math.random() >= LEVELS[kept.level][1]) { const c = [...cells]; let top = -99; for (const i of left) { c[i] = 'O'; const w = worth(c, 'X'); c[i] = ''; if (w > top) { top = w; pick = i; } } }
+    put(pick, 'O');
+  }, THINKING);
+}
+function start(who) { round++; cells = Array(9).fill(''); turn = who; $('words').textContent = who === 'X' ? '{{Your turn|네 차례야}}' : '{{The computer starts|컴퓨터 먼저}}'; show(); if (who === 'O') think(); }
+for (let i = 0; i < 9; i++) { const b = document.createElement('button'); b.setAttribute('aria-label', `{{Square|칸}} ${i + 1}`); b.onclick = () => { if (turn === 'X' && !cells[i]) put(i, 'X'); }; $('board').append(b); }
+$('again').onclick = () => { first = first === 'X' ? 'O' : 'X'; start(first); };     // you take turns starting
+$('level').onclick = () => { kept.level = (kept.level + 1) % LEVELS.length; start('X'); };
+start('X');
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{To-do|할 일}}</title>
+<style>
+:root{--bg:#f3f5fb;--card:#ffffff;--text:#1c2133;--dim:#7b849c;--accent:#4b6bff;--ink:#ffffff;--soft:#e4e9fb}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:480px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0}
+#left{color:var(--dim);margin:-8px 0 0}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .3s}
+form{display:flex;gap:10px}
+form input{flex:1;min-width:0;background:var(--card);color:var(--text);border:0}
+button{background:var(--accent);color:var(--ink)}
+.tabs{display:flex;gap:6px;background:var(--soft);border-radius:16px;padding:4px}
+.tabs button{flex:1;min-height:40px;padding:0 8px;border-radius:12px;background:none;color:var(--dim)}
+.tabs button.on{background:var(--card);color:var(--text)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:18px;padding:6px 6px 6px 16px;animation:in .2s}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+li input{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+li label{flex:1;min-width:0;padding:9px 0;overflow-wrap:anywhere}
+li.done label{color:var(--dim);text-decoration:line-through}
+li button{background:none;color:var(--dim);padding:0 14px;min-height:44px}
+#none{text-align:center;color:var(--dim);padding:26px 0;margin:0}
+#clear{background:var(--soft);color:var(--text)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>{{To-do|할 일}}</h1>
+<p id="left"></p>
+<div class="bar"><i id="bar"></i></div>
+<form id="form"><input id="new" placeholder="{{What needs doing?|무슨 일을 해야 해?}}" maxlength="120" autocomplete="off"><button>{{Add|추가}}</button></form>
+<div class="tabs" id="tabs"><button data-show="all" class="on">{{All|전체}}</button><button data-show="open">{{To do|남은 일}}</button><button data-show="done">{{Done|끝난 일}}</button></div>
+<ul id="list"></ul>
+<p id="none">{{Nothing here yet.|아직 아무것도 없어.}}</p>
+<button id="clear" hidden>{{Clear finished|끝난 일 지우기}}</button>
+</main>
+<script>
+// easy to change
+const FIRST_ITEMS = [];   // items that are there the first time, for example ['{{Buy milk|우유 사기}}']
+
+const $ = id => document.getElementById(id), KEY = 'todo-items';
+let items = JSON.parse(localStorage.getItem(KEY) || 'null') || FIRST_ITEMS.map((text, i) => ({ id: i + 1, text, done: false })), tab = 'all';
+
+function save() { localStorage.setItem(KEY, JSON.stringify(items)); show(); }
+function show() {
+  const done = items.filter(t => t.done).length, seen = items.filter(t => tab === 'all' || t.done === (tab === 'done'));
+  $('left').textContent = items.length ? `{{${done} of ${items.length} done|${items.length}개 중 ${done}개 끝}}` : '{{Add your first one below.|아래 칸에 첫 할 일을 적어 봐.}}';
+  $('bar').style.width = (items.length ? done / items.length * 100 : 0) + '%';
+  $('none').hidden = seen.length > 0; $('clear').hidden = !done;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.show === tab));
+  $('list').replaceChildren(...seen.map(row));
+}
+function row(t) {
+  const li = document.createElement('li'), box = document.createElement('input'), label = document.createElement('label'), del = document.createElement('button');
+  li.className = t.done ? 'done' : ''; box.type = 'checkbox'; box.checked = t.done; box.id = 'item' + t.id; label.htmlFor = box.id; label.textContent = t.text;
+  del.textContent = '✕'; del.setAttribute('aria-label', '{{Delete|지우기}}');
+  box.onchange = () => { t.done = box.checked; save(); };
+  del.onclick = () => { items = items.filter(x => x !== t); save(); };
+  li.append(box, label, del); return li;
+}
+$('form').onsubmit = e => {
+  e.preventDefault(); const text = $('new').value.trim(); if (!text) return $('new').focus();
+  items.unshift({ id: Date.now(), text, done: false }); $('new').value = ''; if (tab === 'done') tab = 'all'; save();
+};
+$('tabs').onclick = e => { if (e.target.dataset.show) { tab = e.target.dataset.show; show(); } };
+$('clear').onclick = () => { items = items.filter(t => !t.done); save(); };
+show();
+</script>
+</body>
+</html>

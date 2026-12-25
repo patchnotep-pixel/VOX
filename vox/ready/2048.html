@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2048</title>
+<style>
+:root{--bg:#fbf6ec;--card:#e9ddc9;--cell:#ded0b8;--text:#4a4036;--dim:#94866f;--accent:#e8743b;--ink:#fff}
+body{background:var(--bg);color:var(--text);user-select:none;-webkit-user-select:none}
+main{max-width:min(480px,calc(100dvh - 210px));min-width:260px;margin:0 auto;display:grid;gap:16px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:34px;margin:0;flex:1}
+.num{background:var(--card);border-radius:14px;padding:6px 14px;text-align:center;min-width:72px;font-weight:750;font-size:18px;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+#board{position:relative;aspect-ratio:1;background:var(--card);border-radius:20px;touch-action:none;overflow:hidden}
+#board i{position:absolute;border-radius:12px;background:var(--cell)}
+.tile{position:absolute;border-radius:12px;display:grid;place-items:center;font-weight:800;transition:left .12s,top .12s;animation:pop .18s}
+@keyframes pop{from{transform:scale(.5)}}
+#over{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:12px;background:rgba(251,246,236,.82);text-align:center}
+#over b{font-size:30px}
+[hidden]{display:none!important}
+p{margin:0;text-align:center;color:var(--dim)}
+button{background:var(--accent);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>2048</h1><div class="num"><small>{{Score|점수}}</small><span id="score">0</span></div><div class="num"><small>{{Best|최고}}</small><span id="best">0</span></div></header>
+<div id="board"><div id="over" hidden><b id="say"></b><button id="again">{{Play again|다시 하기}}</button></div></div>
+<button id="start">{{New game|새 게임}}</button>
+<p>{{Swipe to join the same numbers.|밀어서 같은 숫자를 합쳐 봐.}}</p>
+</main>
+<script>
+// easy to change
+const SIZE = 4;           // cells on each side
+const GOAL = 2048;
+const COLORS = { 2: '#f7efe2', 4: '#f3e2c4', 8: '#f7b377', 16: '#f59a5b', 32: '#f57f5b', 64: '#f0603a', 128: '#f0cf6b', 256: '#eec64f', 512: '#ebbc33', 1024: '#6bbf8a', 2048: '#3fa9d6' };
+const BIG = '#7a5cd6';    // color of tiles above 2048
+
+const $ = id => document.getElementById(id), board = $('board'), KEY = '2048-best', GAP = 2.6, W = (100 - GAP * (SIZE + 1)) / SIZE;
+let tiles = [], score = 0, best = +localStorage.getItem(KEY) || 0, over = false, won = false;
+const at = n => GAP + n * (W + GAP) + '%';
+
+for (let i = 0; i < SIZE * SIZE; i++) { const c = document.createElement('i'); c.style.cssText = `left:${at(i % SIZE)};top:${at(Math.floor(i / SIZE))};width:${W}%;height:${W}%`; board.prepend(c); }
+function add() {
+  const free = [];
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (!tiles.some(t => t.x === x && t.y === y)) free.push([x, y]);
+  if (!free.length) return;
+  const [x, y] = free[Math.floor(Math.random() * free.length)], el = document.createElement('div');
+  el.className = 'tile'; el.style.width = el.style.height = W + '%'; board.append(el);
+  const t = { x, y, n: Math.random() < 0.9 ? 2 : 4, el }; tiles.push(t); place(t);
+}
+function place(t) {
+  const s = t.el.style; s.left = at(t.x); s.top = at(t.y); s.background = COLORS[t.n] || BIG; s.color = t.n < 8 ? '#6b5d4c' : '#fff';
+  t.el.textContent = t.n; s.fontSize = board.clientWidth * W / 100 * (t.n < 100 ? 0.46 : t.n < 1000 ? 0.38 : 0.3) + 'px';
+}
+function show() { if (score > best) { best = score; localStorage.setItem(KEY, best); } $('score').textContent = score; $('best').textContent = best; }
+function move(dx, dy) {
+  if (over) return;
+  let moved = false; const joined = new Set();
+  const order = [...tiles].sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy);
+  for (const t of order) {
+    while (true) {
+      const x = t.x + dx, y = t.y + dy;
+      if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) break;
+      const other = tiles.find(o => o !== t && o.x === x && o.y === y);
+      if (!other) { t.x = x; t.y = y; moved = true; continue; }
+      if (other.n === t.n && !joined.has(other)) {
+        t.x = x; t.y = y; other.n *= 2; joined.add(other); score += other.n; moved = true;
+        tiles = tiles.filter(o => o !== t); place(t); setTimeout(() => t.el.remove(), 120);
+        if (other.n === GOAL && !won) { won = true; $('say').textContent = '{{You made it!|해냈다!}} ' + GOAL; $('again').textContent = '{{Keep going|계속하기}}'; $('over').hidden = false; }
+      }
+      break;
+    }
+  }
+  tiles.forEach(place);
+  if (moved) { add(); show(); if (stuck()) { over = true; $('say').textContent = '{{Game over!|게임 끝!}}'; $('again').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; } }
+}
+function stuck() {
+  return tiles.length === SIZE * SIZE && !tiles.some(t => tiles.some(o => o.n === t.n && Math.abs(o.x - t.x) + Math.abs(o.y - t.y) === 1));
+}
+function reset() { tiles.forEach(t => t.el.remove()); tiles = []; score = 0; over = won = false; $('over').hidden = true; add(); add(); show(); }
+$('start').onclick = reset;
+$('again').onclick = () => { if (over) reset(); else $('over').hidden = true; };
+let from = null;
+board.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY]; });
+addEventListener('pointerup', e => {
+  if (!from) return;
+  const x = e.clientX - from[0], y = e.clientY - from[1]; from = null;
+  if (Math.max(Math.abs(x), Math.abs(y)) < 24) return;
+  if (Math.abs(x) > Math.abs(y)) move(Math.sign(x), 0); else move(0, Math.sign(y));
+});
+addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); move(...d); } });
+addEventListener('resize', () => tiles.forEach(place));
+reset();
+</script>
+</body>
+</html>

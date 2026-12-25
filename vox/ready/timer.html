@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Focus Timer|집중 타이머}}</title>
+<style>
+:root{--bg:#1c1420;--card:#2a1f30;--text:#fff4f1;--dim:#b9a3b3;--accent:#ff7a66;--rest:#5fd0b4;--ink:#2a0d07}
+body{background:var(--bg);color:var(--text)}
+body.rest{--accent:var(--rest);--ink:#04271e}
+main{grid-template-columns:minmax(0,1fr);max-width:420px;margin:0 auto;display:grid;gap:18px;justify-items:center;text-align:center}
+h1{margin:0}
+.clock{position:relative;width:min(280px,72vw,46dvh);aspect-ratio:1}
+.clock svg{width:100%;height:100%;transform:rotate(-90deg)}
+.clock circle{fill:none;stroke-width:10;stroke:var(--card)}
+.clock .on{stroke:var(--accent);stroke-linecap:round}
+.clock div{position:absolute;inset:0;display:grid;place-content:center;gap:4px}
+#time{font-size:60px;font-weight:750;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+#mode,#rounds{color:var(--dim)}
+.row{display:flex;gap:10px;width:100%}
+.row button{flex:1;padding:0 6px}
+button{background:var(--accent);color:var(--ink)}
+button.quiet{background:var(--card);color:var(--text)}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.set div{background:var(--card);border-radius:20px;padding:10px}
+.set small{color:var(--dim)}
+.set span{display:flex;align-items:center;justify-content:space-between}
+.set button{min-height:44px;width:40px;flex:none;padding:0;background:none;color:var(--accent);font-size:24px}
+.set b{font-size:19px;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Focus Timer|집중 타이머}}</h1>
+<div class="clock"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54"/><circle class="on" id="ring" cx="60" cy="60" r="54" stroke-dasharray="339.3"/></svg><div><span id="mode"></span><span id="time"></span><span id="rounds"></span></div></div>
+<div class="row"><button id="start">{{Start|시작}}</button><button class="quiet" id="skip">{{Skip|건너뛰기}}</button><button class="quiet" id="reset">{{Reset|처음부터}}</button></div>
+<div class="set">
+<div><small>{{Work|집중}}</small><span><button data-set="work" data-by="-1" aria-label="{{Less work|집중 줄이기}}">−</button><b id="work"></b><button data-set="work" data-by="1" aria-label="{{More work|집중 늘리기}}">+</button></span></div>
+<div><small>{{Break|쉬는 시간}}</small><span><button data-set="rest" data-by="-1" aria-label="{{Shorter break|쉬는 시간 줄이기}}">−</button><b id="rest"></b><button data-set="rest" data-by="1" aria-label="{{Longer break|쉬는 시간 늘리기}}">+</button></span></div>
+</div>
+</main>
+<script>
+// easy to change
+const WORK_MINUTES = 25;
+const BREAK_MINUTES = 5;
+const WORK_NAME = '{{Focus|집중}}', BREAK_NAME = '{{Break|쉬는 시간}}';
+
+const $ = id => document.getElementById(id), KEY = `timer-${WORK_MINUTES}-${BREAK_MINUTES}`;
+let set = JSON.parse(localStorage.getItem(KEY) || 'null') || { work: WORK_MINUTES, rest: BREAK_MINUTES }, mode = 'work', left = set.work * 60, until = 0, rounds = 0, sound = null;
+
+const running = () => until > 0;
+function show() {
+  const s = Math.ceil(left), total = set[mode] * 60;
+  $('time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  $('ring').style.strokeDashoffset = 339.3 * (1 - left / total);
+  $('mode').textContent = mode === 'work' ? WORK_NAME : BREAK_NAME; document.body.classList.toggle('rest', mode === 'rest');
+  $('rounds').textContent = `{{${rounds} finished|${rounds}번 끝냄}}`;
+  $('start').textContent = running() ? '{{Pause|멈추기}}' : left < total ? '{{Go on|계속}}' : '{{Start|시작}}';
+  $('work').textContent = `{{${set.work} min|${set.work}분}}`; $('rest').textContent = `{{${set.rest} min|${set.rest}분}}`;
+}
+function next() { mode = mode === 'work' ? 'rest' : 'work'; left = set[mode] * 60; if (running()) until = Date.now() + left * 1000; show(); }
+function ring() { // three short beeps
+  if (!sound) return;
+  for (let i = 0; i < 3; i++) { const o = sound.createOscillator(), v = sound.createGain(), t = sound.currentTime + i * 0.35; o.frequency.value = 880; o.connect(v).connect(sound.destination); v.gain.setValueAtTime(0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.start(t); o.stop(t + 0.3); }
+}
+setInterval(() => { // reads the real clock, so it stays right when the phone sleeps
+  if (!running()) return;
+  left = Math.max(0, (until - Date.now()) / 1000);
+  if (left <= 0) { if (mode === 'work') rounds++; ring(); next(); }
+  show();
+}, 200);
+$('start').onclick = () => {
+  try { sound = sound || new (window.AudioContext || window.webkitAudioContext)(); sound.resume(); } catch { }
+  until = running() ? 0 : Date.now() + left * 1000; show();
+};
+$('skip').onclick = next;
+$('reset').onclick = () => { until = 0; mode = 'work'; left = set.work * 60; rounds = 0; show(); };
+document.querySelectorAll('[data-set]').forEach(b => { b.onclick = () => {
+  const k = b.dataset.set, was = set[k]; set[k] = Math.max(1, Math.min(120, was + +b.dataset.by)); localStorage.setItem(KEY, JSON.stringify(set));
+  if (mode === k) { left = Math.max(1, left + (set[k] - was) * 60); if (running()) until = Date.now() + left * 1000; }
+  show();
+}; });
+show();
+</script>
+</body>
+</html>

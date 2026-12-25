@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Dice Roller|주사위}}</title>
+<style>
+:root{--bg:#0d3b2e;--card:#14523f;--die:#fffdf5;--dot:#d62f3c;--text:#f4fff9;--dim:#9fcab9;--accent:#ffc93c;--ink:#332400}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:420px;margin:0 auto;display:grid;gap:16px;text-align:center}
+h1{margin:0}
+#many{display:flex;gap:6px}
+#many button{flex:1;padding:0;background:var(--card);color:var(--text)}
+#many .on{background:var(--accent);color:var(--ink)}
+#dice{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:16px;min-height:236px}
+.die{width:min(100px,26vw);aspect-ratio:1;padding:11%;border-radius:22%;background:var(--die);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:14px;box-shadow:0 6px 0 #0003}
+.die i{margin:12%;border-radius:50%}
+.die .on{background:var(--dot)}
+.roll .die{animation:shake .18s linear infinite}
+.roll .die:nth-child(even){animation-direction:reverse}
+@keyframes shake{25%{transform:translate(4px,-7px) rotate(9deg)}75%{transform:translate(-4px,5px) rotate(-9deg)}}
+#total{font-size:44px;line-height:1.1}
+#roll{background:var(--accent);color:var(--ink);min-height:60px;font-size:20px}
+#past{color:var(--dim);margin:0;min-height:1.5em}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}#many button{min-height:42px}#dice{min-height:min(188px,100dvh - 268px);gap:10px}.die{width:min(84px,22vw,50dvh - 142px);padding:10px}#total{font-size:30px}#roll{min-height:50px}#dice:not(:has(.die:nth-child(4))) .die{width:min(84px,22vw)}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Dice Roller|주사위}}</h1>
+<div><p style="margin:0 0 8px;color:var(--dim)">{{How many dice?|주사위 몇 개?}}</p><div id="many"></div></div>
+<div id="dice"></div>
+<div><span>{{Total|합계}}</span> <b id="total">-</b></div>
+<button id="roll">{{Roll|굴리기}}</button>
+<p id="past"></p>
+</main>
+<script>
+// easy to change
+const MOST_DICE = 6, FIRST_DICE = 2;
+const ROLL_TIME = 600;              // how long the dice shake, in milliseconds
+
+const $ = id => document.getElementById(id), DOTS = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+let count = Math.min(MOST_DICE, +localStorage.getItem('dice') || FIRST_DICE), faces = [], past = [], busy = false;
+
+const any = () => 1 + Math.floor(Math.random() * 6);
+function show() {
+  $('dice').replaceChildren(...faces.map(n => { const d = document.createElement('div'); d.className = 'die'; d.setAttribute('aria-label', n); for (let i = 0; i < 9; i++) { const dot = document.createElement('i'); if (DOTS[n].includes(i)) dot.className = 'on'; d.append(dot); } return d; }));
+  [...$('many').children].forEach((b, i) => b.classList.toggle('on', i + 1 === count)); $('past').textContent = past.length ? '{{Before:|지난 합계:}} ' + past.join(', ') : '';
+}
+function choose(n) { if (busy) return; count = n; localStorage.setItem('dice', n); faces = Array.from({ length: n }, (_, i) => i % 6 + 1); $('total').textContent = '-'; show(); }
+function roll() {
+  if (busy) return; busy = true; const old = $('total').textContent; if (old !== '-') past = [old, ...past].slice(0, 6); $('total').textContent = '…'; $('dice').classList.add('roll');
+  const spin = setInterval(() => { faces = faces.map(any); show(); }, 80);
+  setTimeout(() => { clearInterval(spin); faces = faces.map(any); show(); $('dice').classList.remove('roll'); $('total').textContent = faces.reduce((a, b) => a + b, 0); busy = false; }, ROLL_TIME);
+}
+for (let n = 1; n <= MOST_DICE; n++) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => choose(n); $('many').append(b); }
+$('roll').onclick = roll;
+choose(count);
+</script>
+</body>
+</html>

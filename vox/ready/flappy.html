@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Flappy Bird|플래피 버드}}</title>
+<style>
+:root{--bg:#4db8e8;--text:#fff;--ink:#0b3d57;--accent:#ffe066}
+body{background:var(--bg);color:var(--text);padding:12px;overflow:hidden}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{margin:0;font-size:24px}
+.box{position:relative}
+#sky{display:block;width:100%;height:calc(100dvh - 86px);min-height:260px;border-radius:24px;touch-action:none}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;pointer-events:none}
+#over b{font-size:34px;line-height:1.2;text-shadow:0 2px 8px #0b3d5788}
+#start{pointer-events:auto;background:var(--accent);color:var(--ink);min-width:150px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Flappy Bird|플래피 버드}}</h1><span>{{Best|최고}} <b id="best">0</b></span></header>
+<div class="box"><canvas id="sky"></canvas><div id="over"><b id="words">{{Tap to fly|톡톡 눌러서 날아 봐}}</b><button id="start">{{Start|시작}}</button></div></div>
+</main>
+<script>
+// easy to change
+const BIRD = '#ffd43b', BEAK = '#ff8a3d', PIPE = '#3fbf62', PIPE_EDGE = '#2a8f46', SKY = '#4db8e8', GROUND = '#e8d59a';   // colors
+const GRAVITY = 1500, JUMP = 430;          // how hard it falls, how high a tap lifts
+const SPEED = 150, GAP = 165, EVERY = 215; // how fast the pipes come, the hole in a pipe, the way between two pipes
+const FASTER = 2.5;                        // every point makes it this much faster
+
+const $ = id => document.getElementById(id), canvas = $('sky'), g = canvas.getContext('2d'), KEY = 'flappy-best';
+let W = 0, H = 0, bird, pipes, score = 0, playing = false, last = 0, ended = 0, clouds = [[.2, .16, 1], [.7, .3, .7], [.45, .08, .55]];
+
+function fit() { const s = window.devicePixelRatio || 1; W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * s; canvas.height = H * s; g.setTransform(s, 0, 0, s, 0, 0); if (!playing) draw(); }
+function reset() { bird = { x: W * .28, y: H * .42, v: 0, r: 15 }; pipes = []; score = 0; }
+const hole = () => 60 + Math.random() * Math.max(20, H - 40 - GAP - 120);
+function draw() {
+  g.fillStyle = SKY; g.fillRect(0, 0, W, H); g.fillStyle = '#ffffff99';
+  for (const [x, y, s] of clouds) for (const [dx, dy, r] of [[0, 0, 22], [24, 4, 17], [-24, 5, 16]]) { g.beginPath(); g.arc(x * W + dx * s, y * H + dy * s, r * s, 0, 7); g.fill(); }
+  for (const p of pipes) for (const [y, h, lip] of [[-10, p.top + 10, p.top - 22], [p.top + GAP, H, p.top + GAP]]) { g.fillStyle = PIPE; g.fillRect(p.x, y, 56, h); g.fillStyle = PIPE_EDGE; g.fillRect(p.x - 4, lip, 64, 22); }
+  g.fillStyle = GROUND; g.fillRect(0, H - 40, W, 40); g.fillStyle = PIPE; g.fillRect(0, H - 40, W, 8);
+  g.save(); g.translate(bird.x, bird.y); g.rotate(Math.max(-.5, Math.min(1.1, bird.v / 600)));
+  g.fillStyle = BIRD; g.beginPath(); g.arc(0, 0, bird.r, 0, 7); g.fill(); g.fillStyle = '#ffffffcc'; g.beginPath(); g.ellipse(-6, 3 + Math.sin(performance.now() / 70) * 3, 9, 6, 0, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(6, -5, 5, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(8, -5, 2.4, 0, 7); g.fill(); g.fillStyle = BEAK; g.beginPath(); g.moveTo(12, -1); g.lineTo(25, 3); g.lineTo(12, 8); g.fill(); g.restore();
+  if (playing || ended) { g.fillStyle = '#fff'; g.font = '800 46px system-ui'; g.textAlign = 'center'; g.fillText(score, W / 2, 64); }
+}
+function lose() {
+  playing = false; ended = Date.now(); const best = Math.max(score, +localStorage.getItem(KEY) || 0); localStorage.setItem(KEY, best); $('best').textContent = best;
+  $('words').textContent = `{{Game over! ${score} points|게임 끝! ${score}점}}`; $('start').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; draw();
+}
+function frame(t) {
+  if (!playing) return; const dt = Math.min(.033, (t - last) / 1000 || 0), speed = SPEED + score * FASTER; last = t;
+  bird.v += GRAVITY * dt; bird.y += bird.v * dt; for (const c of clouds) { c[0] -= dt * .03 * c[2]; if (c[0] < -.2) c[0] = 1.2; }
+  for (const p of pipes) { p.x -= speed * dt; if (!p.counted && p.x + 56 < bird.x) { p.counted = true; score++; } }
+  pipes = pipes.filter(p => p.x > -70); if (!pipes.length || pipes[pipes.length - 1].x < W - EVERY) pipes.push({ x: W + 20, top: hole() });
+  if (bird.y < bird.r) { bird.y = bird.r; bird.v = 0; }
+  if (bird.y > H - 40 - bird.r || pipes.some(p => bird.x + 12 > p.x && bird.x - 12 < p.x + 56 && (bird.y - 12 < p.top || bird.y + 12 > p.top + GAP))) { lose(); return; }
+  draw(); requestAnimationFrame(frame);
+}
+function start() { reset(); playing = true; $('over').hidden = true; bird.v = -JUMP; last = performance.now(); requestAnimationFrame(frame); }
+function tap() { if (playing) bird.v = -JUMP; else if (!ended || Date.now() - ended > 500) start(); }
+canvas.onpointerdown = e => { e.preventDefault(); tap(); };
+$('start').onclick = start;
+addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); if (!e.repeat) tap(); } });
+addEventListener('resize', () => { fit(); if (!playing) { reset(); draw(); } });
+$('best').textContent = localStorage.getItem(KEY) || 0;
+W = canvas.clientWidth; H = canvas.clientHeight; reset(); fit();
+</script>
+</body>
+</html>

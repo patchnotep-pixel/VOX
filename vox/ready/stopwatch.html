@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Stopwatch|스톱워치}}</title>
+<style>
+:root{--bg:#121212;--card:#1f1f1f;--text:#f7f7f7;--dim:#9a9a9a;--accent:#ff9f0a;--ink:#2b1800;--fast:#30d158;--slow:#ff6961}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:420px;margin:0 auto;display:grid;gap:18px}
+h1{margin:0;text-align:center}
+#time{text-align:center;font-size:min(72px,18vw);font-weight:300;letter-spacing:-.03em;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px}
+.row button{flex:1;padding:0 6px;background:var(--card);color:var(--text)}
+#start{background:var(--accent);color:var(--ink)}
+button:disabled{opacity:.4}
+#laps{list-style:none;margin:0;padding:0;font-variant-numeric:tabular-nums}
+#laps li{display:grid;grid-template-columns:1fr 1fr 1fr;padding:12px 4px;border-top:1px solid var(--card)}
+#laps span:nth-child(2){text-align:center}
+#laps span:last-child{text-align:right;color:var(--dim)}
+#laps .fast span:nth-child(2){color:var(--fast)}
+#laps .slow span:nth-child(2){color:var(--slow)}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Stopwatch|스톱워치}}</h1>
+<div id="time" role="timer">00:00.00</div>
+<div class="row"><button id="lap">{{Lap|랩}}</button><button id="start">{{Start|시작}}</button><button id="reset">{{Reset|초기화}}</button></div>
+<ol id="laps"></ol>
+</main>
+<script>
+// easy to change
+const MOST_LAPS = 200;
+
+const $ = id => document.getElementById(id), two = n => String(n).padStart(2, '0');
+// from: the moment it was started, before: the time from earlier runs, laps: the total time at every lap
+let now = { from: 0, before: 0, laps: [], ...JSON.parse(localStorage.getItem('stopwatch') || '{}') };
+const passed = () => now.before + (now.from ? Date.now() - now.from : 0);
+const words = ms => { const h = Math.floor(ms / 3600000); return (h ? h + ':' : '') + `${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${two(Math.floor(ms / 10) % 100)}`; };
+
+function tick() { $('time').textContent = words(passed()); if (now.from) requestAnimationFrame(tick); }
+function show() {
+  localStorage.setItem('stopwatch', JSON.stringify(now)); const each = now.laps.map((t, i) => t - (now.laps[i - 1] || 0)), fast = Math.min(...each), slow = Math.max(...each);
+  $('start').textContent = now.from ? '{{Stop|멈추기}}' : passed() ? '{{Go on|계속}}' : '{{Start|시작}}'; $('lap').disabled = !now.from; $('reset').disabled = !passed();
+  $('laps').replaceChildren(...each.map((ms, i) => { const li = document.createElement('li'); if (each.length > 1) li.className = ms === fast ? 'fast' : ms === slow ? 'slow' : ''; for (const text of [`{{Lap|랩}} ${i + 1}`, words(ms), words(now.laps[i])]) { const s = document.createElement('span'); s.textContent = text; li.append(s); } return li; }).reverse());
+}
+$('start').onclick = () => { if (now.from) { now.before = passed(); now.from = 0; } else now.from = Date.now(); show(); tick(); };
+$('lap').onclick = () => { if (now.from && now.laps.length < MOST_LAPS) { now.laps.push(passed()); show(); } };
+$('reset').onclick = () => { now = { from: 0, before: 0, laps: [] }; show(); tick(); };
+show(); tick();
+</script>
+</body>
+</html>

@@ -29,7 +29,7 @@ echo "$(sed -n 's/^# msvc-runtime //p' packaging/windows.txt)  $(echo "$work"/ms
 unzip -qjo "$work"/msvc_runtime-*.whl '*/data/Scripts/msvcp140*.dll' '*/data/Scripts/vcruntime140*.dll' '*/data/Scripts/concrt140.dll' -d "$files/runtime"
 
 install -m644 vox/*.py "$files/app/vox/"; rm -f "$files/app/vox/linux.py"
-install -m644 web/* "$files/app/web/"; install -m644 requirements.txt repo.txt "$files/app/"
+install -d "$files/app/vox/ready"; install -m644 vox/ready/*.html "$files/app/vox/ready/"; install -m644 web/* "$files/app/web/"; install -m644 requirements.txt repo.txt "$files/app/"
 
 cp packaging/launcher.c packaging/icons/vox.ico "$work/"
 cat > "$work/vox.rc" <<E

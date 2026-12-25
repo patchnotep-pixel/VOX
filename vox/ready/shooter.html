@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Space Shooter|우주 슈팅}}</title>
+<style>
+:root{--bg:#07060f;--card:#141129;--text:#f4f1ff;--dim:#a39cc9;--accent:#6ef0c2;--ink:#032318}
+body{background:var(--bg);color:var(--text);padding:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{height:100dvh;max-width:480px;margin:0 auto;padding:14px 16px 16px;display:grid;grid-template-rows:auto 1fr;gap:12px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:22px;margin:0;flex:1}
+.num{background:var(--card);border-radius:14px;padding:6px 12px;text-align:center;min-width:60px;font-weight:700;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+.stage{position:relative;min-height:0;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:20px;background:linear-gradient(#0c0a1e,#1a1236);touch-action:none}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(7,6,15,.7);border-radius:20px;text-align:center}
+#over b{font-size:30px}
+#over span{color:var(--dim)}
+[hidden]{display:none!important}
+button{background:var(--accent);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Space Shooter|우주 슈팅}}</h1><div class="num"><small>{{Score|점수}}</small><span id="score">0</span></div><div class="num"><small>{{Best|최고}}</small><span id="best">0</span></div><div class="num"><small>{{Lives|목숨}}</small><span id="lives">3</span></div></header>
+<div class="stage" id="stage"><canvas id="c"></canvas><div id="over"><b id="say">{{Space Shooter|우주 슈팅}}</b><span id="how">{{Drag to fly. The ship shoots by itself.|밀어서 날아다녀. 총은 저절로 나가.}}</span><button id="start">{{Start|시작}}</button></div></div>
+</main>
+<script>
+// easy to change
+const LIVES = 3;
+const SHOTS_PER_SECOND = 5;
+const ENEMY_SPEED = 70;            // pixels a second
+const ENEMIES_PER_SECOND = 1.1;    // more come as the score grows
+const SHIP_COLOR = '#6ef0c2';
+const SHOT_COLOR = '#fff3a3';
+const ENEMY_COLORS = ['#ff6f91', '#ff9f5a', '#b48bff']; // one color for each kind: normal, quick, big
+const GIFT_CHANCE = 0.1;           // chance that a beaten enemy leaves a double-shot gift
+
+const $ = id => document.getElementById(id), canvas = $('c'), g = canvas.getContext('2d'), KEY = 'shooter-best';
+let W = 0, H = 0, ship, shots = [], enemies = [], gifts = [], bits = [], stars = [], score = 0, lives = LIVES, playing = false, last = 0, reload = 0, coming = 0, double = 0, safe = 0, best = +localStorage.getItem(KEY) || 0;
+
+function fit() {
+  const b = $('stage').getBoundingClientRect(), d = devicePixelRatio || 1;
+  W = b.width; H = b.height; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  stars = Array.from({ length: 50 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: 0.3 + Math.random() }));
+  if (ship) steer(ship.x, ship.y);
+}
+function steer(x, y) { ship.x = Math.max(18, Math.min(W - 18, x)); ship.y = Math.max(H * 0.35, Math.min(H - 26, y)); }
+function reset() { ship = { x: W / 2, y: H - 70 }; shots = []; enemies = []; gifts = []; bits = []; score = 0; lives = LIVES; reload = coming = double = safe = 0; show(); }
+function show() { if (score > best) { best = score; localStorage.setItem(KEY, best); } $('score').textContent = score; $('best').textContent = best; $('lives').textContent = lives; }
+function end() { playing = false; $('say').textContent = '{{Game over!|게임 끝!}}'; $('how').textContent = '{{Score|점수}} ' + score; $('start').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; }
+function addEnemy() {
+  const kind = Math.random() < 0.6 ? 0 : Math.random() < 0.6 ? 1 : 2, r = [16, 12, 24][kind], hard = 1 + score / 1500;
+  enemies.push({ kind, r, x: r + Math.random() * (W - 2 * r), y: -r, hp: [1, 1, 4][kind], v: ENEMY_SPEED * [1, 1.8, 0.6][kind] * hard, wave: Math.random() * 6, color: ENEMY_COLORS[kind] });
+}
+function burst(x, y, color, n = 12) { for (let i = 0; i < n; i++) bits.push({ x, y, vx: (Math.random() - 0.5) * 300, vy: (Math.random() - 0.5) * 300, life: 0.5, color }); }
+function hurt() { if (safe > 0) return; lives--; safe = 1.5; burst(ship.x, ship.y, SHIP_COLOR, 20); show(); if (lives <= 0) end(); }
+function step(dt) {
+  reload -= dt; coming -= dt; double = Math.max(0, double - dt); safe = Math.max(0, safe - dt);
+  if (reload <= 0) { reload = 1 / SHOTS_PER_SECOND; if (double > 0) shots.push({ x: ship.x - 9, y: ship.y - 12 }, { x: ship.x + 9, y: ship.y - 12 }); else shots.push({ x: ship.x, y: ship.y - 18 }); }
+  if (coming <= 0) { coming = 1 / (ENEMIES_PER_SECOND * (1 + score / 900)); addEnemy(); }
+  shots.forEach(s => { s.y -= 520 * dt; });
+  for (const e of enemies) {
+    e.y += e.v * dt; e.wave += dt * 3; e.x = Math.max(e.r, Math.min(W - e.r, e.x + Math.sin(e.wave) * 40 * dt));
+    for (const s of shots) if (!s.gone && e.hp > 0 && Math.hypot(s.x - e.x, s.y - e.y) < e.r + 5) {
+      s.gone = true; e.hp--; burst(s.x, s.y, e.color, 3);
+      if (e.hp <= 0) { score += [10, 20, 50][e.kind]; burst(e.x, e.y, e.color); show(); if (Math.random() < GIFT_CHANCE) gifts.push({ x: e.x, y: e.y }); }
+    }
+    if (e.hp > 0 && Math.hypot(ship.x - e.x, ship.y - e.y) < e.r + 13) { e.hp = 0; burst(e.x, e.y, e.color); hurt(); }
+    if (e.hp > 0 && e.y > H + e.r) { e.hp = 0; hurt(); }
+  }
+  for (const f of gifts) { f.y += 110 * dt; if (Math.hypot(ship.x - f.x, ship.y - f.y) < 28) { double = 8; f.y = H + 99; } }
+  shots = shots.filter(s => !s.gone && s.y > -10); enemies = enemies.filter(e => e.hp > 0); gifts = gifts.filter(f => f.y < H + 20);
+}
+function paint(dt) {
+  g.clearRect(0, 0, W, H);
+  stars.forEach(s => { s.y = (s.y + 40 * s.z * dt) % H; g.globalAlpha = 0.25 + s.z * 0.4; g.fillStyle = '#fff'; g.fillRect(s.x, s.y, s.z * 1.8, s.z * 1.8); }); g.globalAlpha = 1;
+  g.fillStyle = SHOT_COLOR; shots.forEach(s => { g.beginPath(); g.roundRect(s.x - 2, s.y - 7, 4, 14, 2); g.fill(); });
+  enemies.forEach(e => {
+    g.fillStyle = e.color; g.beginPath(); g.arc(e.x, e.y, e.r, Math.PI, 0); g.lineTo(e.x + e.r, e.y + e.r * 0.7);
+    for (let i = 3; i >= -3; i--) g.lineTo(e.x + e.r * i / 3.5, e.y + e.r * (i % 2 ? 0.95 : 0.6));
+    g.closePath(); g.fill();
+    g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(e.x + s * e.r * 0.36, e.y - e.r * 0.15, e.r * 0.24, 0, 7); g.fill(); }
+    g.fillStyle = '#1a1033'; for (const s of [-1, 1]) { g.beginPath(); g.arc(e.x + s * e.r * 0.36, e.y - e.r * 0.05, e.r * 0.12, 0, 7); g.fill(); }
+  });
+  gifts.forEach(f => { g.fillStyle = '#ffd75e'; g.beginPath(); g.arc(f.x, f.y, 12, 0, 7); g.fill(); g.fillStyle = '#4a3300'; g.font = '800 13px system-ui'; g.textAlign = 'center'; g.fillText('×2', f.x, f.y + 5); });
+  bits.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; g.globalAlpha = Math.max(0, p.life * 2); g.fillStyle = p.color; g.fillRect(p.x - 2, p.y - 2, 5, 5); }); g.globalAlpha = 1; bits = bits.filter(p => p.life > 0);
+  if (safe > 0 && Math.floor(safe * 10) % 2) return; // blinks for a moment after a hit
+  const { x, y } = ship; g.fillStyle = '#ff9f5a'; g.beginPath(); g.moveTo(x - 5, y + 12); g.lineTo(x, y + 20 + Math.random() * 8); g.lineTo(x + 5, y + 12); g.fill();
+  g.fillStyle = SHIP_COLOR; g.beginPath(); g.moveTo(x, y - 20); g.lineTo(x + 8, y); g.lineTo(x + 19, y + 13); g.lineTo(x - 19, y + 13); g.lineTo(x - 8, y); g.closePath(); g.fill();
+  g.fillStyle = '#123'; g.beginPath(); g.ellipse(x, y - 3, 3.5, 7, 0, 0, 7); g.fill();
+}
+function frame(now) { const dt = Math.min(now - last, 40) / 1000; last = now; if (playing) step(dt); paint(dt); requestAnimationFrame(frame); }
+let from = null;
+$('stage').addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, sx: ship.x, sy: ship.y }; });
+addEventListener('pointermove', e => { if (from && playing) steer(from.sx + (e.clientX - from.x) * 1.3, from.sy + (e.clientY - from.y) * 1.3); });
+addEventListener('pointerup', () => { from = null; });
+addEventListener('keydown', e => { const d = { ArrowLeft: [-26, 0], ArrowRight: [26, 0], ArrowUp: [0, -26], ArrowDown: [0, 26] }[e.key]; if (d && playing) { e.preventDefault(); steer(ship.x + d[0], ship.y + d[1]); } });
+$('start').onclick = () => { reset(); playing = true; $('over').hidden = true; };
+addEventListener('resize', fit);
+fit(); reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

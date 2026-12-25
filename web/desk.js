@@ -11,6 +11,8 @@ const W = {
   again: ['Try again', '다시 해 보기'], way: ['Switch to Cloudflare Mode', 'Cloudflare 모드로 바꾸기'], ways: ['How to connect', '연결 방식'], ip: ['IP Mode', 'IP 모드'], cloud: ['Cloudflare Mode', 'Cloudflare 모드'], iptag: ['Caution', '주의'], cloudtag: ['Recommended', '권장'],
   iptip: ['Your home\'s internet address (IP) is visible, and two doors on your router (80 and 1234) stay open. Strangers scanning the internet can get as far as the sign-in screen, though not in without your PIN. On some routers and internet providers it doesn\'t work at all.', '집 인터넷 주소(IP)가 그대로 보이고, 공유기에 문 두 개(80, 1234)를 열어 둬야 해. 인터넷을 훑고 다니는 낯선 사람이 로그인 화면까지는 올 수 있어. PIN을 모르면 못 들어와. 공유기나 통신사에 따라 아예 안 되기도 해.'],
   cloudtip: ['Works without touching the router, and your home\'s address stays hidden. What you say and see passes through Cloudflare\'s servers, and the address changes each time VOX starts.', '공유기를 안 건드려도 되고, 집 인터넷 주소도 안 보여. 대신 주고받는 게 Cloudflare 서버를 지나가고, 주소는 VOX를 켤 때마다 바뀌어.'], cloud2: ['With Cloudflare you can leave the router alone. What you say and see then passes through its servers.', 'Cloudflare로 하면 공유기를 안 건드려도 돼. 대신 주고받는 게 그 서버를 지나가.'], short: ['Your PIN is short. 6 digits or more is much safer.', 'PIN이 짧아. 6자리부터가 훨씬 안전해.'], take: ['Continue here', '여기서 이어 하기'], seelog: ['Show the log', '기록 보기'], bye: ['Bye. See you soon.', '안녕, 또 봐.'],
+  fresh: ['Update to {}', '{}로 업데이트'], getting: ['Downloading {}%', '받는 중 {}%'], asking: ['Say yes to your PC', 'PC가 물어보면 허락해 줘'], restart: ['Coming right back', '금방 돌아올게'], gopage: ['Get {}', '{} 받으러 가기'], retry: ['Try the update again', '업데이트 다시 해 보기'], updated: ['I\'m {} now!', '나 이제 {}야!'],
+  check: ['Check for new versions', '새 버전 알아서 확인하기'], look: ['Check now', '지금 새 버전 있나 보기'], looking: ['Checking', '보는 중'], newest: ['This is the newest one', '이게 제일 새 거야'], away: ['Couldn\'t reach the site', '사이트에 못 갔어'],
   of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
   tries: ['Someone typed a wrong PIN {} times.', '누가 PIN을 {}번 틀렸어.'], unseen: ['The outside check couldn\'t get in.', '바깥에서 확인해 보니 들어오지 못했어.'],
   qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
@@ -38,7 +40,7 @@ const gb = n => (n / 1e9).toFixed(1), FACES = {boot: 'booting', setup: 'working'
 let mood = 0;
 function draw() {
   if (body.dataset.step !== s.step) { body.dataset.step = s.step; mood = 0; if (s.step !== 'open') qr(false); }
-  body.toggleAttribute('data-phone', s.step === 'open' && s.phone); body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal'});
+  body.toggleAttribute('data-phone', s.step === 'open' && s.phone); body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal', hat: s.hat, stickers: s.stickers});
   if (choosing) return;
   if (!s.pin && !['busy', 'bye', 'boot'].includes(s.step)) { pick(true); return; }
   const part = s.step === 'setup' ? s : s.step === 'open' && s.get ? s.get : null, load = part ? part.total ? 'part' : 'wait' : s.step === 'opening' ? 'wait' : '';
@@ -47,14 +49,16 @@ function draw() {
   $('addr').firstElementChild.textContent = s.url;
   if (s.step === 'setup') say(s.what + (s.what && !/[.…]$/.test(s.what) ? '…' : ''), true);
   else if (s.step === 'opening') say(s.what || t('opening'), true);
+  else if (s.step === 'open' && performance.now() < loudly[1]) say(loudly[0], true);
   else if (s.step === 'open') s.phone ? say(t('phone'), true) : say(performance.now() < flash ? t('copied') : t(s.url.includes('trycloudflare') ? 'openqr' : 'open'));
   else if (s.step === 'bye') say(t('bye'), true);
   else if (s.step === 'busy') say(t('busy'), true);
   else if (s.step !== 'boot') say(t(s.step), true);
-  let note = '', hot = false;
+  let note = '', hot = false; const bad = s.update?.stage === 'fail' && s.update.why;
   if (part?.total) note = (s.step === 'open' ? t('brain') + ' · ' : '') + (part.total > 5e7 ? t('of', gb(part.done), gb(part.total)) : Math.round(part.done / part.total * 100) + '%');
   else if (s.step === 'open') { if (s.stuck) { note = s.stuck; hot = true; } else if (s.tries) { note = t('tries', s.tries); hot = true; } else if (s.ready.mind === 'loading') note = t('waking'); else if (s.ready.hear === 'loading' || s.ready.voice === 'loading') note = t('ears'); else if (s.pin < 6) note = t('short'); }
   else if (s.step === 'problem' && !s.cloud) note = t('cloud2');
+  if (bad) { note = bad; hot = true; }
   $('note').textContent = note; $('note').classList.toggle('hot', hot);
   const why = s.step === 'busy' ? [t('busy2')] : ['problem', 'failed'].includes(s.step) || s.step === 'open' && !s.phone ? s.lines || [] : [];
   $('why').replaceChildren(...why.map(x => { const e = document.createElement('li'); e.textContent = x; return e; }));
@@ -62,8 +66,15 @@ function draw() {
   if (s.step === 'open' && s.phone) { if (face.state !== s.face) face.set(s.face === 'idle' ? 'idle' : s.face); }
   else if (performance.now() > mood) face.set(FACES[s.step] || 'idle');
 }
+// 새 버전: 버튼 하나로 받고, 설치하고, 다시 켠다
+function fresh() {
+  const u = s.update, b = $('renew'), k = u?.stage; b.hidden = !u; $('look').firstElementChild.textContent = t(s.looked && W[s.looked] ? s.looked : 'look'); if (!u) return;
+  const v = k === 'get' ? Math.min(1, u.done / u.total) : k === 'ask' || k === 'restart' ? 1 : 0;
+  b.querySelector('span').textContent = k === 'get' ? t('getting', Math.floor(v * 100)) : k === 'ask' ? t('asking') : k === 'restart' ? t('restart') : k === 'fail' ? t('retry') : t(u.able ? 'fresh' : 'gopage', u.v);
+  b.classList.toggle('busy', ['get', 'ask', 'restart'].includes(k)); b.style.setProperty('--v', v);
+}
 function words() {
-  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['login', 'login'], ['keep', 'keep'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
+  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['login', 'login'], ['keep', 'keep'], ['check', 'check'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
   for (const [id, k] of [['addr', 'copy'], ['more', 'more'], ['tongue', 'lang'], ['toqr', 'qr'], ['topin', 'pin']]) $(id).setAttribute('aria-label', t(k));
   $('ways').setAttribute('aria-label', t('ways')); for (const b of $('ways').querySelectorAll('[data-way]')) b.firstElementChild.textContent = t(b.dataset.way); for (const b of $('ways').querySelectorAll('.tag')) b.textContent = t(b.dataset.tip + 'tag');
   $('way').textContent = t('way'); $('qr').querySelector('figcaption').textContent = t('scan'); $('later').textContent = t('later');
@@ -75,7 +86,9 @@ function told(m) {
   if ('lang' in m) { ko = m.lang === 'ko'; document.documentElement.lang = m.lang; words(); if (choosing) ask(); }
   if ('qr' in m) paint();
   if (m.pin && choosing && !busy && $('later').hidden) pick(false);       // 다른 곳에서 이미 정했다
-  $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
+  if (m.fresh) { cheer = m.fresh; } if (cheer && s.step === 'open' && !choosing) { const v = cheer; cheer = ''; loudly = [t('updated', v), performance.now() + 6000]; setTimeout(() => { glad('success', 2600); }, 700); setTimeout(draw, 6050); }
+  if (before.update?.stage !== 'fail' && s.update?.stage === 'fail') glad('sad', 2600);
+  $('check').setAttribute('aria-checked', !!s.check); fresh(); $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
   if (before.step !== 'open' && s.step === 'open' && before.step !== 'boot' && !choosing) glad('success', 1500);
   if (s.step === 'open' && (before.step !== 'open' || before.url !== s.url)) setTimeout(scan, 60);
   if (!before.phone && s.phone) qr(false);
@@ -86,7 +99,7 @@ function scan() { if (s.step === 'open' && s.url.includes('trycloudflare') && !c
 function glad(name, ms) { mood = performance.now() + ms; face.set(name); setTimeout(draw, ms + 30); }
 
 // ------------------------------------------------ PIN 정하기: 두 번 눌러서 맞으면 저장
-let choosing = false, digits = '', first = '', busy = false;
+let choosing = false, cheer = '', loudly = ['', 0], digits = '', first = '', busy = false;
 function pick(open, initial = !s.pin) {
   choosing = open; body.toggleAttribute('data-pin', open); digits = first = ''; busy = false; menu(false); qr(false);
   if (open) { $('later').hidden = initial; face.set('curious'); ask(); } else { said = ''; mood = 0; draw(); setTimeout(scan, 60); }
@@ -155,6 +168,8 @@ function tip(b) {
 }
 for (const b of $('ways').querySelectorAll('.tag')) { b.onpointerenter = b.onfocus = () => tip(b); b.onpointerleave = b.onblur = () => tip(null); b.onclick = () => matchMedia('(hover:hover)').matches ? go(b.dataset.tip) : tip(b); }
 $('way').onclick = () => { send({do: 'cloud', on: true}); face.set('happy'); mood = performance.now() + 1500; };
+$('check').onclick = () => send({do: 'auto', on: !s.check}); $('look').onclick = () => send({do: 'look'});
+$('renew').onclick = () => { if ($('renew').classList.contains('busy')) return; if (!s.update.able) { send({do: 'page'}); return; } send({do: 'update'}); glad('happy', 1600); };
 $('keep').onclick = () => send({do: 'keep', on: !s.keep});
 $('log').onclick = $('seelog').onclick = () => { menu(false); send({do: 'log'}); };
 $('quit').onclick = () => { if (armed) { menu(false); send({do: 'quit'}); return; } $('quit').classList.add('hot'); $('quit').firstElementChild.textContent = t('sure'); armed = setTimeout(disarm, 4000); };

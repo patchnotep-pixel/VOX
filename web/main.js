@@ -203,7 +203,7 @@ function talk(open) {
 }
 function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
 $('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
-$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } if (b.id === 'tomail') { menu(false); mail.open(); return; } if (b.id === 'todress') { menu(false); dress.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
 const glanceTasks = () => innerWidth > innerHeight ? face.look(.9, -.2) : face.look(.45, -1);
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
 let swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
@@ -213,6 +213,7 @@ $('tasks').addEventListener('pointermove', e => { if (swipe && e.clientX - swipe
 // ------------------------------------------------ PC가 알려 준 것
 function told(m) {
   if (['hello', 'settings', 'facts', 'status', 'pin', 'repo-bad', 'models', 'chat'].includes(m.t)) settings.told(m);
+  if (m.t.startsWith('mail')) { mail.told(m); return; }
   if (m.t === 'app' || m.t === 'hello' || m.t === 'chat') studio.told(m), chat.told(m); else chat.told(m), studio.told(m);
   if (m.t === 'hello') {
     const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice}); if (chatting) send({t: 'writing', on: true});
@@ -262,6 +263,7 @@ async function greet(busy) {
 }
 function rest() {
   if (!linked || speech || asking || now() - giggling < 1900) return;
+  if (dress.isOpen()) { restAt = now(); face.set('idle'); return; }
   server = 'idle';
   face.set(asleep ? 'sleeping' : openUntil > now() && stream ? 'listening' : stream ? 'idle' : 'muted');
 }
@@ -270,7 +272,7 @@ function rest() {
 let glance = 0;
 setInterval(() => {
   if (now() - calmAt > 7000) body.classList.add('calm');
-  if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home') return;
+  if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home' || dress.isOpen() || mail.isOpen()) return;
   const idle = now() - restAt, s = face.state;
   if (openUntil && openUntil < now()) { openUntil = 0; rest(); return; }
   if (openUntil > now()) return;
@@ -285,7 +287,7 @@ setInterval(() => {
 // ------------------------------------------------ PIN
 let digits = '', checking = false; const SIZE = +body.dataset.pin || 4;
 $('dots').append(...Array.from({length: SIZE}, () => document.createElement('i')));
-function pin(message = '') { settings.close(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
+function pin(message = '') { settings.close(); dress.close(); mail.close(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
 function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
 async function key(k) {
   if (checking) return;
@@ -341,11 +343,13 @@ function drag(sheet, close) {
   const drop = e => { if (!from) return; const d = e.clientY - from.y, quick = d / Math.max(1, now() - from.at) > .55; from = null; sheet.classList.remove('held'); sheet.style.removeProperty('--drag'); if (d > 110 || d > 30 && quick) close(); };
   head.addEventListener('pointerup', drop); head.addEventListener('pointercancel', drop);
 }
-drag($('settings'), settings.close); drag($('models'), chat.close); drag($('apps'), () => studio.sheet(false));
+drag($('settings'), settings.close); drag($('models'), chat.close); drag($('apps'), () => studio.sheet(false)); drag($('dress'), dress.close); drag($('mail'), mail.close);
 
 settings.init({send, layout, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
-  face.style(v); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
+  face.style(v); dress.draw(); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
 }});
+mail.init({send, layout, rest, shield: () => { shield = now(); }});
+dress.init({layout, rest, stir, shield: () => { shield = now(); }});
 chat.init({send, layout, shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
 studio.init({send, layout, talk, shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
 $('say').addEventListener('focus', () => { if (matchMedia('(hover:none)').matches) body.classList.add('typing'); layout(); });

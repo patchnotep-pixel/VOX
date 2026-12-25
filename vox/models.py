@@ -191,14 +191,14 @@ class Library:
         """Ollama는 조심스러워서 9B 모델을 8GB 그래픽카드에 다 안 올린다. 전부 올리면 두 배 빠르다. 안 들어가면 알아서 나누게 한다."""
         return {'num_ctx': self.CODE_ROOM, **LOAD, **({'num_gpu': 99} if self.fits else {})}
 
-    async def write(self, messages):
+    async def write(self, messages, most=7000):
         """Code Mode: 고른 코딩 모델이 앱을 쓴다."""
         self.began = False
         await self.alone()
         for again in range(3):
             try:
                 async for bit in self._talk({'model': self.coder, 'messages': messages, 'stream': True, 'think': False, 'keep_alive': -1,
-                                             'options': {**self._code_options(), 'temperature': .3, 'num_predict': 7000}}):
+                                             'options': {**self._code_options(), 'temperature': .3, 'num_predict': most}}):
                     self.began = True
                     yield bit
                 return

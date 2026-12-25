@@ -2,7 +2,7 @@
 // Code Mode: 말하는 대로 만든 앱을 바로 보여 준다. 앱은 따로 떨어진 칸(sandbox iframe)에서만 돌아서 VOX에 손댈 수 없다.
 const studio = (() => {
   const $ = id => document.getElementById(id), body = document.body;
-  let tools, app = null, frame = null, loaded = '', box = null, text = '', cards = new Set();
+  let tools, app = null, frame = null, loaded = '', box = null, text = '', cards = new Set(), trying = false;
   const el = (tag, name, txt) => { const e = document.createElement(tag); if (name) e.className = name; if (txt) e.textContent = txt; return e; };
   const isOn = () => body.dataset.side === 'code', isOpen = () => body.hasAttribute('data-stage');
   const tile = title => el('i', 'tile', [...title.replace(/[^\p{L}\p{N}]/gu, '')][0]?.toUpperCase() || 'V');
@@ -18,7 +18,7 @@ const studio = (() => {
     if (open !== isOpen()) { body.toggleAttribute('data-stage', open); tools.layout(); if (!open) chat.down(); }
   }
   function wide(on) { body.toggleAttribute('data-wide', on); $('wide').setAttribute('aria-label', T.t(on ? 'unfull' : 'full')); $('wide').setAttribute('aria-pressed', on); }
-  function bad(line) { $('bad').hidden = !line; $('bad').dataset.text = line; $('bad').querySelector('span').textContent = line; }
+  function bad(line, raw = line) { $('bad').hidden = !line; $('bad').dataset.text = raw; $('bad').querySelector('span').textContent = line; }
   function put(a) {
     app = a || null; body.toggleAttribute('data-app', !!app);
     if (!app) { show(false); frame?.remove(); frame = null; loaded = ''; }
@@ -40,6 +40,7 @@ const studio = (() => {
     if (!box?.isConnected) { box = el('div', 'making'); box.append(el('pre'), el('small')); $('thread').append(box); chat.down(); }
     box.firstChild.textContent = text.split('\n').slice(-9).join('\n'); box.lastChild.textContent = n; $('busy').querySelector('span').textContent = n; body.classList.add('making');
   }
+  function test(on) { trying = on; body.classList.toggle('trying', on); if (on) $('busy').querySelector('span').textContent = T.t('trying'); }
   function written() { text = ''; box?.remove(); box = null; body.classList.remove('making'); }
 
   // ---------------------------------------------- 내 앱 목록
@@ -66,18 +67,20 @@ const studio = (() => {
     addEventListener('message', e => {              // 앱이 보낸 것. 지금 띄운 그 칸에서 온 것만, 정해진 모양만 받는다
       const m = e.data; if (!frame || e.source !== frame.contentWindow || !m || typeof m !== 'object' || !app) return;
       if (m.vox === 'up') frame.classList.add('up');
+      else if (trying) { if (m.vox === 'tried' && Array.isArray(m.bad)) { tools.send({t: 'app-tried', id: app.id, v: app.v, bad: m.bad.slice(0, 4).map(x => String(x).slice(0, 240))}); } }          // 복스가 써 보는 동안의 오류는 결과에 모여서 온다
       else if (m.vox === 'error' && typeof m.text === 'string') tools.send({t: 'app-error', id: app.id, v: app.v, text: m.text.slice(0, 300)});
       else if (m.vox === 'data' && m.data && typeof m.data === 'object') { const data = Object.fromEntries(Object.entries(m.data).map(([k, v]) => [String(k), String(v)])); if (JSON.stringify(data).length < 190000) tools.send({t: 'app-data', id: app.id, data}); }
     });
   }
   function told(m) {
+    if (m.t === 'hello' || m.t === 'chat') test(false);
     if (m.t === 'hello') { put(m.app); if (m.making) writing({text: m.making, lines: m.making.split('\n').length}); else written(); }
     else if (m.t === 'chat') { written(); put(m.app); if (m.show) show(true); else show(false); }
-    else if (m.t === 'app') { put(m.app); if (m.made) { chat.turn('app', app.title, {text: app.title, v: app.v, lines: app.lines}); tools.talk(true); show(true); } }
+    else if (m.t === 'app') { test(!!m.trying); if (m.fine) { $('frame').classList.remove('ta'); void $('frame').offsetWidth; $('frame').classList.add('ta'); } put(m.app); if (m.show) show(true); if (m.made) { chat.turn('app', app.title, {text: app.title, v: app.v, lines: app.lines}); tools.talk(true); show(true); } }
     else if (m.t === 'code') writing(m);
     else if (m.t === 'bit' && m.end) written();
     else if (m.t === 'apps') list(m);
-    else if (m.t === 'app-bad') bad(m.text);
+    else if (m.t === 'app-bad') bad(m.text, m.raw);
     else if (m.t === 'heard') bad('');
     else if (m.t === 'need-coder') { tools.talk(true); chat.open(T.t('needcoder')); }
     else if (m.t === 'source' && card.wait?.isConnected) { const c = chat.code(m.text); card.wait.append(c); card.wait = null; c.scrollIntoView({block: 'nearest'}); }

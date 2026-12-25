@@ -27,6 +27,8 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 | Files and notes | "Make a shopping note on the desktop with milk and eggs" |
 | Memory | "Remember that I love ramen" |
 | Build apps | In Code Mode: "A tip calculator", then "Make the buttons pink" |
+| Dress up | A wizard hat and a few stickers, from the `…` menu |
+| Letters | Write to a friend's Vox from the mailbox |
 | Terminal and Claude Code | "Open Claude in the terminal, finish the setup and ask it to build a to-do app" |
 
 VOX also laughs along when it hears you laugh. It uses the microphone for this, not the camera.
@@ -49,6 +51,21 @@ The message button in the bottom bar opens the conversation in any mode.
 - Answers are laid out with headings, lists, tables and links, and code has a copy button.
 - Tap the model name at the top to switch models or download a new one.
 
+## Dress up
+
+![Dress up, the mailbox, and a letter from a friend](docs/new.webp)
+
+Open `…` → **Dress up**. There are 10 hats and 50 stickers. Drag a sticker anywhere on Vox, make it bigger or turn it. What Vox wears is saved on the PC, so it looks the same on every phone you sign in with.
+
+## Mailbox
+
+Open `…` → **Mailbox**. It has two kinds of letters:
+
+- **Letters from the VOX team**: news about VOX. You don't need to sign in for these, and you can turn them off.
+- **Letters from friends**: sign in with Google, choose a name, and swap friend codes. Then your Voxes can write to each other.
+
+Your PC locks every letter before it leaves, and only your friend's PC can open it. The post office that passes letters on can't read them, and it deletes each one once it is delivered. Google gives VOX no name, e-mail address or photo. The [privacy page](https://heyvox.pages.dev/privacy) lists everything the post office keeps. The mailbox is optional: VOX works the same without it.
+
 ## Code Mode: build your app with VOX
 
 ![Code Mode: the start screen, VOX writing the code, and the finished game](docs/code.webp)
@@ -56,8 +73,9 @@ The message button in the bottom bar opens the conversation in any mode.
 Open `…` → **Code Mode** and say or type what you want, such as "a to-do list" or "a snake game".
 
 - VOX writes the app while you watch, then opens it right there on your phone. Tap the arrows in its corner to use it full screen.
-- Ask for changes in your own words. Every change becomes a new version, and you can step back and forward between versions.
-- If the app hits an error, VOX tries to fix it once by itself. After that a **Fix it** button appears.
+- For 21 common requests, VOX starts from an app that is already made and tested, and fits it to what you asked. Games: Tetris, 2048, snake, brick breaker, space shooter, flappy bird, maze, memory cards, tic-tac-toe and quiz. Tools: to-do list, habit tracker, Pomodoro timer, stopwatch, calculator, bill splitter, unit converter, money diary, drawing pad, dice and random picker. Anything else it writes from scratch.
+- Ask for changes in your own words. VOX rewrites only the part that needs it, so the rest of the app stays as it was. Every change becomes a new version, and you can step back and forward between versions.
+- Before VOX hands you an app, it tries it out: it fills in the boxes, presses the buttons and looks for errors. If something is wrong, it tries to fix it, up to twice. If that doesn't work, it tells you what is still wrong and shows a **Fix it** button.
 - The grid button at the top right opens **My apps**. The files are in the `VOX Apps` folder in your home folder, one HTML file per app, and also open in any browser on the PC.
 - The model list only shows models that are good at coding. Code Mode works right away with `qwen3.5:4b`, which VOX already has. For better apps, download `qwen3.5:9b` (6.6 GB) from the list.
 
@@ -93,12 +111,12 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-4.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-5.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_4.1.0_amd64.deb
+sudo apt install ./vox_5.0.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -111,6 +129,10 @@ Then open **VOX** from the Start menu or the app list.
 Closing the window leaves VOX running. To turn it off, use `…` → **Turn off Vox**. The same menu lets VOX start when you log in to the PC.
 
 To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a window: `vox --terminal`, or `vox --terminal --cloud` to connect through Cloudflare. On this PC only, without opening it to the internet: `vox --local`.
+
+### Updates
+
+When a new version is out, the VOX window shows an **Update** button. One press downloads it, checks it, installs it and starts VOX again. Your settings, memories and apps stay. VOX installs an update only if it carries VOX's own signature and matches its SHA-256 fingerprint. Your PC may ask for permission, because installing a program needs it. Versions before 5.0.0 don't have this button, so install 5.0.0 yourself once.
 
 ## Two ways to connect
 
@@ -134,6 +156,7 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - Someone who opens many connections can't keep you out. VOX limits them and always keeps the place of a phone that has signed in.
 - When you turn VOX off, it also closes the ports it opened on your router.
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
+- Updates are checked against a signing key built into VOX. A file that was changed on the way isn't installed.
 - The app window's page is only reachable from this PC, with a secret address that changes at every start.
 - VOX never fills in password or login screens in the terminal. It hands them to you.
 
@@ -145,7 +168,8 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - Voice recordings are not saved.
 - Apps from Code Mode, and what you enter in them, stay in `~/VOX Apps` on your PC.
 - Conversations and memories are stored only on your PC, in `memory.db` in the VOX folder (`~/.local/share/vox` on Linux, `%LOCALAPPDATA%\VOX` on Windows). To delete them, say "erase your memory" or use **Settings** → **Memory**. Settings are in `settings.json` in the same folder.
-- VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, connect through Cloudflare if you choose that, and do things you ask for, such as a web search or YouTube.
+- If you use the mailbox, your friends list and letters on their way are kept by the post office on heyvox.pages.dev. The letters are locked. See the [privacy page](https://heyvox.pages.dev/privacy).
+- VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, connect through Cloudflare if you choose that, look for new versions and letters from the VOX team (you can turn both off), deliver letters if you use the mailbox, and do things you ask for, such as a web search or YouTube.
 - Programs that VOX opens for you, such as Claude Code, talk to their own servers.
 
 ## Built with
@@ -164,6 +188,8 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 | Terminal control | tmux on Linux, the Windows console on Windows |
 | App window | WebKitGTK on Linux, WebView2 on Windows |
 | Certificates | Let's Encrypt, with a small built-in client |
+| Letters | X25519 and ChaCha20-Poly1305, with a small post office on Cloudflare |
+| Updates | Ed25519 signatures |
 | Second way in (optional) | Cloudflare Tunnel, `cloudflared` |
 
 ## Environment variables
@@ -194,7 +220,12 @@ vox/
   terminal.py     Terminal and Claude Code control
   console.py      Terminal control on Windows
   models.py       Written answers, switching and installing models
-  builder.py      Code Mode: writes, stores and isolates apps
+  builder.py      Code Mode: writes, tests, stores and isolates apps
+  ready/          Apps that Code Mode starts from
+  mail.py         The mailbox: friends, locked letters
+  errands.py      What the phone can ask the mailbox to do
+  update.py       New versions: finds, checks and installs them
+  signed.py       Checks the signature of an update
   en.py, ko.py    Prompts, word patterns and replies in each language
   lang.py         Current language
   settings.py     Settings and their allowed values
@@ -222,7 +253,8 @@ The VOX window shows the reason and how to fix it. Common cases:
 - While the PC screen is locked, you can talk to VOX but it can't control the PC.
 - On Windows, VOX can't click or type in programs that run as administrator.
 - With 8 GB of graphics memory, switching models takes about 10 to 30 seconds.
-- Code Mode suits small apps of one screen, such as lists, calculators and a snake game. Bigger games such as Tetris or 2048 often come out broken. A small local model can make mistakes, so check anything important, such as calculations.
+- Code Mode suits small apps of one screen. Apps that VOX writes from scratch sometimes come out wrong, above all games with their own rules. VOX's own test finds errors and dead buttons, not wrong results, so check anything important, such as calculations.
+- Letters arrive while VOX is running on the PC. Letters nobody picks up are deleted after about 60 days.
 - VOX uses small local models, so it sometimes misunderstands requests. Models smaller than 2.5 GB only write answers, and the default model keeps planning the PC work.
 
 ## Uninstall
@@ -237,6 +269,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_4.1.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-4.1.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_5.0.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-5.0.0.exe, built on Linux with NSIS and Zig
 ```

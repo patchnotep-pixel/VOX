@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Quiz|퀴즈}}</title>
+<style>
+:root{--bg:#231a4d;--card:#322768;--text:#fbf9ff;--dim:#b9aee6;--accent:#ffd24d;--ink:#2c2000;--good:#43c98a;--bad:#ff6d7f}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:480px;margin:0 auto;display:grid;gap:16px}
+h1{margin:0}
+.line{display:flex;justify-content:space-between;color:var(--dim)}
+.bar{height:8px;border-radius:4px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+#q{font-size:24px;font-weight:700;line-height:1.35;background:var(--card);border-radius:24px;padding:28px 20px;text-align:center;min-height:120px;display:grid;place-items:center}
+#answers{display:grid;gap:10px}
+#answers button{background:var(--card);color:var(--text);min-height:58px;text-align:left}
+#answers button.right{background:var(--good);color:#04240f}
+#answers button.wrong{background:var(--bad);color:#33060c}
+button{background:var(--accent);color:var(--ink)}
+#end{text-align:center;display:grid;gap:14px;background:var(--card);border-radius:24px;padding:34px 20px}
+#end b{font-size:56px;line-height:1}
+[hidden]{display:none!important}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}#play{gap:10px!important}.line{font-size:15px}#q{padding:12px 16px;min-height:70px;font-size:20px}#answers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#answers button{min-height:50px;padding:6px 14px}#end{padding:18px 16px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Quiz|퀴즈}}</h1>
+<div id="play" style="display:grid;gap:16px"><div class="line"><span id="count"></span><span id="points"></span></div><div class="bar"><i id="bar"></i></div><div id="q"></div><div id="answers"></div><button id="next" hidden>{{Next|다음}}</button></div>
+<div id="end" hidden><span id="words"></span><b id="total"></b><span id="best"></span><button id="again">{{Play again|다시 하기}}</button></div>
+</main>
+<script>
+// the questions. the first answer is always the right one, the page mixes them by itself
+const QUESTIONS = [
+  ['{{How many legs does a spider have?|거미 다리는 몇 개일까?}}', '8', '6', '10', '4'],
+];
+
+const $ = id => document.getElementById(id), KEY = 'quiz-best-' + document.title, mix = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+let order = [], at = 0, points = 0;
+
+function ask() {
+  const [question, right, ...wrong] = order[at];
+  $('count').textContent = `${at + 1} / ${order.length}`; $('points').textContent = `{{Right: ${points}|맞힌 문제 ${points}}}`; $('bar').style.width = at / order.length * 100 + '%';
+  $('q').textContent = question; $('next').hidden = true;
+  $('answers').replaceChildren(...mix([right, ...wrong]).map(text => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => pick(b, right); return b; }));
+}
+function pick(b, right) {
+  const all = [...$('answers').children]; if (all.some(x => x.disabled)) return;
+  all.forEach(x => { x.disabled = true; if (x.textContent === right) x.classList.add('right'); });
+  if (b.textContent === right) points++; else b.classList.add('wrong');
+  $('points').textContent = `{{Right: ${points}|맞힌 문제 ${points}}}`; $('bar').style.width = (at + 1) / order.length * 100 + '%';
+  $('next').textContent = at + 1 < order.length ? '{{Next|다음}}' : '{{See my score|점수 보기}}'; $('next').hidden = false; $('next').scrollIntoView({ block: 'nearest' });
+}
+function finish() {
+  const best = Math.max(points, +localStorage.getItem(KEY) || 0); localStorage.setItem(KEY, best);
+  $('play').hidden = true; $('end').hidden = false; $('total').textContent = `${points} / ${order.length}`; $('best').textContent = `{{Best|최고}} ${best}`;
+  $('words').textContent = points === order.length ? '{{Perfect!|전부 맞혔어!}} 🎉' : points >= order.length / 2 ? '{{Well done!|잘했어!}}' : '{{Try once more!|한 번 더 해 보자!}}';
+}
+function start() { order = mix(QUESTIONS); at = points = 0; $('play').hidden = false; $('end').hidden = true; ask(); }
+$('next').onclick = () => { at++; if (at < order.length) ask(); else finish(); };
+$('again').onclick = start;
+start();
+</script>
+</body>
+</html>

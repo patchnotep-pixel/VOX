@@ -8,7 +8,7 @@ from . import lang
 ROOT = Path(__file__).resolve().parent.parent
 VOICES = tuple(k + str(n) for k in 'FM' for n in range(1, 6))
 SEARCHES = ('google', 'naver', 'duckduckgo', 'bing')
-# 이름: (기본값, 고를 수 있는 값). (작은 수, 큰 수)는 범위, 정수 하나는 글자 수 제한
+# 이름: (기본값, 고를 수 있는 값). (작은 수, 큰 수)는 범위, 정수 하나는 글자 수 제한, 정규식은 글의 모양
 RULES = {
     'lang': ('en', {'en', 'ko'}),
     'voice': ('F2', set(VOICES)), 'speed': (100, (70, 150)), 'volume': (100, (0, 150)), 'chimes': (True, bool),
@@ -16,7 +16,9 @@ RULES = {
     'autotask': (True, bool), 'askall': (False, bool), 'search': (None, set(SEARCHES)),
     'length': ('normal', {'short', 'normal', 'long'}), 'mood': ('normal', {'calm', 'normal', 'wild'}), 'name': ('', 30), 'style': ('', 300),
     'remember': (True, bool),
+    'news': (True, bool),
     'eyes': ('blue', {'blue', 'mint', 'violet', 'pink', 'amber', 'white'}), 'hands': (True, bool), 'motion': ('normal', {'calm', 'normal', 'lively'}),
+    'hat': ('none', {'none', 'santa', 'beanie', 'crown', 'wizard', 'chef', 'cowboy', 'party', 'cap', 'grad', 'frog'}), 'stickers': ('', re.compile(r'(?:[a-z]{2,12},[lrabhs],-?\d{1,3},-?\d{1,3},\d{2,3},-?\d{1,3}(?:;(?!$)|$)){0,24}')),
     'text': ('normal', {'small', 'normal', 'large', 'huge'}), 'captions': (True, bool), 'screen': (True, bool), 'doze': (4, {0, 2, 4, 10, 30}),
     'stay': (24, {1, 24, 168}),
 }
@@ -45,6 +47,8 @@ class Settings:
             return isinstance(value, bool)
         if isinstance(rule, tuple):
             return type(value) is int and rule[0] <= value <= rule[1]
+        if isinstance(rule, re.Pattern):
+            return isinstance(value, str) and rule.fullmatch(value) is not None
         if isinstance(rule, int):
             return isinstance(value, str) and len(value) <= rule
         return type(value) in (int, str) and value in rule

@@ -55,6 +55,17 @@ body[data-pin] :is(#addr,#why,#load,#note,#acts,#dock){display:none}
 #acts button:active{transform:scale(.97)}
 #acts button[hidden]{display:none}
 
+/* 새 버전 */
+#renew{order:5;position:relative;overflow:hidden;display:flex;align-items:center;gap:9px;height:46px;padding:0 22px 0 17px;border-radius:23px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--ac);color:var(--on);transition:transform .3s var(--spring),background .3s;animation:rise .6s var(--ease) backwards}
+#renew[hidden],body[data-pin] #renew,:is([data-step=boot],[data-step=bye]) #renew{display:none}
+#renew:active{transform:scale(.96)}
+#renew>*{position:relative}
+#renew svg{width:21px;height:21px;stroke-width:2.2}
+#renew i{position:absolute;inset:0;background:var(--ac);transform:translateX(calc(var(--v,0)*100% - 100%));transition:transform .3s ease-out}
+#renew.busy{background:var(--ink);cursor:default;color:#fff}
+#renew.busy svg{animation:drop 1s ease-in-out infinite alternate}
+@keyframes drop{from{transform:translateY(-2px)}to{transform:translateY(2px)}}
+
 /* 아래 버튼 */
 #dock{order:6;display:flex;gap:3px;padding:6px;border-radius:29px;background:rgba(var(--p),.17);margin-top:8px;transition:opacity .3s}
 :is([data-step=boot],[data-step=bye]) #dock{opacity:0;pointer-events:none}

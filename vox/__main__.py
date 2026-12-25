@@ -263,7 +263,7 @@ async def main():
     memory = Memory(HOME / 'memory.db')
     speech, brain = Speech(settings), Brain(desktop, memory, engine.url, settings)
     gate = Gate(settings, HOME, tell)
-    talk = Talk(speech, brain, Library(engine, HOME, settings), settings, gate)
+    talk = Talk(speech, brain, Library(engine, HOME, settings), settings, gate, HOME)
     speech.load(log, HOME)
 
     async def warm():
@@ -281,14 +281,14 @@ async def main():
         """귀, 목소리, 머리가 준비되는 대로 창에 알린다."""
         last = None
         while True:
-            now = {**talk.ready(), 'lang': settings['lang'], 'eyes': settings['eyes']}
+            now = {**talk.ready(), 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers']}
             if now != last:
                 last = now
                 tell('ready', **now)
             await asyncio.sleep(.5)
 
     done = asyncio.Event()
-    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report())]
+    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.mail.run())]
     door = None
     if LOCAL:
         runner = await serve(App(gate, talk, [f'127.0.0.1:{net.PORT}', f'localhost:{net.PORT}'], 'http').build())

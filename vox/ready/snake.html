@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Snake|뱀 게임}}</title>
+<style>
+:root{--bg:#0c1f17;--card:#123024;--text:#f0fff6;--dim:#8fb8a3;--accent:#ffd166;--ink:#2b2000}
+body{background:var(--bg);color:var(--text);padding:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{height:100dvh;max-width:480px;margin:0 auto;padding:14px 16px 16px;display:grid;grid-template-rows:auto 1fr;gap:12px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:22px;margin:0;flex:1}
+.num{background:var(--card);border-radius:14px;padding:6px 12px;text-align:center;min-width:64px;font-weight:700;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+.stage{position:relative;min-height:0;touch-action:none}
+canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;border-radius:20px;background:var(--card);touch-action:none}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(12,31,23,.84);border-radius:20px;text-align:center}
+#over b{font-size:30px}
+#over span{color:var(--dim)}
+[hidden]{display:none!important}
+button{background:var(--accent);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Snake|뱀 게임}}</h1><div class="num"><small>{{Score|점수}}</small><span id="score">0</span></div><div class="num"><small>{{Best|최고}}</small><span id="best">0</span></div></header>
+<div class="stage" id="stage"><canvas id="c"></canvas><div id="over"><b id="say">{{Snake|뱀 게임}}</b><span id="how">{{Swipe to turn.|밀어서 방향을 바꿔.}}</span><button id="start">{{Start|시작}}</button></div></div>
+</main>
+<script>
+// easy to change
+const COLS = 15, ROWS = 19;
+const SPEED = 170;            // milliseconds for one step (bigger = slower)
+const FASTER = 0.985;         // every bite multiplies the wait by this
+const WALLS_KILL = true;      // false: the snake comes out on the other side
+const SNAKE_COLOR = '#4be38f';
+const HEAD_COLOR = '#b9ffd6';
+const FOOD = '🍎';
+
+const $ = id => document.getElementById(id), canvas = $('c'), g = canvas.getContext('2d'), KEY = 'snake-best', S = 40;
+canvas.width = COLS * S; canvas.height = ROWS * S;
+let snake, way, turns, food, score = 0, playing = false, wait = SPEED, passed = 0, last = 0, best = +localStorage.getItem(KEY) || 0;
+
+function reset() {
+  const y = Math.floor(ROWS / 2); snake = [4, 3, 2].map(x => ({ x, y })); way = { x: 1, y: 0 }; turns = []; score = 0; wait = SPEED; passed = 0; putFood(); show();
+}
+function putFood() { do food = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) }; while (snake.some(p => p.x === food.x && p.y === food.y)); }
+function show() { if (score > best) { best = score; localStorage.setItem(KEY, best); } $('score').textContent = score; $('best').textContent = best; }
+function turn(x, y) { // remembers two quick turns, and never turns straight back
+  const now = turns[turns.length - 1] || way; if (now.x === -x && now.y === -y || now.x === x && now.y === y || turns.length > 1) return;
+  turns.push({ x, y });
+}
+function step() {
+  way = turns.shift() || way;
+  const head = { x: snake[0].x + way.x, y: snake[0].y + way.y };
+  if (!WALLS_KILL) { head.x = (head.x + COLS) % COLS; head.y = (head.y + ROWS) % ROWS; }
+  const eats = head.x === food.x && head.y === food.y, body = eats ? snake : snake.slice(0, -1);
+  if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS || body.some(p => p.x === head.x && p.y === head.y)) return gameOver();
+  snake = [head, ...body];
+  if (eats) { score++; wait *= FASTER; show(); if (snake.length < COLS * ROWS) putFood(); }
+}
+function gameOver() { playing = false; $('say').textContent = '{{Game over!|게임 끝!}}'; $('how').textContent = '{{Score|점수}} ' + score; $('start').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; }
+function paint() {
+  g.clearRect(0, 0, canvas.width, canvas.height); g.fillStyle = 'rgba(255,255,255,.035)';
+  for (let y = 0; y < ROWS; y++) for (let x = y % 2; x < COLS; x += 2) g.fillRect(x * S, y * S, S, S);
+  g.font = S * 0.8 + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(FOOD, (food.x + 0.5) * S, (food.y + 0.55) * S);
+  snake.forEach((p, i) => { g.fillStyle = i ? SNAKE_COLOR : HEAD_COLOR; g.beginPath(); g.roundRect(p.x * S + 2, p.y * S + 2, S - 4, S - 4, i ? 11 : 15); g.fill(); });
+  const h = snake[0]; g.fillStyle = '#0c1f17';
+  for (const side of [-1, 1]) { g.beginPath(); g.arc((h.x + 0.5 + way.x * 0.16 + way.y * side * 0.2) * S, (h.y + 0.5 + way.y * 0.16 + way.x * side * 0.2) * S, S * 0.085, 0, 7); g.fill(); }
+}
+function frame(now) { if (playing) { passed += Math.min(now - last, 100); while (playing && passed > wait) { passed -= wait; step(); } } last = now; paint(); requestAnimationFrame(frame); }
+let from = null;
+$('stage').addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', e => {
+  if (!from) return;
+  const x = e.clientX - from.x, y = e.clientY - from.y; if (Math.max(Math.abs(x), Math.abs(y)) < 22) return;
+  from = { x: e.clientX, y: e.clientY }; if (Math.abs(x) > Math.abs(y)) turn(Math.sign(x), 0); else turn(0, Math.sign(y));
+});
+addEventListener('pointerup', () => { from = null; });
+addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); turn(...d); } });
+$('start').onclick = () => { reset(); playing = true; $('over').hidden = true; };
+reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

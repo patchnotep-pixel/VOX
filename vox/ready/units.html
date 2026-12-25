@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Unit Converter|단위 변환기}}</title>
+<style>
+:root{--bg:#eef3fb;--card:#fff;--text:#14213d;--dim:#6b7894;--accent:#4361ee;--ink:#fff}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0}
+#kinds{display:flex;flex-wrap:wrap;gap:8px}
+#kinds button{background:var(--card);color:var(--text);min-height:44px;padding:0 16px}
+#kinds .on{background:var(--accent);color:var(--ink)}
+.box{background:var(--card);border-radius:22px;padding:14px 16px;display:grid;gap:6px}
+.box input{width:100%;border:0;padding:0;background:none;color:var(--text);font-size:38px;font-weight:750;outline:none}
+.box select{width:100%;border:0;background:var(--bg);color:var(--text)}
+#swap{justify-self:center;background:var(--accent);color:var(--ink);width:56px;padding:0;font-size:22px}
+#words{margin:0;color:var(--dim);text-align:center}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}#kinds{gap:6px}#kinds button{min-height:40px;padding:0 11px;font-size:15px}.box{padding:8px 14px;gap:2px;border-radius:18px}.box input{font-size:28px;min-height:38px}.box select{min-height:42px;padding:6px 12px}#swap{min-height:40px}#words{font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Unit Converter|단위 변환기}}</h1>
+<div id="kinds"></div>
+<div class="box"><input id="a" type="number" inputmode="decimal" aria-label="{{From|바꿀 값}}"><select id="from" aria-label="{{From unit|바꿀 단위}}"></select></div>
+<button id="swap" aria-label="{{Swap|서로 바꾸기}}">⇅</button>
+<div class="box"><input id="b" type="number" inputmode="decimal" aria-label="{{To|바뀐 값}}"><select id="to" aria-label="{{To unit|바뀐 단위}}"></select></div>
+<p id="words"></p>
+</main>
+<script>
+// easy to change. every number says how many of the first unit one of that unit is
+const KINDS = {
+  '{{Length|길이}}': { '{{Kilometers (km)|킬로미터 (km)}}': 1000, '{{Miles (mi)|마일 (mi)}}': 1609.344, '{{Meters (m)|미터 (m)}}': 1, '{{Centimeters (cm)|센티미터 (cm)}}': 0.01, '{{Millimeters (mm)|밀리미터 (mm)}}': 0.001, '{{Feet (ft)|피트 (ft)}}': 0.3048, '{{Inches (in)|인치 (in)}}': 0.0254, '{{Yards (yd)|야드 (yd)}}': 0.9144 },
+  '{{Weight|무게}}': { '{{Kilograms (kg)|킬로그램 (kg)}}': 1, '{{Pounds (lb)|파운드 (lb)}}': 0.45359237, '{{Grams (g)|그램 (g)}}': 0.001, '{{Ounces (oz)|온스 (oz)}}': 0.028349523125, '{{Tonnes (t)|톤 (t)}}': 1000 },
+  '{{Volume|부피}}': { '{{Liters (L)|리터 (L)}}': 1, '{{Milliliters (mL)|밀리리터 (mL)}}': 0.001, '{{US cups|미국 컵}}': 0.2365882365, '{{US gallons|미국 갤런}}': 3.785411784, '{{US fluid ounces|미국 액량 온스}}': 0.0295735295625 },
+  '{{Area|넓이}}': { '{{Square meters (m²)|제곱미터 (m²)}}': 1, {{'Square feet (ft²)': 0.09290304, 'Acres': 4046.8564224, 'Hectares (ha)': 10000|'평': 400 / 121, '제곱피트 (ft²)': 0.09290304, '헥타르 (ha)': 10000}} },
+  '{{Temperature|온도}}': { '{{Celsius (°C)|섭씨 (°C)}}': [c => c, c => c], '{{Fahrenheit (°F)|화씨 (°F)}}': [f => (f - 32) / 1.8, c => c * 1.8 + 32], '{{Kelvin (K)|켈빈 (K)}}': [k => k - 273.15, c => c + 273.15] },   // to Celsius, from Celsius
+};
+
+const $ = id => document.getElementById(id), names = Object.keys(KINDS);
+let kind = names.includes(localStorage.getItem('units')) ? localStorage.getItem('units') : names[0], typed = 'a';
+
+function convert(n, from, to) { const u = KINDS[kind], a = u[from], b = u[to]; return Array.isArray(a) ? b[1](a[0](n)) : n * a / b; }
+const neat = n => String(+n.toPrecision(7));
+function show() {                   // the box you typed in stays as it is, the other one follows
+  const [src, out, from, to] = typed === 'a' ? ['a', 'b', 'from', 'to'] : ['b', 'a', 'to', 'from'], n = parseFloat($(src).value);
+  $(out).value = isNaN(n) ? '' : neat(convert(n, $(from).value, $(to).value)); $('words').textContent = `1 ${$('from').value} = ${neat(convert(1, $('from').value, $('to').value))} ${$('to').value}`;
+}
+function choose(name) {
+  kind = name; localStorage.setItem('units', name); const all = Object.keys(KINDS[name]);
+  for (const id of ['from', 'to']) $(id).replaceChildren(...all.map(u => new Option(u, u))); $('to').value = all[1]; $('a').value = 1; typed = 'a';
+  [...$('kinds').children].forEach(b => b.classList.toggle('on', b.textContent === name)); show();
+}
+for (const name of names) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => choose(name); $('kinds').append(b); }
+$('a').oninput = () => { typed = 'a'; show(); }; $('b').oninput = () => { typed = 'b'; show(); };
+$('from').onchange = $('to').onchange = () => { typed = 'a'; show(); };
+$('swap').onclick = () => { const u = $('from').value; $('from').value = $('to').value; $('to').value = u; typed = 'a'; show(); };
+choose(kind);
+</script>
+</body>
+</html>

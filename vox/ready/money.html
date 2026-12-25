@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Money Diary|용돈 기입장}}</title>
+<style>
+:root{--bg:#f3f7f2;--card:#fff;--text:#1d2b22;--dim:#6f8276;--accent:#1f9d61;--ink:#fff;--in:#1f9d61;--out:#e0523f}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:460px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0}
+#sum{background:var(--accent);color:var(--ink);border-radius:26px;padding:20px;display:grid;gap:2px}
+#left{font-size:42px;line-height:1.15;letter-spacing:-.03em;overflow-wrap:anywhere}
+.two{display:flex;flex-wrap:wrap;gap:4px 18px;opacity:.9}
+form{background:var(--card);border-radius:24px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+form input{width:100%;background:var(--bg);border:0;color:var(--text)}
+form button{background:var(--accent);color:var(--ink)}
+.pick button{background:var(--bg);color:var(--dim)}
+.pick .in{background:var(--in);color:#fff}
+.pick .out{background:var(--out);color:#fff}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#list li{background:var(--card);border-radius:18px;padding:8px 6px 8px 16px;display:flex;align-items:center;gap:8px}
+#list div{flex:1;min-width:0;overflow-wrap:anywhere}
+#list small{display:block;color:var(--dim)}
+#list b{white-space:nowrap;color:var(--in)}
+#list .out b{color:var(--out)}
+#list button{background:none;color:var(--dim);width:44px;padding:0;min-height:44px}
+#none{color:var(--dim);text-align:center;margin:8px 0}
+[hidden]{display:none!important}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}#sum{padding:10px 16px;border-radius:20px;font-size:15px}#left{font-size:30px}form{padding:10px;gap:8px;border-radius:20px}.pick button{min-height:42px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Money Diary|용돈 기입장}}</h1>
+<div id="sum"><span>{{Money left|남은 돈}}</span><b id="left"></b><div class="two"><span id="got"></span><span id="spent"></span></div></div>
+<form id="form">
+<div class="row pick"><button type="button" id="out">{{Spent|지출}}</button><button type="button" id="in">{{Got|수입}}</button></div>
+<div class="row"><input id="amount" type="number" inputmode="decimal" min="0" step="any" placeholder="{{Amount|금액}}" aria-label="{{Amount|금액}}"><input id="note" type="text" maxlength="60" placeholder="{{What for?|어디에?}}" aria-label="{{What for?|내용}}"></div>
+<button id="add">{{Add|추가}}</button>
+</form>
+<p id="none">{{Nothing written down yet.|아직 적은 게 없어.}}</p>
+<ul id="list"></ul>
+</main>
+<script>
+// easy to change
+const money = n => {{(n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })|n.toLocaleString('ko-KR') + '원'}};
+const DATE = { month: 'short', day: 'numeric' }, LANGUAGE = '{{en-US|ko-KR}}';
+
+const $ = id => document.getElementById(id);
+let items = JSON.parse(localStorage.getItem('money') || '[]'), kind = 'out';     // { kind: 'in' or 'out', amount, note, at }
+
+function show() {
+  const sum = k => Math.round(items.filter(x => x.kind === k).reduce((n, x) => n + x.amount, 0) * 100) / 100, got = sum('in'), spent = sum('out');
+  $('left').textContent = money(Math.round((got - spent) * 100) / 100); $('got').textContent = `{{Got|수입}} ${money(got)}`; $('spent').textContent = `{{Spent|지출}} ${money(spent)}`;
+  $('in').className = kind === 'in' ? 'in' : ''; $('out').className = kind === 'out' ? 'out' : ''; $('none').hidden = items.length > 0;
+  $('list').replaceChildren(...[...items].reverse().map(x => {
+    const li = document.createElement('li'), box = document.createElement('div'), day = document.createElement('small'), b = document.createElement('b'), del = document.createElement('button');
+    li.className = x.kind; box.textContent = x.note || (x.kind === 'in' ? '{{Got|수입}}' : '{{Spent|지출}}'); day.textContent = new Date(x.at).toLocaleDateString(LANGUAGE, DATE); box.append(day);
+    b.textContent = (x.kind === 'in' ? '+' : '−') + money(x.amount); del.textContent = '✕'; del.setAttribute('aria-label', '{{Delete|지우기}}'); del.onclick = () => { items = items.filter(y => y !== x); show(); }; li.append(box, b, del); return li;
+  }));
+  localStorage.setItem('money', JSON.stringify(items));
+}
+$('in').onclick = () => { kind = 'in'; show(); }; $('out').onclick = () => { kind = 'out'; show(); };
+$('form').onsubmit = e => {
+  e.preventDefault(); const amount = parseFloat($('amount').value); if (!(amount > 0)) { $('amount').focus(); return; }
+  items.push({ kind, amount, note: $('note').value.trim(), at: Date.now() }); $('amount').value = $('note').value = ''; show();
+};
+show();
+</script>
+</body>
+</html>

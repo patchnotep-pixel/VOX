@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Pick for Me|골라 줘}}</title>
+<style>
+:root{--bg:#fff3e2;--card:#fff;--text:#3a2414;--dim:#9a7d66;--accent:#ff6b35;--ink:#fff}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0;text-align:center}
+#result{background:var(--card);border-radius:28px;min-height:150px;padding:20px;display:grid;place-items:center;text-align:center;font-size:36px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+#result.done{animation:pop .4s;box-shadow:inset 0 0 0 4px var(--accent)}
+@keyframes pop{40%{transform:scale(1.06)}}
+#pick{background:var(--accent);color:var(--ink);min-height:60px;font-size:20px}
+form{display:flex;gap:8px}
+#name{flex:1;min-width:0;background:var(--card);border:0;color:var(--text)}
+form button{background:var(--text);color:var(--bg)}
+#list{display:flex;flex-wrap:wrap;gap:8px}
+#list span{background:var(--card);border-radius:16px;padding-left:14px;display:flex;align-items:center;overflow-wrap:anywhere}
+#list button{background:none;color:var(--dim);width:44px;min-height:44px;padding:0}
+#words{margin:0;color:var(--dim)}
+button:disabled{opacity:.45}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Pick for Me|골라 줘}}</h1>
+<div id="result"></div>
+<button id="pick">{{Pick one|골라 줘!}}</button>
+<form id="form"><input id="name" type="text" maxlength="40" placeholder="{{Add a choice|추가할 것}}" aria-label="{{A new choice|추가할 것}}"><button>{{Add|추가}}</button></form>
+<p id="words"></p>
+<div id="list"></div>
+</main>
+<script>
+// easy to change: what it chooses from at first. you can add and remove more in the app
+const CHOICES = [{{'Pizza', 'Sushi', 'Tacos', 'Burger', 'Ramen', 'Salad', 'Pasta', 'Curry'|'김치찌개', '비빔밥', '돈가스', '떡볶이', '초밥', '짜장면', '햄버거', '쌀국수'}}];
+const HELLO = '{{What will it be?|뭐가 나올까?}}';
+const SPIN_TIME = 1300;             // in milliseconds
+
+const $ = id => document.getElementById(id);
+let items = JSON.parse(localStorage.getItem('choices') || 'null') || [...CHOICES], busy = false, last = '';
+
+function show() {
+  $('list').replaceChildren(...items.map(x => { const s = document.createElement('span'), b = document.createElement('button'); s.textContent = x; b.textContent = '✕'; b.setAttribute('aria-label', '{{Remove|빼기}} ' + x); b.onclick = () => { if (busy) return; items = items.filter(y => y !== x); show(); }; s.append(b); return s; }));
+  $('words').textContent = items.length ? `{{${items.length} choices|${items.length}개 중에서 골라}}` : '{{Add something first.|먼저 하나 추가해 줘.}}'; $('pick').disabled = !items.length || busy; localStorage.setItem('choices', JSON.stringify(items));
+}
+$('pick').onclick = () => {
+  if (busy || !items.length) return; busy = true; show(); $('result').className = ''; const others = items.length > 1 ? items.filter(x => x !== last) : items, end = performance.now() + SPIN_TIME; let wait = 50, i = 0;
+  (function spin() {
+    if (performance.now() < end) { $('result').textContent = items[i++ % items.length]; wait *= 1.13; setTimeout(spin, wait); return; }
+    last = others[Math.floor(Math.random() * others.length)]; $('result').textContent = last; $('result').className = 'done'; busy = false; show();
+  })();
+};
+$('form').onsubmit = e => { e.preventDefault(); const text = $('name').value.trim(); $('name').value = ''; if (text && !items.includes(text) && !busy) { items.push(text); show(); } };
+$('result').textContent = HELLO; show();
+</script>
+</body>
+</html>

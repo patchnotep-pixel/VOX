@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Tetris|테트리스}}</title>
+<style>
+:root{--bg:#0e1128;--card:#1a1f40;--text:#f3f5ff;--dim:#99a3cc;--accent:#7c9cff;--ink:#0a0e24}
+body{background:var(--bg);color:var(--text);padding:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{height:100dvh;max-width:480px;margin:0 auto;padding:14px 16px 16px;display:grid;grid-template-rows:auto 1fr auto;gap:12px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:22px;margin:0;flex:1}
+.num{background:var(--card);border-radius:14px;padding:6px 12px;text-align:center;min-width:64px;font-weight:700;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+.stage{position:relative;min-height:0;display:flex;justify-content:center;gap:10px}
+#board{height:100%;border-radius:14px;background:var(--card);touch-action:none}
+#next{width:64px;height:64px;border-radius:14px;background:var(--card);flex:none}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(14,17,40,.78);border-radius:14px;text-align:center}
+#over b{font-size:30px}
+#over span{color:var(--dim);max-width:260px}
+[hidden]{display:none!important}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{background:var(--accent);color:var(--ink)}
+.keys button{background:var(--card);color:var(--text);font-size:22px;min-height:54px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Tetris|테트리스}}</h1><div class="num"><small>{{Score|점수}}</small><span id="score">0</span></div><div class="num"><small>{{Best|최고}}</small><span id="best">0</span></div><div class="num"><small>{{Level|레벨}}</small><span id="level">1</span></div></header>
+<div class="stage"><canvas id="board" width="300" height="600"></canvas><canvas id="next" width="128" height="128"></canvas>
+<div id="over"><b id="say">{{Tetris|테트리스}}</b><span id="how">{{Drag to move, tap to turn, flick down to drop.|옆으로 밀면 움직이고, 톡 누르면 돌고, 아래로 휙 내리면 떨어져.}}</span><button id="start">{{Start|시작}}</button></div></div>
+<div class="keys"><button id="left" aria-label="{{Left|왼쪽}}">◀</button><button id="turn" aria-label="{{Turn|돌리기}}">⟳</button><button id="right" aria-label="{{Right|오른쪽}}">▶</button><button id="drop" aria-label="{{Drop|떨어뜨리기}}">⤓</button></div>
+</main>
+<script>
+// easy to change
+const COLS = 10, ROWS = 20;
+const SPEED = 800;        // milliseconds a block waits before it falls one row (bigger = slower)
+const FASTER = 0.85;      // every level multiplies the wait by this
+const LINES_PER_LEVEL = 10;
+const POINTS = [0, 100, 300, 500, 800]; // for clearing 1, 2, 3 or 4 lines at once
+const COLORS = { I: '#4fd8ff', O: '#ffd54f', T: '#b98bff', S: '#6ee7a0', Z: '#ff7d93', J: '#6f9bff', L: '#ffab5e' };
+
+const SHAPES = { I: ['....', 'xxxx', '....', '....'], O: ['xx', 'xx'], T: ['.x.', 'xxx', '...'], S: ['.xx', 'xx.', '...'], Z: ['xx.', '.xx', '...'], J: ['x..', 'xxx', '...'], L: ['..x', 'xxx', '...'] };
+const $ = id => document.getElementById(id), KEY = 'tetris-best', S = 30;
+const board = $('board').getContext('2d'), nextBox = $('next').getContext('2d');
+let grid, piece, next, bag = [], score = 0, lines = 0, level = 1, playing = false, wait = 0, last = 0, best = +localStorage.getItem(KEY) || 0;
+
+function draw7() { // every seven blocks hold each shape once
+  if (!bag.length) bag = Object.keys(SHAPES).sort(() => Math.random() - 0.5);
+  const kind = bag.pop();
+  return { kind, cells: SHAPES[kind].map(r => [...r].map(c => c === 'x')), x: 0, y: 0 };
+}
+function hits(p, dx, dy, cells = p.cells) {
+  return cells.some((row, y) => row.some((on, x) => on && (p.x + x + dx < 0 || p.x + x + dx >= COLS || p.y + y + dy >= ROWS || (grid[p.y + y + dy] || [])[p.x + x + dx])));
+}
+function spawn() {
+  piece = next || draw7(); next = draw7();
+  piece.x = Math.floor((COLS - piece.cells[0].length) / 2); piece.y = piece.kind === 'I' ? -1 : 0;
+  if (hits(piece, 0, 0)) gameOver();
+}
+function reset() {
+  grid = Array.from({ length: ROWS }, () => Array(COLS).fill('')); bag = []; next = null; score = lines = wait = 0; level = 1; spawn(); show();
+}
+function move(dx) { if (playing && !hits(piece, dx, 0)) piece.x += dx; }
+function turn() {
+  if (!playing) return;
+  const c = piece.cells, r = c.map((_, y) => c.map((_, x) => c[c.length - 1 - x][y]));
+  for (const dx of [0, -1, 1, -2, 2]) if (!hits(piece, dx, 0, r)) { piece.cells = r; piece.x += dx; return; }
+}
+function fall() {
+  if (!hits(piece, 0, 1)) { piece.y++; return true; }
+  land(); return false;
+}
+function drop() { if (!playing) return; while (!hits(piece, 0, 1)) { piece.y++; score += 2; } land(); }
+function land() {
+  piece.cells.forEach((row, y) => row.forEach((on, x) => { if (on && grid[piece.y + y]) grid[piece.y + y][piece.x + x] = piece.kind; }));
+  const left = grid.filter(r => r.some(c => !c)), full = ROWS - left.length;
+  grid = [...Array.from({ length: full }, () => Array(COLS).fill('')), ...left];
+  lines += full; score += POINTS[full] * level; level = 1 + Math.floor(lines / LINES_PER_LEVEL); wait = 0; spawn(); show();
+}
+function show() {
+  if (score > best) { best = score; localStorage.setItem(KEY, best); }
+  $('score').textContent = score; $('best').textContent = best; $('level').textContent = level;
+}
+function cell(g, x, y, color, size, alpha = 1) {
+  g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); g.roundRect(x * size + 1, y * size + 1, size - 2, size - 2, size * 0.2); g.fill();
+  g.globalAlpha = alpha * 0.25; g.fillStyle = '#fff'; g.fillRect(x * size + 4, y * size + 3, size - 8, 3); g.globalAlpha = 1;
+}
+function paint() {
+  board.clearRect(0, 0, 300, 600); board.fillStyle = 'rgba(255,255,255,.035)';
+  for (let x = 0; x < COLS; x += 2) board.fillRect(x * S, 0, S, ROWS * S);
+  grid.forEach((row, y) => row.forEach((k, x) => k && cell(board, x, y, COLORS[k], S)));
+  let down = 0; while (!hits(piece, 0, down + 1)) down++;
+  piece.cells.forEach((row, y) => row.forEach((on, x) => { if (on) { cell(board, piece.x + x, piece.y + y + down, COLORS[piece.kind], S, 0.2); cell(board, piece.x + x, piece.y + y, COLORS[piece.kind], S); } }));
+  nextBox.clearRect(0, 0, 128, 128); const n = next.cells.length, off = (128 / 26 - n) / 2;
+  next.cells.forEach((row, y) => row.forEach((on, x) => on && cell(nextBox, x + off, y + off + (n === 3 ? 0.5 : 0), COLORS[next.kind], 26)));
+}
+function frame(now) {
+  if (playing) { wait += Math.min(now - last, 100); if (wait > SPEED * FASTER ** (level - 1)) { wait = 0; fall(); } }
+  last = now; paint(); requestAnimationFrame(frame);
+}
+function gameOver() { playing = false; show(); $('say').textContent = '{{Game over!|게임 끝!}}'; $('how').textContent = '{{Score|점수}} ' + score; $('start').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; }
+$('start').onclick = () => { reset(); playing = true; $('over').hidden = true; };
+$('left').onclick = () => move(-1); $('right').onclick = () => move(1); $('turn').onclick = turn; $('drop').onclick = drop;
+let from = null;
+$('board').addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, t: e.timeStamp, y0: e.clientY, moved: false }; $('board').setPointerCapture(e.pointerId); });
+$('board').addEventListener('pointermove', e => {
+  if (!from || !playing) return;
+  const w = $('board').clientWidth / COLS;
+  while (Math.abs(e.clientX - from.x) > w) { const d = Math.sign(e.clientX - from.x); move(d); from.x += d * w; from.moved = true; }
+  while (e.clientY - from.y > w) { from.y += w; from.moved = true; if (e.timeStamp - from.t > 180 && !fall()) { from = null; return; } }
+});
+$('board').addEventListener('pointerup', e => {
+  if (!from) return;
+  if (!from.moved) turn(); else if (e.clientY - from.y0 > 60 && e.timeStamp - from.t < 220) drop();
+  from = null;
+});
+addEventListener('keydown', e => {
+  const f = { ArrowLeft: () => move(-1), ArrowRight: () => move(1), ArrowUp: turn, ArrowDown: () => playing && fall(), ' ': drop }[e.key];
+  if (f && playing) { e.preventDefault(); f(); }
+});
+reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

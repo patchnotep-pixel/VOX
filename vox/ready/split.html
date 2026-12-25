@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Split the Bill|더치페이 계산기}}</title>
+<style>
+:root{--bg:#0f2a24;--card:#17392f;--text:#f2fff9;--dim:#9cc4b5;--accent:#ffcf5c;--ink:#2b1f00}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0}
+.box{background:var(--card);border-radius:22px;padding:14px 18px;display:grid;gap:8px}
+.box label,.dim{color:var(--dim)}
+#total{width:100%;border:0;background:none;color:var(--text);font-size:38px;font-weight:750;padding:0;outline:none}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.row button{padding:0 4px;background:var(--bg);color:var(--text)}
+.row button.on{background:var(--accent);color:var(--ink)}
+.row b{text-align:center;font-size:26px}
+#people{font-variant-numeric:tabular-nums}
+#result{background:var(--accent);color:var(--ink);text-align:center;border-radius:26px;padding:22px 16px;display:grid;gap:4px}
+#each{font-size:44px;line-height:1.1;letter-spacing:-.03em;overflow-wrap:anywhere}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}.box{padding:8px 14px;gap:4px;border-radius:18px;font-size:15px}#total{font-size:26px;min-height:36px}.row button{min-height:42px}#result{padding:8px 14px;gap:0;border-radius:18px;font-size:15px}#each{font-size:30px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Split the Bill|더치페이 계산기}}</h1>
+<div class="box"><label for="total">{{The bill|전체 금액}}</label><input id="total" type="number" inputmode="decimal" min="0" placeholder="0"></div>
+<div class="box"><span class="dim">{{People|사람 수}}</span><div class="row"><button id="less" aria-label="{{One less|한 명 빼기}}">−</button><b id="people"></b><button id="more" aria-label="{{One more|한 명 더하기}}">+</button></div></div>
+<div class="box"><span class="dim">{{Tip|팁}}</span><div class="row" id="tips"></div></div>
+<div id="result"><span>{{Each person pays|한 사람당}}</span><b id="each"></b><span id="all"></span></div>
+</main>
+<script>
+// easy to change
+const TIPS = {{[0, 10, 15, 20]|[0, 5, 10, 15]}};   // the tip buttons, in percent
+const FIRST_TIP = {{15|0}}, FIRST_PEOPLE = 2, MOST_PEOPLE = 50;
+const money = n => {{'$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })|Math.round(n).toLocaleString('ko-KR') + '원'}};
+
+const $ = id => document.getElementById(id), KEY = 'split';
+let now = { total: '', people: FIRST_PEOPLE, tip: FIRST_TIP, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+
+function show() {
+  const bill = Math.max(0, parseFloat(now.total) || 0), tip = bill * now.tip / 100, all = bill + tip;
+  $('people').textContent = now.people; $('each').textContent = money(all / now.people);
+  $('all').textContent = now.tip ? `{{Total ${money(all)}, with a ${money(tip)} tip|팁 ${money(tip)} 넣어서 모두 ${money(all)}}}` : `{{Total|모두}} ${money(all)}`;
+  [...$('tips').children].forEach((b, i) => b.classList.toggle('on', TIPS[i] === now.tip));
+  localStorage.setItem(KEY, JSON.stringify(now));
+}
+for (const tip of TIPS) { const b = document.createElement('button'); b.textContent = tip + '%'; b.onclick = () => { now.tip = tip; show(); }; $('tips').append(b); }
+$('total').value = now.total;
+$('total').oninput = () => { now.total = $('total').value; show(); };
+$('less').onclick = () => { now.people = Math.max(1, now.people - 1); show(); };
+$('more').onclick = () => { now.people = Math.min(MOST_PEOPLE, now.people + 1); show(); };
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Habit Tracker|습관 트래커}}</title>
+<style>
+:root{--bg:#f2f7f2;--card:#ffffff;--text:#17251c;--dim:#718577;--accent:#1f9d61;--ink:#ffffff;--soft:#e0ece2}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:480px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0}
+.top{display:flex;align-items:center;gap:16px;background:var(--card);border-radius:22px;padding:16px 18px}
+.ring{width:72px;height:72px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9;stroke:var(--soft)}
+.ring .on{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset .3s}
+.top b{font-size:22px;display:block}
+.top span,.streak{color:var(--dim)}
+.habit{background:var(--card);border-radius:22px;padding:14px 16px 16px;display:grid;gap:12px}
+.head{display:flex;align-items:center;gap:10px}
+.head b{flex:1;min-width:0;overflow-wrap:anywhere}
+.streak{font-size:15px;white-space:nowrap}
+.head button{background:none;color:var(--dim);padding:0 8px;min-height:40px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.days button{min-height:52px;padding:0;border-radius:14px;background:var(--soft);color:var(--dim);font-size:13px;line-height:1.25}
+.days button.on{background:var(--accent);color:var(--ink)}
+.days button.today{outline:2px solid var(--accent);outline-offset:2px}
+form{display:flex;gap:10px}
+form input{flex:1;min-width:0;background:var(--card);color:var(--text);border:0}
+form button{background:var(--accent);color:var(--ink)}
+#none{text-align:center;color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Habit Tracker|습관 트래커}}</h1>
+<div class="top"><svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="on" id="ring" cx="40" cy="40" r="34" stroke-dasharray="213.6" stroke-dashoffset="213.6"/></svg><div><b id="today"></b><span id="date"></span></div></div>
+<div id="list" style="display:grid;gap:12px"></div>
+<p id="none">{{Add a habit to start.|습관을 하나 추가해 봐.}}</p>
+<form id="form"><input id="new" placeholder="{{New habit|새 습관}}" maxlength="40" autocomplete="off"><button>{{Add|추가}}</button></form>
+</main>
+<script>
+// easy to change: the habits that are there the first time
+const HABITS = ['💧 {{Drink water|물 마시기}}', '🏃 {{Exercise|운동하기}}'];
+const DAY_NAMES = '{{S,M,T,W,T,F,S|일,월,화,수,목,금,토}}'.split(',');
+
+const $ = id => document.getElementById(id), KEY = 'habits';
+let habits = JSON.parse(localStorage.getItem(KEY) || 'null') || HABITS.map(name => ({ name, days: {} }));
+
+const day = back => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - back); return d; };
+const mark = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+function streak(h) { let n = 0, back = h.days[mark(day(0))] ? 0 : 1; while (h.days[mark(day(back))]) { n++; back++; } return n; }
+function save() { localStorage.setItem(KEY, JSON.stringify(habits)); show(); }
+function show() {
+  const done = habits.filter(h => h.days[mark(day(0))]).length, part = habits.length ? done / habits.length : 0;
+  $('ring').style.strokeDashoffset = 213.6 * (1 - part);
+  $('today').textContent = habits.length && part === 1 ? '{{All done today!|오늘 다 했어!}} 🎉' : `{{Today: ${done} of ${habits.length}|오늘 ${habits.length}개 중 ${done}개}}`;
+  $('date').textContent = new Date().toLocaleDateString('{{en|ko}}', { month: 'long', day: 'numeric', weekday: 'long' });
+  $('none').hidden = habits.length > 0;
+  $('list').replaceChildren(...habits.map(card));
+}
+function card(h) {
+  const box = document.createElement('section'), head = document.createElement('div'), days = document.createElement('div');
+  const name = document.createElement('b'), fire = document.createElement('span'), del = document.createElement('button');
+  box.className = 'habit'; head.className = 'head'; days.className = 'days'; fire.className = 'streak';
+  name.textContent = h.name; fire.textContent = `🔥 {{${streak(h)} in a row|${streak(h)}일 연속}}`; del.textContent = '✕'; del.setAttribute('aria-label', '{{Delete|지우기}}');
+  del.onclick = () => { if (del.dataset.sure) { habits = habits.filter(x => x !== h); save(); } else { del.dataset.sure = 1; del.textContent = '{{Delete?|지울까?}}'; setTimeout(show, 3000); } };
+  for (let back = 6; back >= 0; back--) { // the last seven days, today at the end
+    const d = day(back), b = document.createElement('button'), key = mark(d);
+    b.innerHTML = `${DAY_NAMES[d.getDay()]}<br><b>${d.getDate()}</b>`; b.className = (h.days[key] ? 'on ' : '') + (back ? '' : 'today'); b.setAttribute('aria-pressed', !!h.days[key]);
+    b.onclick = () => { if (h.days[key]) delete h.days[key]; else h.days[key] = 1; save(); };
+    days.append(b);
+  }
+  head.append(name, fire, del); box.append(head, days); return box;
+}
+$('form').onsubmit = e => { e.preventDefault(); const name = $('new').value.trim(); if (!name) return $('new').focus(); habits.push({ name, days: {} }); $('new').value = ''; save(); };
+show();
+</script>
+</body>
+</html>

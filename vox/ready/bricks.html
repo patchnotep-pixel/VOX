@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Brick Breaker|벽돌깨기}}</title>
+<style>
+:root{--bg:#071a2b;--card:#0d2740;--text:#eef8ff;--dim:#8fb0c9;--accent:#ffb454;--ink:#2a1600}
+body{background:var(--bg);color:var(--text);padding:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{height:100dvh;max-width:480px;margin:0 auto;padding:14px 16px 16px;display:grid;grid-template-rows:auto 1fr;gap:12px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:22px;margin:0;flex:1}
+.num{background:var(--card);border-radius:14px;padding:6px 12px;text-align:center;min-width:60px;font-weight:700;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:12px;font-weight:500;color:var(--dim)}
+.stage{position:relative;min-height:0;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:20px;background:var(--card);touch-action:none}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(7,26,43,.72);border-radius:20px;text-align:center}
+#over b{font-size:30px}
+#over span{color:var(--dim)}
+[hidden]{display:none!important}
+button{background:var(--accent);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Brick Breaker|벽돌깨기}}</h1><div class="num"><small>{{Score|점수}}</small><span id="score">0</span></div><div class="num"><small>{{Best|최고}}</small><span id="best">0</span></div><div class="num"><small>{{Lives|목숨}}</small><span id="lives">3</span></div></header>
+<div class="stage" id="stage"><canvas id="c"></canvas><div id="over"><b id="say">{{Brick Breaker|벽돌깨기}}</b><span id="how">{{Drag sideways to move the paddle.|옆으로 밀어서 판을 움직여.}}</span><button id="start">{{Start|시작}}</button></div></div>
+</main>
+<script>
+// easy to change
+const LIVES = 3;
+const ROWS = 5, COLS = 7;          // bricks on the first level (one more row every level)
+const BALL_SPEED = 330;            // pixels a second
+const FASTER = 1.08;               // every level multiplies the speed by this
+const PADDLE_WIDTH = 88;
+const BALL_COLOR = '#ffffff';
+const PADDLE_COLOR = '#ffb454';
+const BRICK_COLORS = ['#ff6b7d', '#ff9d5c', '#ffd75e', '#6fdc9a', '#5cb8ff', '#a98bff'];
+const WIDE_CHANCE = 0.12;          // chance that a brick drops a gift that makes the paddle wide
+
+const $ = id => document.getElementById(id), canvas = $('c'), g = canvas.getContext('2d'), KEY = 'bricks-best', R = 8;
+let W = 0, H = 0, ball, paddle, bricks = [], bits = [], gifts = [], score = 0, lives = LIVES, level = 1, playing = false, last = 0, wide = 0, best = +localStorage.getItem(KEY) || 0;
+
+function fit() { // the game is drawn in screen pixels, so it is sharp at any size
+  const b = $('stage').getBoundingClientRect(), d = devicePixelRatio || 1, k = W ? b.width / W : 1;
+  W = b.width; H = b.height; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  if (paddle) paddle.x *= k;
+  if (bricks.length) bricks.forEach(place);
+}
+function place(b) { const gap = 6, w = (W - 20 - gap * (COLS - 1)) / COLS; b.w = w; b.h = 20; b.x = 10 + b.col * (w + gap); b.y = 16 + b.row * 26; }
+function build() {
+  const rows = Math.min(ROWS + level - 1, 10); bricks = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < COLS; col++) { const b = { row, col, color: BRICK_COLORS[row % BRICK_COLORS.length] }; place(b); bricks.push(b); }
+}
+function serve() {
+  const v = BALL_SPEED * FASTER ** (level - 1), a = -Math.PI / 2 + (Math.random() - 0.5) * 0.9;
+  ball = { x: paddle.x, y: H - 60, vx: Math.cos(a) * v, vy: Math.sin(a) * v }; gifts = [];
+}
+function reset() { score = 0; lives = LIVES; level = 1; wide = 0; bits = []; paddle = { x: W / 2 }; build(); serve(); show(); }
+function show() { if (score > best) { best = score; localStorage.setItem(KEY, best); } $('score').textContent = score; $('best').textContent = best; $('lives').textContent = lives; }
+function end(text) { playing = false; $('say').textContent = text; $('how').textContent = '{{Score|점수}} ' + score; $('start').textContent = '{{Play again|다시 하기}}'; $('over').hidden = false; }
+function burst(b) { for (let i = 0; i < 9; i++) bits.push({ x: b.x + b.w / 2, y: b.y + 10, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.7) * 240, life: 0.6, color: b.color }); }
+function paddleWidth() { return PADDLE_WIDTH * (wide > 0 ? 1.6 : 1); }
+function step(dt) {
+  wide = Math.max(0, wide - dt);
+  ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+  if (ball.x < R) { ball.x = R; ball.vx = Math.abs(ball.vx); }
+  if (ball.x > W - R) { ball.x = W - R; ball.vx = -Math.abs(ball.vx); }
+  if (ball.y < R) { ball.y = R; ball.vy = Math.abs(ball.vy); }
+  const w = paddleWidth(), py = H - 34;
+  if (ball.vy > 0 && ball.y > py - R && ball.y < py + 16 && Math.abs(ball.x - paddle.x) < w / 2 + R) { // where it hits the paddle decides where it goes
+    const v = Math.hypot(ball.vx, ball.vy), a = -Math.PI / 2 + (ball.x - paddle.x) / (w / 2) * 1.05;
+    ball.vx = Math.cos(a) * v; ball.vy = -Math.abs(Math.sin(a) * v); ball.y = py - R;
+  }
+  const hit = bricks.find(b => ball.x > b.x - R && ball.x < b.x + b.w + R && ball.y > b.y - R && ball.y < b.y + b.h + R);
+  if (hit) {
+    const side = Math.min(ball.x - hit.x + R, hit.x + hit.w + R - ball.x), top = Math.min(ball.y - hit.y + R, hit.y + hit.h + R - ball.y);
+    if (side < top) ball.vx = Math.abs(ball.vx) * (ball.x < hit.x + hit.w / 2 ? -1 : 1); else ball.vy = Math.abs(ball.vy) * (ball.y < hit.y + hit.h / 2 ? -1 : 1);
+    bricks = bricks.filter(b => b !== hit); score += 10 * level; burst(hit); show();
+    if (Math.random() < WIDE_CHANCE) gifts.push({ x: hit.x + hit.w / 2, y: hit.y });
+    if (!bricks.length) { level++; build(); serve(); }
+  }
+  for (const f of gifts) { f.y += 130 * dt; if (f.y > py - 8 && f.y < py + 20 && Math.abs(f.x - paddle.x) < w / 2 + 10) { wide = 10; f.y = H + 99; } }
+  gifts = gifts.filter(f => f.y < H + 20);
+  if (ball.y > H + R) { lives--; show(); if (lives > 0) serve(); else end('{{Game over!|게임 끝!}}'); }
+}
+function paint() {
+  g.clearRect(0, 0, W, H);
+  const box = (x, y, w, h, r, color) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  bricks.forEach(b => { box(b.x, b.y, b.w, b.h, 6, b.color); box(b.x + 4, b.y + 3, b.w - 8, 3, 2, 'rgba(255,255,255,.3)'); });
+  bits.forEach(p => { g.globalAlpha = Math.max(0, p.life / 0.6); box(p.x - 3, p.y - 3, 6, 6, 2, p.color); }); g.globalAlpha = 1;
+  gifts.forEach(f => { box(f.x - 13, f.y - 8, 26, 16, 8, '#6fdc9a'); g.fillStyle = '#06331b'; g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillText('↔', f.x, f.y + 5); });
+  const w = paddleWidth(); box(paddle.x - w / 2, H - 34, w, 14, 7, PADDLE_COLOR);
+  g.fillStyle = BALL_COLOR; g.beginPath(); g.arc(ball.x, ball.y, R, 0, 7); g.fill();
+}
+function frame(now) {
+  const dt = Math.min(now - last, 40) / 1000; last = now;
+  if (playing) for (let i = 0; i < 3 && playing; i++) step(dt / 3); // small steps, so the ball never jumps through a brick
+  bits.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.life -= dt; }); bits = bits.filter(p => p.life > 0);
+  paint(); requestAnimationFrame(frame);
+}
+function aim(x) { paddle.x = Math.max(paddleWidth() / 2, Math.min(W - paddleWidth() / 2, x)); }
+let from = null;
+$('stage').addEventListener('pointerdown', e => { from = { x: e.clientX, at: paddle.x }; });
+addEventListener('pointermove', e => { if (from && playing) aim(from.at + (e.clientX - from.x) * 1.25); });
+addEventListener('pointerup', () => { from = null; });
+addEventListener('keydown', e => { const d = { ArrowLeft: -34, ArrowRight: 34 }[e.key]; if (d && playing) { e.preventDefault(); aim(paddle.x + d); } });
+$('start').onclick = () => { reset(); playing = true; $('over').hidden = true; };
+addEventListener('resize', fit);
+fit(); reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

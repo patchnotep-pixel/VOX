@@ -13,6 +13,7 @@ import threading
 import time
 import traceback
 import urllib.request
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,9 +21,12 @@ from . import VERSION, lang
 from .gate import Pin, weak
 from .lang import L
 from .prepare import HOME, QUIET, ROOT, WINDOWS, Prepare, Stopped
+from .settings import RULES
+from .signed import number
+from .update import Update
 
-WEB = ROOT / 'web'
-FILES = {'': 'desk.html', **{n: n for n in ('desk.js', 'desk.css', 'style.css', 'face.js', 'hands.webp', 'cover.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png')}}
+WEB, SITE = ROOT / 'web', 'https://heyvox.pages.dev/#download'
+FILES = {'': 'desk.html', **{n: n for n in ('desk.js', 'desk.css', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
 KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2'}
 
 
@@ -60,13 +64,21 @@ class Host:
         lang.use(own.get('lang', 'en'))
         self.pin, self.window, self.server, self.leaving = Pin(HOME), None, None, False
         self.key, self.watchers, self.lock = secrets.token_urlsafe(24), [], threading.Lock()
-        self.last, self.begun = [], 0
+        self.last, self.begun, self.update = [], 0, Update(self)
         try:
             self.own = json.loads((HOME / 'host.json').read_text('utf-8'))
         except (OSError, ValueError):
             self.own = {}
         self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'ready': {}, 'tries': 0, 'pin': self.pin.size,
-                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'cloud': self.own.get('cloud') is True, 'version': VERSION, 'windows': WINDOWS}
+                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'version': VERSION, 'windows': WINDOWS}
+
+    def fresh(self):
+        """방금 새 버전으로 바뀌었으면 그 버전. 한 번만 알려 준다."""
+        before, self.own['version'] = self.own.get('version'), VERSION
+        if before != VERSION:
+            HOME.mkdir(parents=True, exist_ok=True)
+            self.save()
+        return VERSION if before and number(before) < number(VERSION) else ''
 
     # ------------------------------------------------ 상태 알리기
     def tell(self, **new):
@@ -137,7 +149,7 @@ class Host:
             self.tell(step=step, what={'certificate': L('Getting a security certificate', '보안 인증서를 받는 중'), 'cloud': L('Connecting through Cloudflare', 'Cloudflare로 잇는 중')}.get(m['s'], ''), **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
         elif ev == 'ready':
             lang.use(m['lang'])
-            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, lang=m['lang'], eyes=m['eyes'])
+            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''))
             if m['mind'] == 'ready':
                 self.tell(get=None)
         elif ev == 'get':
@@ -195,6 +207,17 @@ class Host:
             self.own['keep'] = bool(m.get('on'))
             self.save()
             self.tell(keep=self.own['keep'])
+        elif what == 'auto':                    # 새 버전을 알아서 볼지
+            self.own['check'] = m.get('on') is True
+            self.save()
+            self.tell(check=self.own['check'])
+        elif what == 'look':
+            self.tell(looked='looking')
+            self.update.nudge.set()
+        elif what == 'update':
+            threading.Thread(target=self.update.go, daemon=True).start()
+        elif what == 'page':                    # 받는 곳을 브라우저로 연다. 주소는 정해져 있다
+            webbrowser.open(SITE)
         elif what == 'log':
             subprocess.Popen(['explorer', '/select,', str(HOME / 'vox.log')] if WINDOWS else ['xdg-open', str(HOME / 'vox.log')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif what == 'takeover':
@@ -219,7 +242,8 @@ class Host:
         threading.Thread(target=self.quit, daemon=True).start()
         return False
 
-    def quit(self):
+    def quit(self, then=None):
+        """끈다. then이 있으면 끄고 나서 그 명령으로 바뀐다(업데이트한 뒤 다시 켜기)."""
         self.leaving = True
         self.tell(step='bye')
         if self.server and self.server.poll() is None:
@@ -230,6 +254,8 @@ class Host:
                 self.server.kill()
         (HOME / 'app.json').unlink(missing_ok=True)
         print(L('· VOX is off.', '· VOX를 껐어.'), flush=True)
+        if then:
+            os.execv(then[0], then)
         os._exit(0)
 
     def autostart(self, on=None):
@@ -301,6 +327,7 @@ class Host:
 
     def start(self):
         threading.Thread(target=self.work, daemon=True).start()
+        threading.Thread(target=self.update.run, daemon=True).start()
 
     # ------------------------------------------------ 창 안의 페이지
     def page(self):

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Drawing Pad|그림판}}</title>
+<style>
+:root{--bg:#f1e9ff;--card:#fff;--text:#2c2140;--dim:#7c6d99;--accent:#7b4dff;--ink:#fff}
+body{background:var(--bg);color:var(--text);padding:12px}
+main{grid-template-columns:minmax(0,1fr);max-width:560px;margin:0 auto;display:grid;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{margin:0;font-size:24px}
+header div{display:flex;gap:6px}
+header button{padding:0 14px;min-height:44px;background:var(--card);color:var(--text)}
+#paper{display:block;width:100%;height:calc(100dvh - 234px);min-height:140px;background:var(--card);border-radius:22px;touch-action:none}
+#colors{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#colors button{width:40px;min-height:40px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+#colors .on{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent)}
+.row{display:flex;gap:12px;align-items:center}
+.row label{color:var(--dim);white-space:nowrap}
+#size{flex:1;min-width:0;accent-color:var(--accent)}
+#eraser{padding:0 14px;min-height:44px;background:var(--card);color:var(--text)}
+#eraser.on{background:var(--accent);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Drawing Pad|그림판}}</h1><div><button id="undo">{{Undo|되돌리기}}</button><button id="clear">{{Clear all|전체 지우기}}</button></div></header>
+<canvas id="paper" aria-label="{{Paper|종이}}"></canvas>
+<div id="colors"></div>
+<div class="row"><label for="size">{{Pen size|펜 굵기}}</label><input id="size" type="range" min="1" max="40" value="6"><button id="eraser">{{Eraser|지우개}}</button></div>
+</main>
+<script>
+// easy to change
+const COLORS = ['#1f1b2e', '#ff4d5e', '#ff9f1c', '#ffd60a', '#2ec46d', '#22b8ff', '#5b5bff', '#c04dff', '#ff7ac6', '#9b6a45'];
+const PAPER = '#ffffff', FIRST_SIZE = 6;
+
+// every line is kept as [color, size, x, y, x, y, …] with places from 0 to 1000, so the drawing survives turning the phone
+const $ = id => document.getElementById(id), canvas = $('paper'), g = canvas.getContext('2d');
+let lines = JSON.parse(localStorage.getItem('drawing') || '[]'), color = COLORS[0], erase = false, now = null, W = 1, H = 1, gone = null;
+
+function stroke([c, size, ...p]) {
+  g.strokeStyle = g.fillStyle = c; g.lineWidth = size; g.lineCap = g.lineJoin = 'round'; const at = i => [p[i] / 1000 * W, p[i + 1] / 1000 * H];
+  g.beginPath(); if (p.length === 2) { g.arc(...at(0), size / 2, 0, 7); g.fill(); return; }
+  g.moveTo(...at(0)); for (let i = 2; i < p.length - 2; i += 2) { const [x, y] = at(i), [u, v] = at(i + 2); g.quadraticCurveTo(x, y, (x + u) / 2, (y + v) / 2); } g.lineTo(...at(p.length - 2)); g.stroke();
+}
+function draw() { g.fillStyle = PAPER; g.fillRect(0, 0, W, H); lines.forEach(stroke); if (now) stroke(now); }
+function fit() { const s = window.devicePixelRatio || 1; W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * s; canvas.height = H * s; g.setTransform(s, 0, 0, s, 0, 0); draw(); }
+function save() { while (lines.length > 1 && JSON.stringify(lines).length > 400000) lines.shift(); localStorage.setItem('drawing', JSON.stringify(lines)); }
+function show() { [...$('colors').children].forEach((b, i) => b.classList.toggle('on', !erase && COLORS[i] === color)); $('eraser').classList.toggle('on', erase); }
+const spot = e => { const r = canvas.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 1000)]; };
+canvas.onpointerdown = e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { } gone = null; now = [erase ? PAPER : color, +$('size').value * (erase ? 2 : 1), ...spot(e)]; draw(); };
+canvas.onpointermove = e => { if (now) { now.push(...spot(e)); draw(); } };
+canvas.onpointerup = canvas.onpointercancel = () => { if (now) { lines.push(now); now = null; draw(); save(); } };
+COLORS.forEach((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', `{{Color|색}} ${i + 1}`); b.onclick = () => { color = c; erase = false; show(); }; $('colors').append(b); });
+$('eraser').onclick = () => { erase = !erase; show(); };
+$('undo').onclick = () => { if (gone) { lines = gone; gone = null; } else lines.pop(); draw(); save(); };      // also brings back a drawing that was just cleared
+$('clear').onclick = () => { if (lines.length) gone = lines; lines = []; draw(); save(); };
+addEventListener('resize', fit);
+$('size').value = FIRST_SIZE; show(); fit();
+</script>
+</body>
+</html>

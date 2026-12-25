@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Maze|미로 찾기}}</title>
+<style>
+:root{--bg:#101c33;--floor:#1a2a4a;--wall:#7fb0ff;--player:#ffd84d;--goal:#ff6f91;--trail:#2f4675;--text:#f0f5ff;--dim:#9db2d8;--accent:#7fb0ff;--ink:#07183a}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:440px;margin:0 auto;display:grid;gap:12px;justify-items:center}
+header{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{margin:0}
+header span{color:var(--dim)}
+#board{display:block;touch-action:none;border-radius:14px;background:var(--floor);max-width:100%}
+.row{display:flex;gap:8px;width:100%}
+.row button{flex:1;padding:0 4px;background:var(--floor);color:var(--text);font-size:20px}
+#next{width:100%;background:var(--accent);color:var(--ink)}
+#words{margin:0;color:var(--dim);text-align:center;min-height:1.5em}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}.row button,#next{min-height:44px}#words{font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{{Maze|미로 찾기}}</h1><span id="level"></span></header>
+<canvas id="board" aria-label="{{The maze|미로}}"></canvas>
+<p id="words"></p>
+<div class="row"><button data-way="left" aria-label="{{Left|왼쪽}}">←</button><button data-way="up" aria-label="{{Up|위}}">↑</button><button data-way="down" aria-label="{{Down|아래}}">↓</button><button data-way="right" aria-label="{{Right|오른쪽}}">→</button></div>
+<button id="next">{{New maze|새 미로}}</button>
+</main>
+<script>
+// easy to change. the colors are at the top of the style: --wall, --floor, --player, --goal
+const COLS = 9, ROWS = 10;          // the size of the first maze
+const GROW = 1;                     // every level adds this many rows and columns
+const BIGGEST = 17;
+
+const $ = id => document.getElementById(id), canvas = $('board'), g = canvas.getContext('2d'), WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+let level = Math.max(1, +localStorage.getItem('maze-level') || 1), cols, rows, open, player, steps, trail, done, size;
+
+function build() {                  // walks through every cell once, so there is always exactly one way out
+  cols = Math.min(BIGGEST, COLS + (level - 1) * GROW); rows = Math.min(BIGGEST + 1, ROWS + (level - 1) * GROW);
+  open = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({}))); const seen = new Set(['0,0']), path = [[0, 0]];
+  while (path.length) {
+    const [x, y] = path[path.length - 1], next = Object.entries(WAYS).filter(([, [dx, dy]]) => x + dx >= 0 && y + dy >= 0 && x + dx < cols && y + dy < rows && !seen.has(`${x + dx},${y + dy}`));
+    if (!next.length) { path.pop(); continue; }
+    const [way, [dx, dy]] = next[Math.floor(Math.random() * next.length)], back = { left: 'right', right: 'left', up: 'down', down: 'up' }[way];
+    open[y][x][way] = open[y + dy][x + dx][back] = true; seen.add(`${x + dx},${y + dy}`); path.push([x + dx, y + dy]);
+  }
+  player = { x: 0, y: 0 }; steps = 0; trail = ['0,0']; done = false; $('words').textContent = '{{Swipe or use the arrows to reach the heart.|밀거나 화살표를 눌러서 하트까지 가 봐.}}'; $('next').textContent = '{{New maze|새 미로}}'; draw();
+}
+function draw() {
+  const wide = Math.min(400, document.querySelector('main').clientWidth), high = Math.max(170, innerHeight - (innerHeight > 560 ? 300 : 214)); size = Math.floor(Math.min(wide / cols, high / rows));
+  const sharp = window.devicePixelRatio || 1, color = n => getComputedStyle(document.documentElement).getPropertyValue(n); canvas.width = (size * cols + 4) * sharp; canvas.height = (size * rows + 4) * sharp; canvas.style.width = size * cols + 4 + 'px'; canvas.style.height = size * rows + 4 + 'px';
+  g.setTransform(sharp, 0, 0, sharp, 2 * sharp, 2 * sharp); g.fillStyle = color('--trail'); for (const t of trail) { const [x, y] = t.split(','); g.fillRect(x * size + size * .3, y * size + size * .3, size * .4, size * .4); }
+  g.strokeStyle = color('--wall'); g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const o = open[y][x]; if (!o.right) { g.moveTo((x + 1) * size, y * size); g.lineTo((x + 1) * size, (y + 1) * size); } if (!o.down) { g.moveTo(x * size, (y + 1) * size); g.lineTo((x + 1) * size, (y + 1) * size); } }
+  g.rect(0, 0, cols * size, rows * size); g.stroke();
+  g.fillStyle = color('--goal'); g.font = `${size * .8}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', (cols - .5) * size, (rows - .46) * size);
+  g.fillStyle = color('--player'); g.beginPath(); g.arc((player.x + .5) * size, (player.y + .5) * size, size * .32, 0, 7); g.fill();
+  $('level').textContent = `{{Level ${level} · ${steps} steps|${level}단계 · ${steps}걸음}}`;
+}
+function go(way) {
+  if (done || !open[player.y][player.x][way]) return;
+  player.x += WAYS[way][0]; player.y += WAYS[way][1]; steps++; const key = `${player.x},${player.y}`; if (!trail.includes(key)) trail.push(key);
+  if (player.x === cols - 1 && player.y === rows - 1) { done = true; level++; localStorage.setItem('maze-level', level); $('words').textContent = `{{You made it in ${steps} steps! 🎉|${steps}걸음 만에 도착! 🎉}}`; $('next').textContent = '{{Next level|다음 단계}}'; }
+  draw();
+}
+let from = null;                    // while the finger slides, every bit of the way is one step
+canvas.onpointerdown = e => { from = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { } };
+canvas.onpointermove = e => {
+  if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+  go(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up'); from = [e.clientX, e.clientY];
+};
+canvas.onpointerup = canvas.onpointercancel = () => { from = null; };
+document.querySelectorAll('[data-way]').forEach(b => { b.onclick = () => go(b.dataset.way); });
+addEventListener('keydown', e => { const way = e.key.replace('Arrow', '').toLowerCase(); if (WAYS[way]) { e.preventDefault(); go(way); } });
+addEventListener('resize', draw);
+$('next').onclick = build;
+build();
+</script>
+</body>
+</html>

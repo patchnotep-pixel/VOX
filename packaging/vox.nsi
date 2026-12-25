@@ -47,10 +47,34 @@ Function Open
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\VOX.exe"'
 FunctionEnd
 
+Var update
+
 Section
   SetRegView 64
-  nsExec::Exec 'taskkill /IM VOX.exe /T /F'
-  Pop $0
+  ; VOX가 스스로 부른 업데이트(/UPDATE)면 VOX가 꺼질 때까지 기다린다. 부른 쪽의 자식을 함께 끄면(/T) 이 프로그램까지 꺼진다
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${If} ${Errors}
+    StrCpy $update 0
+    nsExec::Exec 'taskkill /IM VOX.exe /T /F'
+    Pop $0
+  ${Else}
+    StrCpy $update 1
+    StrCpy $2 0
+    ${Do}
+      ClearErrors
+      FileOpen $1 "$INSTDIR\VOX.exe" a
+      ${IfNot} ${Errors}
+        FileClose $1
+        ${ExitDo}
+      ${EndIf}
+      Sleep 500
+      IntOp $2 $2 + 1
+    ${LoopUntil} $2 >= 40
+    nsExec::Exec 'taskkill /IM VOX.exe /F'
+    Pop $0
+  ${EndIf}
   Sleep 600
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\lib"
@@ -87,6 +111,9 @@ Section
   WriteRegDWORD HKLM "${KEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKLM "${KEY}" "EstimatedSize" $0
+  ${If} $update == 1
+    Call Open
+  ${EndIf}
 SectionEnd
 
 Section Uninstall

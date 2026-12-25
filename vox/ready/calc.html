@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{en|ko}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{Calculator|계산기}}</title>
+<style>
+:root{--bg:#15171c;--key:#2a2e37;--top:#4a5060;--text:#fff;--dim:#98a0b0;--accent:#ff8f3f;--ink:#2b1200}
+body{background:var(--bg);color:var(--text)}
+main{grid-template-columns:minmax(0,1fr);max-width:400px;margin:0 auto;display:grid;gap:12px}
+h1{margin:0;font-size:20px;color:var(--dim)}
+#sum{text-align:right;color:var(--dim);min-height:1.5em;overflow-wrap:anywhere}
+#out{text-align:right;font-size:min(64px,16vw);font-weight:300;line-height:1.15;letter-spacing:-.03em;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#keys button{padding:0;min-height:min(72px,11dvh);border-radius:26px;font-size:26px;background:var(--key);color:var(--text)}
+#keys .top{background:var(--top)}
+#keys .op{background:var(--accent);color:var(--ink)}
+#keys .on{background:var(--text)}
+@media(max-height:560px){body{padding:10px 16px}main{gap:8px}h1{font-size:20px}main{gap:4px}h1{font-size:14px}#sum{font-size:15px}#out{font-size:40px}#keys{gap:7px}#keys button{min-height:calc((100dvh - 172px)/5);border-radius:20px;font-size:23px}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{Calculator|계산기}}</h1>
+<div><div id="sum"></div><div id="out" aria-live="polite">0</div></div>
+<div id="keys"></div>
+</main>
+<script>
+// easy to change: the keys, row by row
+const KEYS = ['C', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '⌫', '0', '.', '='];
+const MOST_DIGITS = 12;
+
+const $ = id => document.getElementById(id), DO = { '+': (a, b) => a + b, '−': (a, b) => a - b, '×': (a, b) => a * b, '÷': (a, b) => a / b };
+let typed = '0', kept = null, op = '', fresh = true, again = null;      // what is on the screen, the number before it, the sign between them
+
+const neat = n => !isFinite(n) ? '{{Can\'t do that|계산할 수 없어}}' : Math.abs(n) >= 1e13 || n && Math.abs(n) < 1e-9 ? n.toExponential(6) : String(+n.toPrecision(MOST_DIGITS));
+const commas = s => /e|[^\d.\-]/.test(s) ? s : s.replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
+function show() { $('out').textContent = commas(typed); $('sum').textContent = op && kept !== null ? `${commas(neat(kept))} ${op}` : ''; [...$('keys').children].forEach(b => b.classList.toggle('on', fresh && op === b.textContent)); }
+function press(k) {
+  if (isNaN(parseFloat(typed)) && k !== 'C') press('C');
+  if (/\d/.test(k)) { if (fresh) { typed = k; fresh = false; } else if (typed.replace(/\D/g, '').length < MOST_DIGITS) typed = typed === '0' ? k : typed + k; again = null; }
+  else if (k === '.') { if (fresh) { typed = '0.'; fresh = false; } else if (!typed.includes('.')) typed += '.'; again = null; }
+  else if (k === 'C') { typed = '0'; kept = again = null; op = ''; fresh = true; }
+  else if (k === '⌫') { if (!fresh) typed = typed.length > 1 && !/^-\d$/.test(typed) ? typed.slice(0, -1) : '0'; }
+  else if (k === '±') typed = neat(-parseFloat(typed));
+  else if (k === '%') { typed = neat(op && kept !== null && /[+−]/.test(op) ? kept * parseFloat(typed) / 100 : parseFloat(typed) / 100); fresh = false; }      // 200 + 10 % is 220
+  else if (k === '=') {
+    if (op && kept !== null) { const b = parseFloat(typed); again = [op, b]; typed = neat(DO[op](kept, b)); } else if (again) typed = neat(DO[again[0]](parseFloat(typed), again[1]));
+    kept = null; op = ''; fresh = true;
+  } else { if (op && kept !== null && !fresh) typed = neat(DO[op](kept, parseFloat(typed))); kept = parseFloat(typed); op = k; fresh = true; again = null; }
+  show();
+}
+for (const k of KEYS) { const b = document.createElement('button'); b.textContent = k; b.className = DO[k] || k === '=' ? 'op' : /[C±%]/.test(k) ? 'top' : ''; if (k === '⌫') b.setAttribute('aria-label', '{{Delete|지우기}}'); b.onclick = () => press(k); $('keys').append(b); }
+addEventListener('keydown', e => { const k = { '*': '×', '/': '÷', '-': '−', Enter: '=', Backspace: '⌫', Escape: 'C' }[e.key] || e.key; if (KEYS.includes(k)) { e.preventDefault(); press(k); } });
+show();
+</script>
+</body>
+</html>
