@@ -19,9 +19,18 @@ const settings = (() => {
     const s = el('select', {'aria-label': t(label), on: {change: e => set(key, typeof v[key] === 'number' ? +e.target.value : e.target.value)}}, ...list.map(([value, name]) => el('option', {value, textContent: name})));
     s.value = v[key]; return el('label', {className: 'row'}, words(label), el('span', {className: 'pick'}, s, icon(DOWN)));
   };
+  // 누르면 PC를 기다리지 않고 폰에 받아 둔 소리로 바로 들려준다
+  let singing = '';
+  const VOICES = ['F', 'M'].flatMap(k => [1, 2, 3, 4, 5].map(n => k + n)), clip = k => `voice-${v.lang}-${k}.mp3`;
+  const called = k => `${t(k[0] === 'F' ? 'woman' : 'man')} ${k[1]}`;
+  const voices = () => el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t('who')}, words('who', 'whohear'), el('div', {className: 'voices'}, ...VOICES.map(k => el('button', {type: 'button', role: 'radio', 'data-k': k, className: singing === k ? 'playing' : '', 'aria-checked': v.voice === k, on: {click: e => {
+    const me = e.currentTarget; for (const b of me.parentNode.children) b.setAttribute('aria-checked', b === me);
+    if (v.voice !== k) set('voice', k);
+    tools.demo(clip(k), on => { singing = on ? k : ''; for (const b of box().querySelectorAll('.voices button')) b.classList.toggle('playing', b.dataset.k === singing); });
+  }}}, called(k), el('i', {}, el('b'), el('b'), el('b'))))));
   const parts = (key, label, list) => {
     const at = value => bar.style.setProperty('--i', Math.max(0, list.findIndex(x => x[0] === value))), bar = el('div', {className: 'parts'}, ...list.map(([value, name]) =>
-      el('button', {type: 'button', role: 'radio', 'aria-checked': v[key] === value, textContent: name, on: {click: e => { for (const b of bar.children) b.setAttribute('aria-checked', b === e.currentTarget); at(value); if (v[key] !== value) set(key, value); }}})));
+      el('button', {type: 'button', role: 'radio', 'aria-checked': v[key] === value, textContent: name, on: {click: e => { for (const b of bar.children) b.setAttribute('aria-checked', b === e.currentTarget); at(value); if (v[key] !== value) set(key, value); if (key === 'lang') tools.tapes(VOICES.map(clip)); }}})));
     bar.style.setProperty('--n', list.length); at(v[key]); return el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t(label)}, words(label), bar);
   };
   const slide = (key, label, min, max, step) => {
@@ -79,7 +88,7 @@ const settings = (() => {
       group('s_look', el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t('eyes')}, words('eyes'), el('div', {className: 'dye'}, ...['blue', 'mint', 'violet', 'pink', 'amber', 'white'].map(c => el('button', {type: 'button', role: 'radio', className: c, 'aria-checked': v.eyes === c, 'aria-label': t(c), on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); face.blink(); set('eyes', c); }}}, el('i'))))),
         act('dress', () => { close(); dress.open(); }, GO), parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('news', 'news', 'news2'), toggle('captions', 'captions'), toggle('screen', 'screen'),
         pickOne('doze', 'doze', [2, 4, 10, 30, 0].map(n => [n, n ? t('min', n) : t('never')]))),
-      group('s_voice', pickOne('voice', 'who', ['F', 'M'].flatMap(k => [1, 2, 3, 4, 5].map(n => [k + n, `${t(k === 'F' ? 'woman' : 'man')} ${n}`]))), slide('speed', 'speed', 70, 150, 5), slide('volume', 'volume', 0, 150, 5), toggle('chimes', 'chimes')),
+      group('s_voice', voices(), toggle('natural', 'natural', 'natural2'), slide('speed', 'speed', 70, 150, 5), slide('volume', 'volume', 0, 150, 5), toggle('chimes', 'chimes')),
       group('s_listen', toggle('wake', 'wake', 'wake2'), pickOne('follow', 'follow', [0, 5, 8, 15, 30].map(n => [n, sec(n)])), parts('pause', 'pause', ['short', 'normal', 'long'].map(x => [x, t(x)])), toggle('laugh', 'laugh')),
       group('s_answer', parts('length', 'length', ['short', 'normal', 'long'].map(x => [x, t(x)])), parts('mood', 'mood', ['calm', 'normal', 'wild'].map(x => [x, t(x)])), write('name', 'name', 'nameph', 30), write('style', 'style', 'styleph', 300, true)),
       group('s_work', toggle('autotask', 'autotask'), toggle('askall', 'askall', 'askall2'), pickOne('search', 'search', [['google', 'Google'], ['naver', 'Naver'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing']])),
@@ -95,7 +104,7 @@ const settings = (() => {
   // ---------------------------------------------- 열고 닫기
   const isOpen = () => $('settings').classList.contains('open');
   function open() {
-    draw(); $('settings').classList.add('open'); $('settings').setAttribute('aria-hidden', 'false'); box().scrollTop = 0; document.body.classList.add('deep'); tools.layout(); $('shut').focus({preventScroll: true});
+    draw(); tools.tapes(VOICES.map(clip)); $('settings').classList.add('open'); $('settings').setAttribute('aria-hidden', 'false'); box().scrollTop = 0; document.body.classList.add('deep'); tools.layout(); $('shut').focus({preventScroll: true});
     tools.send({t: 'facts'}); tools.send({t: 'status'}); clearInterval(timer); timer = setInterval(() => opened.has('status') && !document.hidden && tools.send({t: 'status'}), 5000);
   }
   function close() {

@@ -17,7 +17,7 @@ gi.require_version('Gst', '1.0')
 from gi.repository import Gio, GLib, Gst  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from . import desktop  # noqa: E402
+from . import desktop, find  # noqa: E402
 from .desktop import KEY_ALIAS, Sight, ToolError, flat  # noqa: E402
 from .lang import L  # noqa: E402
 from .terminal import Tmux  # noqa: E402
@@ -41,7 +41,7 @@ APP_ALIAS = {'파이어폭스': 'firefox', '파폭': 'firefox', '크롬': 'chrom
              '터미널': 'ptyxis', '스팀': 'steam', '디스코드': 'discord', '스포티파이': 'spotify', '유니티': 'unityhub',
              '유니티허브': 'unityhub', '시계': 'clocks', '코드': 'code', '비주얼스튜디오코드': 'code', '카카오톡': 'kakaotalk',
              '사진뷰어': 'loupe', '이미지뷰어': 'loupe', '문서뷰어': 'papers', '시스템모니터': 'resources', '앱센터': 'snap-store',
-             '지오메트리대시': 'geometry dash', '챗지피티앱': 'chatgpt', '문자표': 'characters', '리브레오피스': 'libreoffice',
+             '로블록스': 'sober|roblox', '로블': 'sober|roblox', 'roblox': 'sober|roblox', '지오메트리대시': 'geometry dash', '챗지피티앱': 'chatgpt', '문자표': 'characters', '리브레오피스': 'libreoffice',
              'calc': 'calculator', 'notepad': 'texteditor', 'notes': 'texteditor', 'editor': 'texteditor', 'gedit': 'texteditor', 'files': 'nautilus', 'filemanager': 'nautilus',
              'fileexplorer': 'nautilus', 'explorer': 'nautilus', 'finder': 'nautilus', 'settings': 'gnome.settings', 'systemsettings': 'gnome.settings', 'terminal': 'ptyxis',
              'clock': 'clocks', 'vscode': 'code', 'visualstudiocode': 'code', 'imageviewer': 'loupe', 'photoviewer': 'loupe', 'documentviewer': 'papers',
@@ -51,6 +51,30 @@ TERMINALS = ('ptyxis', 'terminal', 'console', 'konsole', 'kgx', 'xterm', 'alacri
 # 저장 안 된 작업을 잃을 걱정이 거의 없는 앱은 묻지 않고 끈다
 SAFE_CLOSE = ('calculator', 'firefox', 'nautilus', 'settings', 'clocks', 'loupe', 'papers', 'resources', 'spotify',
               'snap-store', 'chrome', 'chromium', 'characters', 'yelp', 'logs')
+
+
+STEAM = ('.steam/steam', '.local/share/Steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam', 'snap/steam/common/.local/share/Steam')
+
+
+class Program:
+    """메뉴에 없는데 찾아낸 앱. 실행 파일이거나 스팀 게임이다."""
+
+    def __init__(self, name, open, folder=''):
+        self.name, self.open, self.folder = name, str(open), str(folder)
+
+    def get_name(self):
+        return self.name
+
+    get_display_name = get_name
+
+    def get_id(self):
+        return self.open if '://' in self.open else Path(self.open).name
+
+    def get_executable(self):
+        return '' if '://' in self.open else self.open
+
+    def should_show(self):
+        return True
 
 
 def run(args, timeout=10, **kw):
@@ -291,6 +315,7 @@ class Desktop(desktop.Desktop):
         self.screen = Screen()
         self.windows = Windows(self.screen.bus)
         super().__init__(protect)
+        self.dug = []                # 메뉴에는 없지만 찾아낸 앱
         self.terminal = Tmux(self.clean_env(), self.home)
         self.inhibit()
 
@@ -305,7 +330,41 @@ class Desktop(desktop.Desktop):
     # ------------------------------------------------ 앱
     # ------------------------------------------------ 앱
     def apps(self):
-        return [a for a in Gio.AppInfo.get_all() if a.should_show()]
+        return [a for a in Gio.AppInfo.get_all() if a.should_show()] + self.dug
+
+    def dig(self, name):
+        """메뉴에 없는 스팀 게임, AppImage, 풀어 놓기만 한 프로그램. 받은 파일이 들어가는 폴더는 보지 않는다."""
+        wants = find.spellings(name, self.english.get(flat(name), ()))
+        homes = [str(self.home / x) for x in STEAM]
+        game = find.pick([((n, i, f), [n], '') for n, i, f in find.steam_games([h for h in homes if os.path.isdir(h)], True)], wants)
+        if game:
+            app = Program(game[0], f'steam://rungameid/{game[1]}', game[2])
+        else:
+            exe = find.programs([str(self.home / x) for x in ('Applications', 'Apps', 'AppImages', 'Games', '.local/bin', '.local/opt', '.local/share/applications-bin')] + ['/opt', '/usr/games', '/usr/local/bin', '/usr/local/games'], wants, (), seconds=4)
+            if not exe:
+                return None
+            app = Program(find.title(exe.stem), exe)
+        self.dug = [a for a in self.dug if a.open != app.open] + [app]
+        return app
+
+    def open_app(self, name):
+        try:
+            return super().open_app(name)
+        except ToolError:
+            if any(find.bare(w) == 'roblox' for w in find.spellings(name, self.english.get(flat(name), ()))) and not self.match_app(name):
+                raise ToolError(L('Roblox isn\'t on this PC. There is no official Roblox app for Linux, but people play it with a free app called Sober, which is on Flathub.', '이 PC에 로블록스가 없어. 리눅스용 공식 로블록스는 없고, 다들 Flathub에 있는 Sober라는 무료 앱으로 해.')) from None
+            raise
+
+    def starting(self, app):
+        """창이나 본체는 아직 없어도, 켜면서 업데이트부터 하는 앱."""
+        first = flat(re.split(r'[\s\-_]', app.get_name() or '')[0])
+        for p in Path('/proc').glob('[0-9]*'):
+            try:
+                if len(first) > 4 and p.stat().st_uid == os.getuid() and flat((p / 'comm').read_text().strip()).startswith(first[:15]):
+                    return True
+            except OSError:
+                pass
+        return False
 
     def running(self, app):
         """앱에 속한 프로세스 중 대표 PID들."""
@@ -321,6 +380,10 @@ class Desktop(desktop.Desktop):
                 cg_name = cg.replace('\\x2d', '-').rsplit('/', 1)[-1].strip()
                 argv = (p / 'cmdline').read_bytes().split(b'\0')
                 base = os.path.basename(argv[0].decode(errors='replace')) if argv[0] else ''
+                if isinstance(app, Program):
+                    if app.folder and any(app.folder + '/' in x.decode(errors='replace') for x in argv[:4]) or not app.folder and app.open in (argv[0].decode(errors='replace'), (argv[1:2] or [b''])[0].decode(errors='replace')):
+                        found.append(int(p.name))
+                    continue
                 hit = (f'app-gnome-{ident}-' in cg_name or f'app-{ident}-' in cg_name or f'-{ident}@' in cg_name
                        or (snap and cg_name.startswith(f'snap.{snap}.')) or (base == exe and exe not in ('env', 'sh', 'bash', 'python3', 'snap', 'gjs', 'flatpak')))
                 if hit and not any(x.startswith(b'--type=') for x in argv):
@@ -342,7 +405,8 @@ class Desktop(desktop.Desktop):
     @staticmethod
     def launch(app, uris=()):
         """VOX와 분리해서 실행한다. VOX를 꺼도 켜 둔 앱은 그대로 남는다."""
-        proc = subprocess.Popen(['gio', 'launch', app.get_filename(), *uris], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        how = ['gio', 'launch', app.get_filename(), *uris] if not isinstance(app, Program) else ['xdg-open', app.open] if '://' in app.open else [app.open]
+        proc = subprocess.Popen(how, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True, env=Desktop.clean_env(), cwd=Path.home())
         try:
             if proc.wait(8):
@@ -352,6 +416,8 @@ class Desktop(desktop.Desktop):
 
     def focus(self, app):
         """이미 떠 있는 창을 앞으로. GNOME은 외부 앱의 창 활성화를 막아서, 사람처럼 검색해서 전환한다."""
+        if isinstance(app, Program):            # 검색해도 안 나온다
+            return
         now = self.windows.active()
         ident = flat((app.get_id() or '').removesuffix('.desktop'))
         if now and (flat(now[0]) in ident or ident.split('.')[-1] in flat(now[0])):

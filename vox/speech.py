@@ -1,4 +1,5 @@
 """귀와 목소리. 전부 이 PC에서 처리하고 녹음은 저장하지 않는다."""
+import asyncio
 import ctypes
 import glob
 import hashlib
@@ -7,14 +8,18 @@ import os
 import re
 import sys
 import threading
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 
 import numpy as np
-from . import lang
+from . import find, lang
 from . import settings as conf
 from .lang import L
 from .prepare import HOME
+from .voice import RATE as NATURAL
+from .voice import Unable, Voice
 
 RATE = 16000
 WAKE = re.compile(r'^.{0,3}?(?:(?:헤이|해이|헤잇|에이|헤|해|hey|hay|hei|a)(?:복스|폭스|박스|벅스|복쓰|복수|북스|목스|보크스|복즈|복시|팍스|vox|box|fox|vax|voks|vocs|bogs)'
@@ -24,9 +29,18 @@ HAHA = ('<laugh>하하하하하!', '<laugh> 아하하하, 하하하하!', '아�
 GIGGLES = {'F1': ((HAHA[3], 110), (HAHA[3], 107), (HAHA[1], 107),), 'F2': ((HAHA[0], 1044), (HAHA[1], 53), (HAHA[2], 2),), 'F3': ((HAHA[3], 104), (HAHA[1], 105), (HAHA[3], 53),),
            'F4': ((HAHA[1], 106), (HAHA[2], 110), (HAHA[2], 1044),), 'F5': ((HAHA[0], 53), (HAHA[3], 103), (HAHA[2], 1044),), 'M1': ((HAHA[0], 106), (HAHA[3], 106), (HAHA[2], 108),),
            'M2': ((HAHA[2], 101),), 'M3': ((HAHA[0], 53), (HAHA[0], 1044),), 'M4': ((HAHA[3], 109), (HAHA[1], 107), (HAHA[3], 2),), 'M5': ((HAHA[0], 110), (HAHA[0], 2), (HAHA[1], 1044),)}
-HALLUCINATION = re.compile(r'시청해\s*주셔서|구독과?\s*좋아요|좋아요와?\s*구독|자막\s*(제공|by)|MBC\s*뉴스|KBS\s*뉴스|한글자막|다음\s*영상에서|영상편지')
+HALLUCINATION = re.compile(r'시청해\s*주셔서|구독과?\s*좋아요|좋아요와?\s*구독|자막\s*(제공|by)|MBC\s*뉴스|KBS\s*뉴스|이\s*시각\s*세계|한글자막|다음\s*영상에서|영상편지')
 WAKE_EN = re.compile(r"^\W*(?:(?:um|uh|oh|okay|ok|so|and)\W+)?(?:(?:hey|hay|hei|hi|he|yo|ay|a)\W*(?:there\W+)?(?:vox|vocks?|vocs?|voks?|vax|vaux|vos|vogs|vochs|volks|box|fox|folks|vaks|box)|vox)\b(?:'s)?", re.I)
 HALLUCINATION_EN = re.compile(r"thanks? (you )?(so much |very much )?for watching|(like and |and )subscribe|subtitles? by|captions? by|amara\.org|transcri(bed|ption) by|see you in the next video|^\W*you\W*$", re.I)
+
+
+STUTTER = re.compile(r'([^\s하허호히흐헤크푸ㅋㅎhaeo]\S{1,11}?)(?:[\s,.]*\1){5,}')           # 잡음을 듣고 같은 말을 되풀이하는 것
+# "켜 줘"가 "켜져", "켜죠"로 들리는 일이 잦다. 앞에 다른 말이 있을 때만 고친다("꺼져!"는 그대로)
+ASKED = re.compile(r'(?<=\S\s)(켜|꺼|틀어|열어|닫아|줄여|키워|높여|낮춰|올려|내려|만들어|찾아|알려|보내|적어|써|찍어|잠가|넘겨|바꿔|실행해|들어가|지워|옮겨|읽어|보여|멈춰)\s?(?:져|죠|저|쥐|조)(?=[.!~]*$)')
+
+
+def meant(text):
+    return ASKED.sub(r'\1 줘', text)
 
 
 def split_wake(text, whole=False):
@@ -84,6 +98,9 @@ class Vad:
         return float(np.ravel(p)[0])
 
 
+EYES_ROOM = 4000              # MB. 화면 보는 모델이 그래픽카드에 다 올라가는 데 필요한 자리
+
+
 class Ear:
     """들어오는 소리를 말 단위로 자른다. feed()는 ('start'|'more'|'end', 소리) 목록을 돌려준다."""
     WINDOW = 512
@@ -105,7 +122,7 @@ class Ear:
             w, self.rest = self.rest[:self.WINDOW], self.rest[self.WINDOW:]
             p = self.vad(w)
             if not self.talking:
-                self.before = (self.before + [w])[-12:]
+                self.before = (self.before + [w])[-19:]
                 self.loud = self.loud + 1 if p > .5 else 0
                 if self.loud >= 3:
                     self.talking, self.voice, self.before = True, self.before, []
@@ -177,6 +194,12 @@ class Speech:
         self.set = settings or conf.defaults()
         self.styles = {}
         self.stt = self.tts = self.vad = self.laugh = None
+        self.apps = []                                      # 이 PC에 있는 앱 이름. 부르는 말로 바꿔 귀에 미리 알려 준다
+        self.count = threading.Lock()
+        self.turn, self.looks, self.seen, self.roomy, self.again = threading.Lock(), 0, threading.Event(), False, 300
+        self.clear = lambda: None                           # 화면 보는 모델을 그래픽카드에서 내리는 함수. brain이 정한다
+        self.seen.set()
+        self.natural, self.natural_state, self.got, self.asked, self.asleep, self.log = None, '', 0, -1e9, False, print      # 그래픽카드로 말하는 자연스러운 목소리 (voice.py)
         self.giggles = []
         self.device = ''
         self.stt_state = self.tts_state = 'loading'
@@ -184,6 +207,8 @@ class Speech:
         self.say_pool = ThreadPoolExecutor(1, 'tts')
 
     def load(self, log, home=HOME):
+        self.log, self.natural = log, Voice(home)
+
         def ears():
             try:
                 from faster_whisper import WhisperModel
@@ -227,26 +252,158 @@ class Speech:
         threading.Thread(target=ears, daemon=True).start()
         threading.Thread(target=mouth, daemon=True).start()
 
+    def wake(self):
+        """자연스러운 목소리를 뒤에서 켠다. 처음 한 번은 1.5GB를 받는다. 그동안, 그리고 이 PC에서 못 쓰면 가벼운 목소리로 말한다.
+        생각하는 모델이 그래픽카드에 다 올라간 뒤에 부른다. 남은 자리만 쓰려고."""
+        self.asleep = False
+        if not self.natural or not self.set['natural'] or self.natural_state in ('fetching', 'loading', 'ready', 'lent', 'card', 'program', 'slow'):
+            return
+        self.natural_state, self.asked = 'loading', time.monotonic()
+
+        def work():
+            voice = self.natural
+            try:
+                if voice.missing():
+                    voice.check()                           # 그래픽카드가 없는 PC에서 헛되이 받지 않게
+                    self.natural_state = 'fetching'
+
+                    def report(done, total):
+                        self.got = done * 100 // max(1, total)
+                    voice.fetch(report)
+                    self.natural_state = 'loading'
+                self.clear()
+                voice.settle()
+                self.roomy = voice.left >= EYES_ROOM
+                voice.warm(self.set['voice'], lang.code == 'ko')
+                with self.turn:
+                    if self.asleep or self.looks and not self.roomy:      # 준비하는 사이에 다른 모델이 자리를 달라고 했다
+                        voice.stop()
+                        self.natural_state = '' if self.asleep else 'lent'
+                        return
+                    self.natural_state, self.again = 'ready', 300
+                self.log(L('✓ Natural voice ready', '✓ 자연스러운 목소리 준비됨'))
+            except Unable as e:
+                self.natural_state, self.again = e.args[0], min(3600, self.again * 2)       # 자리가 늘 모자란 PC에서 자꾸 해 보지 않게
+                self.log(L('· Speaking with the light voice for now', '· 지금은 가벼운 목소리로 말할게') + f' ({self.why()})')
+            except (OSError, ValueError) as e:
+                self.natural_state = 'net'
+                self.log(L(f'· Couldn\'t get the natural voice yet: {str(e)[:120]}', f'· 자연스러운 목소리를 아직 못 받았어: {str(e)[:120]}'))
+        threading.Thread(target=work, daemon=True).start()
+
+    def rest(self):
+        """큰 모델이 그래픽카드를 쓰게 자리를 비켜 준다. 다시 켜려면 wake()."""
+        self.asleep = True
+        with self.turn:
+            if self.natural_state in ('ready', 'lent', 'memory', 'start'):
+                self.natural_state = ''
+                self.natural.stop()
+
+    async def settled(self):
+        """목소리가 자리를 잡을 때까지. 받는 중이면 기다리지 않는다."""
+        while self.natural_state == 'loading':
+            await asyncio.sleep(.1)
+
+    # 그래픽카드가 8GB면 목소리와 화면 보는 모델이 함께 못 올라간다. 평소에는 목소리가 있고, 화면을 볼 때만 비켜 준다
+    def holds(self):
+        """화면 보는 모델을 미리 올려 두면 안 되는지."""
+        return self.set['natural'] and not self.roomy and self.natural_state in ('loading', 'ready', 'lent')
+
+    def lend(self):
+        """화면을 보기 직전에. 말하던 문장은 끝까지 만들고 비켜 준다."""
+        with self.count:
+            self.looks += 1
+            self.seen.clear()
+        with self.turn:
+            if self.natural_state == 'ready' and not self.roomy:
+                self.natural_state = 'lent'
+                self.natural.stop()
+
+    def looked(self):
+        with self.count:
+            self.looks -= 1
+            if not self.looks:
+                self.seen.set()
+
+    def back(self):
+        """빌려준 자리를 돌려받는다. 보고 있으면 다 볼 때까지 기다린다."""
+        end = time.monotonic() + 25
+        while self.natural_state == 'lent' and time.monotonic() < end:
+            self.seen.wait(5)
+            with self.turn:
+                if self.looks or self.natural_state != 'lent':
+                    continue
+                try:
+                    self.clear()
+                    self.natural.settle()
+                    self.natural_state = 'ready'
+                except (Unable, OSError, ValueError):
+                    self.natural_state, self.asked = 'memory', time.monotonic()
+
+    def return_soon(self):
+        """대답을 생각하는 동안 미리 돌려받아 둔다. 그래야 첫마디가 안 늦는다."""
+        if self.natural_state == 'lent':
+            threading.Thread(target=self.back, daemon=True).start()
+
+    def why(self):
+        """지금 어떤 목소리로 말하는지, 상태 화면에 적을 말."""
+        return {'ready': L('natural, on the graphics card', '자연스러운 목소리, 그래픽카드'), 'lent': L('natural, on the graphics card', '자연스러운 목소리, 그래픽카드'), 'loading': L('getting the natural voice ready', '자연스러운 목소리 준비 중'),
+                'fetching': L(f'downloading the natural voice, {self.got}%', f'자연스러운 목소리 받는 중, {self.got}%'), 'net': L('light, the download will be tried again', '가벼운 목소리, 다시 받아 볼게'),
+                'card': L('light, no graphics card I can use', '가벼운 목소리, 쓸 수 있는 그래픽카드가 없음'), 'memory': L('light, the graphics card is full', '가벼운 목소리, 그래픽카드에 자리가 없음'),
+                'slow': L('light, the graphics card is too slow', '가벼운 목소리, 그래픽카드가 느림')}.get(self.natural_state, L('light', '가벼운 목소리'))
+
     def style(self, tts=None):
         name = self.set['voice']
         if name not in self.styles:
             self.styles[name] = (tts or self.tts).get_voice_style(voice_name=name)
         return self.styles[name]
 
-    def practice(self):
-        """고른 목소리로 웃음소리를 미리 만들어 둔다."""
-        self.giggles = [x for x in (self.speak(t, seed) for t, seed in GIGGLES[self.set['voice']]) if x]
+    def giggle(self, voice, n):
+        """고른 목소리의 웃음소리 하나를 미리 만들어 둔다. 그사이 목소리가 바뀌었으면 그만둔다."""
+        if self.set['voice'] != voice:
+            return False
+        sound = self.speak(*GIGGLES[voice][n])
+        self.giggles = [*(self.giggles if n else []), *([sound] if sound else [])]
+        return n + 1 < len(GIGGLES[voice])
 
-    def recognize(self, audio):
+    def practice(self):
+        voice, n = self.set['voice'], 0
+        while self.giggle(voice, n):
+            n += 1
+
+    def recognize(self, audio, final=False):
+        """final: 말이 끝난 뒤의 전체 문장. 앱 이름과 부탁하는 말투를 미리 알려 주고 더 꼼꼼히 듣는다."""
         if len(audio) < RATE * .25 or float(np.abs(audio).max()) < .006:
             return ''
         peak = float(np.abs(audio).max())
         if peak < .3:                                       # 멀리서 말한 작은 목소리를 키운다
             audio = audio * (.3 / peak)
-        parts, _ = self.stt.transcribe(audio, language=lang.code, beam_size=1, temperature=0, condition_on_previous_text=False,
-                                       hotwords=L('Hey Vox', '헤이 복스'), without_timestamps=True)
-        text = ' '.join(s.text.strip() for s in parts if s.no_speech_prob < .75 and s.avg_logprob > -1.1 and s.compression_ratio < 2.6)
-        return '' if (HALLUCINATION if lang.code == 'ko' else HALLUCINATION_EN).search(text) else text.strip()[:600]
+
+        def listen(**how):
+            parts = list(self.stt.transcribe(audio, language=lang.code, temperature=0, condition_on_previous_text=False, without_timestamps=True, **how)[0])
+            text = ' '.join(s.text.strip() for s in parts if s.no_speech_prob < .75 and s.avg_logprob > -1.1 and s.compression_ratio < 2.6).strip()
+            return ('' if (HALLUCINATION if lang.code == 'ko' else HALLUCINATION_EN).search(text) or STUTTER.search(text) else text), min((s.avg_logprob for s in parts), default=-9)
+        plain = {'beam_size': 1, 'hotwords': L('Hey Vox', '헤이 복스')}
+        if not final:
+            return listen(**plain)[0][:600]
+        text, sure = listen(beam_size=5, initial_prompt=self.hint())
+        text = re.sub(r'^(앱|Apps?)\s*[,:]\s*', '', text)          # 미리 알려 준 목록의 머리말이 새어 나온 것
+        if sure < -.5 or sure < -.3 and self.echo(text):    # 미리 알려 준 말을 잡음에서 지어낼 수 있다. 모르고 들어도 비슷할 때만 믿는다
+            other = listen(**{**plain, 'beam_size': 5})[0]
+            if SequenceMatcher(None, find.jamo(find.flat(text)), find.jamo(find.flat(other)), autojunk=False).ratio() < .6:
+                text = other
+                if find.bare(text) in ('vox', 'heyvox', '복스', '헤이복스'):     # 잡음만 듣고 부른 것으로 착각한 것
+                    text = ''
+        return meant(text)[:600] if lang.code == 'ko' else text[:600]
+
+    def hint(self):
+        """귀에 미리 알려 줄 말. 끄거나 지우는 말은 넣지 않는다. 잘못 들어도 해가 없게."""
+        names = ', '.join(find.called(self.apps, lang.code == 'ko')[:24])
+        return L('Hey Vox, open YouTube. Turn the volume down. What is the weather tomorrow?', '헤이 복스, 유튜브 켜 줘. 소리 줄여 줘. 내일 날씨 알려 줘.') + (L(f' Apps: {names}.', f' 앱: {names}.') if names else '')
+
+    def echo(self, text):
+        """들은 말이 미리 알려 준 말 그대로인지."""
+        said = find.flat(text)
+        return bool(said) and (said in find.flat(self.hint()) or any(said.startswith(find.flat(n)) and len(said) - len(find.flat(n)) < 4 for n in find.called(self.apps, lang.code == 'ko')))
 
     @staticmethod
     def readable(text):
@@ -277,14 +434,27 @@ class Speech:
         text = self.readable(sentence) if seed is None else sentence
         if not re.search(r'[가-힣A-Za-z0-9]', text):
             return b''
-        if seed is not None:
-            np.random.seed(seed)
-        if seed is None:
-            how = {'lang': 'ko' if lang.code == 'ko' or lang.HANGUL.search(text) else 'en', 'total_steps': 6, 'speed': 1.08 * self.set['speed'] / 100}
-        else:
-            how = {'lang': 'ko', 'total_steps': 8, 'speed': 1.0}
-        wav, length = self.tts.synthesize(text=text[:400], voice_style=self.style(), **how)
-        wav = np.asarray(wav, np.float32).reshape(-1)[:int(float(np.ravel(length)[0]) * self.tts.sample_rate)]
+        voice, pace = self.set['voice'], self.set['speed'] / 100
+        korean, wav, rate = lang.code == 'ko' or bool(lang.HANGUL.search(text)), None, NATURAL
+        if seed is None and self.set['natural']:
+            self.back()
+            with self.turn:
+                if self.natural_state == 'ready':
+                    try:
+                        wav = self.natural.speak(text[:400], voice, korean, pace)
+                    except (Unable, OSError, ValueError):
+                        self.natural_state, self.asked = 'memory', time.monotonic()
+            if self.natural_state in ('memory', 'start', 'net') and time.monotonic() - self.asked > self.again:
+                self.wake()                                 # 자리가 났을 수 있다
+        if wav is None:
+            rate = self.tts.sample_rate
+            if seed is not None:
+                np.random.seed(seed)
+            how = {'lang': 'ko', 'total_steps': 8, 'speed': 1.0} if seed is not None else {'lang': 'ko' if korean else 'en', 'total_steps': 6, 'speed': 1.08 * pace}
+            wav, length = self.tts.synthesize(text=text[:400], voice_style=self.style(), **how)
+            wav = np.asarray(wav, np.float32).reshape(-1)[:int(float(np.ravel(length)[0]) * rate)]
+        if not len(wav):
+            return b''
         buf = io.BytesIO()
-        soundfile.write(buf, np.clip(wav, -1, 1), self.tts.sample_rate, format='MP3', subtype='MPEG_LAYER_III')
+        soundfile.write(buf, np.clip(wav, -1, 1), rate, format='MP3', subtype='MPEG_LAYER_III')
         return buf.getvalue()

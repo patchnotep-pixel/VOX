@@ -14,7 +14,8 @@ from urllib.request import Request, urlopen
 
 from PIL import ImageChops
 
-from . import lang
+from . import find, lang
+from .find import flat
 from .lang import L
 
 
@@ -59,10 +60,6 @@ RISKY_WORDS = re.compile(r'결제|구매|주문|송금|이체|삭제|지우기|�
                          r'로그아웃|pay|buy|purchase|order|delete|remove|erase|format|reset|send|submit|post|install|uninstall|transfer|publish|upload|check ?out|unsubscribe|log ?out|sign ?out', re.I)
 
 
-def flat(s):
-    return re.sub(r'[\s·_\-]+', '', s).lower()
-
-
 class Sight:
     """화면을 보는 공통 동작. shot()은 운영체제마다 다르다."""
 
@@ -94,43 +91,69 @@ class Desktop:
     def __init__(self, protect=()):
         self.home = Path.home().resolve()
         self.protect = [Path(p).resolve() for p in protect]
+        self.english = {}            # 한국어로 들은 앱 이름 → 영어 이름들
         self.last = None             # 마지막에 만진 파일과 그때
 
     # ------------------------------------------------ 앱
-    def match_app(self, name):
-        q = flat(re.sub(r'^the\s+|\s*(앱|프로그램|어플|\s(app|program|application|window))$', '', name.strip(), flags=re.I))
-        apps = [(a, (a.get_id() or '').removesuffix('.desktop').lower(), {flat(a.get_name() or ''), flat(a.get_display_name() or '')}) for a in self.apps()]
-        for want in self.ALIAS.get(q, q).split('|'):        # 같은 앱이 PC마다 다른 이름으로 있으면 앞에서부터 찾는다
-            best = None
-            for a, ident, names in apps:
-                names = names | {flat(ident), flat(ident.split('.')[-1])}
-                score = 3 if flat(want) in names else 2 if want in ident or flat(want) in flat(ident) else \
-                    1 if len(want) > 2 and any(flat(want) in n for n in names) else 0
-                if score and (not best or score > best[0]):
-                    best = (score, a)
-            if best:
-                return best[1]
+    def alias(self, want, apps):
+        """부르는 말이 정해진 앱(메모장, 설정 등). 같은 앱이 PC마다 다른 이름으로 있으면 앞에서부터 찾는다."""
+        for x in self.ALIAS[want].split('|'):
+            best = max(((2 if flat(x) in names | {flat(ident), flat(ident.split('.')[-1])} else 1 if x in ident or flat(x) in flat(ident) else 0, -n, a) for n, (a, names, ident) in enumerate(apps)), default=(0, 0, None), key=lambda b: b[:2])
+            if best[0]:
+                return best[2]
         return None
+
+    def match_app(self, name, near=False):
+        """메뉴에 있는 앱 중에서. 듣고 바꾼 영어 이름(self.english)으로도 찾는다. near: 못 찾았을 때 비슷한 이름만 알려 준다."""
+        apps = [(a, {flat(a.get_name() or ''), flat(a.get_display_name() or '')}, (a.get_id() or '').removesuffix('.desktop').lower()) for a in self.apps()]
+        wants = find.spellings(name, self.english.get(flat(name), ()))
+        full = [(a, [a.get_name() or '', a.get_display_name() or '', i.split('.')[-1]], i) for a, _, i in apps]
+        if near:
+            return find.near([(a, n[:2], i) for a, n, i in full], wants)
+        sure = find.pick(full, wants[:1], 95)                       # 이름이 똑같은 앱이 있으면 그게 먼저다
+        return sure or next((a for w in wants if flat(w) in self.ALIAS and (a := self.alias(flat(w), apps))), None) or find.pick(full, wants)
+
+    def dig(self, name):
+        """메뉴에 없는 앱을 설치 폴더에서 찾는다. 운영체제마다 다르다."""
+        return None
+
+    def stuck(self, app):
+        """켜려던 바로가기가 고장 났다는 창이 떴으면 닫고 True."""
+        return False
+
+    def starting(self, app):
+        """창은 아직 없지만 프로그램이 돌고 있는지. 켤 때 업데이트부터 하는 앱이 있다."""
+        return False
 
     def open_app(self, name):
         key = flat(name)
-        if key in SITES and not self.match_app(name):
-            return self.open_url(SITES[key])
         app = self.match_app(name)
+        if not app and key in SITES:
+            return self.open_url(SITES[key])
+        app = app or self.dig(name)
         if not app:
-            raise ToolError(L(f'"{name}" doesn\'t seem to be installed on this PC.', f'"{name}" 앱은 이 PC에 안 깔려 있는 것 같아.'))
-        title = app.get_display_name()
-        if self.running(app):
-            self.focus(app)
-            return L(f'{title} was already open, so I brought it to the front', f'{title}은(는) 이미 켜져 있어서 앞으로 가져왔음')
-        self.launch(app)
-        end = time.monotonic() + 15
-        while not self.running(app):
-            if time.monotonic() > end:
-                raise ToolError(L(f'I started {title}, but it didn\'t open within 15 seconds.', f'{title}을(를) 실행했는데 15초가 지나도 켜지지 않았어.'))
-            time.sleep(.3)
-        time.sleep(1.2)
-        return L(f'{title} opened', f'{title} 켜짐')
+            maybe = self.match_app(name, near=True)
+            raise ToolError(L(f'I couldn\'t find "{name}" on this PC. I checked the app list and the program folders.', f'"{name}" 앱을 이 PC에서 못 찾았어. 앱 목록이랑 설치 폴더까지 봤는데 없어.') + (L(f' Did you mean {maybe}?', f' 혹시 {maybe} 말하는 거야?') if maybe else ''))
+        for again in (True, False):
+            title = app.get_display_name()
+            if self.running(app):
+                self.focus(app)
+                return L(f'{title} was already open, so I brought it to the front', f'{title}은(는) 이미 켜져 있어서 앞으로 가져왔음')
+            self.launch(app)
+            end, broken = time.monotonic() + 15, False
+            while not self.running(app) and not (broken := self.stuck(app)):
+                if time.monotonic() > end:
+                    if self.starting(app):
+                        return L(f'{title} is starting. Its window isn\'t up yet, it may be updating first', f'{title} 켜는 중. 창은 아직 안 떴는데, 업데이트부터 하는 중일 수 있음')
+                    raise ToolError(L(f'I started {title}, but it didn\'t open within 15 seconds.', f'{title}을(를) 실행했는데 15초가 지나도 켜지지 않았어.'))
+                time.sleep(.3)
+            if not broken:
+                time.sleep(1.2)
+                return L(f'{title} opened', f'{title} 켜짐')
+            app = self.dig(name) if again else None
+            if not app:
+                break
+        raise ToolError(L(f'The shortcut for {title} points to a file that\'s gone. It probably needs to be installed again.', f'{title} 바로가기는 있는데 진짜 파일이 없어졌어. 다시 설치해야 할 것 같아.'))
 
     def close_app(self, name):
         app = self.match_app(name)

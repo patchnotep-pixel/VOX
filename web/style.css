@@ -170,6 +170,18 @@ body.tight .sheet{top:calc(var(--st) + 6px)}
 .sheet .parts::before{content:"";position:absolute;left:3px;top:3px;bottom:3px;width:calc((100% - 6px)/var(--n));border-radius:12px;background:rgba(255,255,255,.2);transform:translateX(calc(100%*var(--i)));transition:transform .36s cubic-bezier(.3,1.15,.4,1)}
 .sheet .parts button{position:relative;flex:1 1 0;min-width:0;min-height:40px;padding:4px 5px;border-radius:12px;font-size:15.5px;color:rgba(255,255,255,.78);transition:color .2s}
 .sheet .parts [aria-checked=true]{color:#fff;font-weight:600}
+/* 목소리 고르기. 들려주는 동안 작은 막대가 뛴다 */
+.sheet .voices{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.sheet .voices button{position:relative;min-width:0;min-height:46px;padding:4px;border-radius:15px;background:rgba(0,0,0,.3);font-size:15px;color:rgba(255,255,255,.8);transition:background .2s,color .2s,transform .3s var(--spring)}
+.sheet .voices button:active{transform:scale(.95)}
+.sheet .voices [aria-checked=true]{background:var(--ac);color:var(--on);font-weight:600}
+.sheet .voices i{position:absolute;left:50%;bottom:5px;display:flex;gap:3px;translate:-50% 0;opacity:0;transition:opacity .15s}
+.sheet .voices b{width:3px;height:7px;border-radius:2px;background:currentColor;transform-origin:bottom;transform:scaleY(.4)}
+.sheet .voices .playing i{opacity:.85}
+.sheet .voices .playing b{animation:sing .5s ease-in-out infinite alternate}
+.sheet .voices .playing b:nth-child(2){animation-delay:-.33s}
+.sheet .voices .playing b:nth-child(3){animation-delay:-.17s}
+@keyframes sing{to{transform:scaleY(1.25)}}
 .sheet .pick{position:relative;display:flex;align-items:center;gap:3px;color:var(--soft);flex:none}
 .sheet select{font:inherit;color:inherit;background:none;border:0;outline:none;-webkit-appearance:none;appearance:none;padding:9px 26px 9px 8px;margin-right:-24px;text-align:right;text-align-last:right;border-radius:10px}
 .sheet option{color:#111;background:#fff}

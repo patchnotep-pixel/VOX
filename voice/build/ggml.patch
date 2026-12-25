@@ -1,0 +1,22 @@
+diff --git a/src/ggml-vulkan/ggml-vulkan.cpp b/src/ggml-vulkan/ggml-vulkan.cpp
+index 8232434..c70fc20 100644
+--- a/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1107,7 +1107,7 @@ std::unique_ptr<vk_queue> ggml_vk_create_queue(vk_device& device, uint32_t queue
+         h = std::make_shared<vk_queue_handle_synchronized>();
+     }
+ 
+-    h->queue = device->device.getQueue2(queue_info2);
++    h->queue = device->has_internally_synchronized_queues ? device->device.getQueue2(queue_info2) : device->device.getQueue(queue_family_index, queue_index);      // VOX: some systems (Wine) give no queue when a plain one is asked for the new way
+     h->device = device;
+     // Avoid concurrent submissions on NVIDIA due to driver bug.
+     if (device->vendor_id == VK_VENDOR_ID_NVIDIA) {
+@@ -4996,7 +4996,7 @@ vk_device ggml_vk_get_device(size_t idx) {
+                 device->shader_64b_indexing = true;
+ #endif
+             } else if (strcmp(VK_KHR_INTERNALLY_SYNCHRONIZED_QUEUES_EXTENSION_NAME, properties.extensionName) == 0) {
+-                internally_sync_support = true;
++                internally_sync_support = false;      // VOX: a queue of that kind also has to be asked for the new way (see ggml_vk_create_queue)
+             } else if (strcmp("VK_EXT_device_fault", properties.extensionName) == 0) {
+                 device->device_fault = true;
+             }

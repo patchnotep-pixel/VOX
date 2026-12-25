@@ -27,7 +27,7 @@ const T = (() => {
 
     settings: ['Settings', '설정'], close: ['Close', '닫기'], language: ['Language', '언어'], star: ['Star on GitHub', 'GitHub에서 스타 누르기'],
     norepo: ['The GitHub address isn\'t set yet. Paste the address of this project.', '아직 GitHub 주소가 없어. 이 프로젝트의 주소를 붙여 넣어 줘.'], save: ['Save', '저장'], repobad: ['That isn\'t a GitHub project address.', 'GitHub 프로젝트 주소가 아니야.'],
-    s_voice: ['Voice', '목소리'], who: ['Voice', '누구 목소리'], woman: ['Woman', '여자'], man: ['Man', '남자'], speed: ['Speed', '빠르기'], volume: ['Volume on this phone', '이 폰에서 소리 크기'], chimes: ['Listening sound', '알림 소리'], sample: ['Hear a sample', '들어 보기'],
+    s_voice: ['Voice', '목소리'], who: ['Voice', '누구 목소리'], natural: ['Natural voice', '자연스러운 목소리'], natural2: ['Uses this PC\'s graphics card. Downloads 1.5 GB once. When off, I use a lighter voice.', 'PC 그래픽카드로 말해. 처음 한 번 1.5GB를 받아. 끄면 가벼운 목소리로 말해.'], whohear: ['Tap one to hear it right away.', '누르면 바로 들려줘.'], woman: ['Woman', '여자'], man: ['Man', '남자'], speed: ['Speed', '빠르기'], volume: ['Volume on this phone', '이 폰에서 소리 크기'], chimes: ['Listening sound', '알림 소리'], sample: ['Hear a sample', '들어 보기'],
     s_listen: ['Listening', '듣기'], wake: ['Wait for “Hey, Vox”', '“헤이, 복스”라고 불러야 듣기'], wake2: ['When off, I answer everything I hear.', '끄면 들리는 말마다 대답해.'],
     follow: ['Keep listening after an answer', '대답한 뒤 계속 듣기'], off: ['Off', '안 함'], sec: ['{} seconds', '{}초'], pause: ['Pause that ends a sentence', '말이 끝났다고 보는 틈'],
     short: ['Short', '짧게'], normal: ['Normal', '보통'], long: ['Long', '길게'], laugh: ['Laugh along with me', '내가 웃으면 따라 웃기'],

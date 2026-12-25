@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+voice/voxvoice
+voice/voxvoice.exe

@@ -57,6 +57,14 @@ The message button in the bottom bar opens the conversation in any mode.
 
 Open `…` → **Dress up**. There are 10 hats and 50 stickers. Drag a sticker anywhere on Vox, make it bigger or turn it. What Vox wears is saved on the PC, so it looks the same on every phone you sign in with.
 
+## Voices
+
+There are five women's and five men's voices. Tap one in **Settings** → **Voice** to hear it right away.
+
+- The **natural voice** runs on your PC's graphics card. It needs about 2.5 GB of free graphics memory and downloads 1.5 GB once. Speech is made on your PC, and the text isn't sent anywhere.
+- Without a graphics card, without enough room, or while it's still downloading, VOX uses a lighter voice. You can also turn the natural voice off in Settings.
+- With 8 GB of graphics memory, the voice and the model that looks at the screen take turns. The first look at the screen then takes a few seconds longer.
+
 ## Mailbox
 
 Open `…` → **Mailbox**. It has two kinds of letters:
@@ -89,7 +97,7 @@ Open `…` → **Settings**. Changes apply right away and are saved on the PC. V
 |---|---|
 | Language | English or Korean |
 | Look | Eye color (the hands, buttons and message bubbles follow it), movement, text size, hands, captions, keeping the phone screen on, when to fall asleep |
-| Voice | 10 voices, speed, volume, listening sound |
+| Voice | 10 voices (tap one to hear it), natural voice on or off, speed, volume, listening sound |
 | Listening | Whether to wait for "Hey, Vox", how long to keep listening, how long a pause ends a sentence, laughing along |
 | Answers | Length, mood, your name, how VOX should talk to you |
 | Working on the PC | Automatic Task Mode, asking before every action, search engine |
@@ -111,18 +119,18 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-5.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-5.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_5.0.0_amd64.deb
+sudo apt install ./vox_5.1.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
 
 1. Choose a PIN. You need it to sign in from your phone.
-2. Wait while VOX downloads its speech tools and AI models. This happens once and is about 10 GB.
+2. Wait while VOX downloads its speech tools and AI models. This happens once and is about 10 GB. If the graphics card has room, the natural voice (1.5 GB) downloads in the background too.
 3. The window shows your PC's public address. Type it into Safari on your iPhone, or tap **QR code** and point the iPhone camera at it.
 4. Enter your PIN, allow the microphone, and say "Hey, Vox".
 
@@ -132,7 +140,7 @@ To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a 
 
 ### Updates
 
-When a new version is out, the VOX window shows an **Update** button. One press downloads it, checks it, installs it and starts VOX again. Your settings, memories and apps stay. VOX installs an update only if it carries VOX's own signature and matches its SHA-256 fingerprint. Your PC may ask for permission, because installing a program needs it. Versions before 5.0.0 don't have this button, so install 5.0.0 yourself once.
+When a new version is out, the VOX window shows an **Update** button. One press downloads it, checks it, installs it and starts VOX again. Your settings, memories and apps stay. VOX installs an update only if it carries VOX's own signature and matches its SHA-256 fingerprint. Your PC may ask for permission, because installing a program needs it. Versions before 5.1.0 don't have this button, so install 5.1.0 yourself once.
 
 ## Two ways to connect
 
@@ -180,7 +188,7 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 | Screen analysis | Ollama, `qwen3.5:4b` |
 | Building apps | Ollama, `qwen3.5:4b` or `qwen3.5:9b` |
 | Speech recognition | faster-whisper, Silero VAD |
-| Speech synthesis | Supertonic |
+| Speech synthesis | Qwen3-TTS 1.7B on a graphics card (a small program in `voice/`, through Vulkan), Supertonic everywhere else |
 | Laughter detection | YAMNet (ONNX) |
 | Server | Python, aiohttp, WebSocket |
 | Interface | HTML, CSS, JavaScript (no framework) |
@@ -269,6 +277,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_5.0.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-5.0.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_5.1.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-5.1.0.exe, built on Linux with NSIS and Zig
 ```

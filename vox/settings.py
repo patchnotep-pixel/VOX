@@ -11,7 +11,7 @@ SEARCHES = ('google', 'naver', 'duckduckgo', 'bing')
 # 이름: (기본값, 고를 수 있는 값). (작은 수, 큰 수)는 범위, 정수 하나는 글자 수 제한, 정규식은 글의 모양
 RULES = {
     'lang': ('en', {'en', 'ko'}),
-    'voice': ('F2', set(VOICES)), 'speed': (100, (70, 150)), 'volume': (100, (0, 150)), 'chimes': (True, bool),
+    'voice': ('F2', set(VOICES)), 'natural': (True, bool), 'speed': (100, (70, 150)), 'volume': (100, (0, 150)), 'chimes': (True, bool),
     'wake': (True, bool), 'follow': (8, {0, 5, 8, 15, 30}), 'pause': ('normal', {'short', 'normal', 'long'}), 'laugh': (True, bool),
     'autotask': (True, bool), 'askall': (False, bool), 'search': (None, set(SEARCHES)),
     'length': ('normal', {'short', 'normal', 'long'}), 'mood': ('normal', {'calm', 'normal', 'wild'}), 'name': ('', 30), 'style': ('', 300),

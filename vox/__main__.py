@@ -263,6 +263,7 @@ async def main():
     memory = Memory(HOME / 'memory.db')
     speech, brain = Speech(settings), Brain(desktop, memory, engine.url, settings)
     gate = Gate(settings, HOME, tell)
+    brain.card, speech.clear = speech, brain.close_eyes
     talk = Talk(speech, brain, Library(engine, HOME, settings), settings, gate, HOME)
     speech.load(log, HOME)
 
@@ -273,9 +274,16 @@ async def main():
             pass
         await brain.warm()
         log(L('✓ Brain ready', '✓ 머리 준비됨'))
+        speech.wake()                           # 생각하는 모델 다음에 목소리, 그다음에 눈. 자리가 모자라면 눈은 볼 때 올린다
+        await speech.settled()
         if not talk.elsewhere():
             await brain.open_eyes()
         log(L('✓ Eyes ready', '✓ 눈 준비됨'))
+        try:                                    # 이 PC에 있는 앱 이름을 귀에 알려 준다
+            apps = await asyncio.to_thread(desktop.apps)
+            speech.apps = [a.get_name() or '' for a in apps]
+        except Exception as e:                  # noqa: BLE001 — 없어도 듣는 데는 지장이 없다
+            log(f'· {type(e).__name__}: {e}')
 
     async def report():
         """귀, 목소리, 머리가 준비되는 대로 창에 알린다."""
@@ -333,6 +341,8 @@ async def main():
     if door:
         await door.leave()
     desktop.screen.close()
+    if speech.natural:
+        speech.natural.stop()
     engine.stop()
     if not APP and sys.stdin and sys.stdin.isatty() and sys.platform != 'win32':
         # 원격으로 입력한 글자가 이 터미널에 쌓여 있다가 종료 후 셸로 들어가는 일을 막는다

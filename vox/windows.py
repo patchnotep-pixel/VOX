@@ -18,7 +18,7 @@ from pathlib import Path
 import psutil
 from PIL import ImageGrab
 
-from . import desktop
+from . import desktop, find
 from .console import Console
 from .desktop import KEY_ALIAS, Sight, ToolError, flat
 from .lang import L
@@ -280,10 +280,10 @@ class Windows:
 
 
 class AppEntry:
-    """시작 메뉴에 있는 앱 하나."""
+    """켤 수 있는 앱 하나. 시작 메뉴에 있으면 ident가 앱 ID이고, 다른 데서 찾았으면 open이 탐색기에게 줄 파일이나 주소다."""
 
-    def __init__(self, name, ident):
-        self.name, self.ident = name, ident
+    def __init__(self, name, ident, exe='', open=''):
+        self.name, self.ident, self.exe, self.open = name, ident, exe, open
 
     def get_id(self):
         return self.ident
@@ -294,6 +294,13 @@ class AppEntry:
     get_display_name = get_name
 
 
+# 시작 메뉴의 앱과, 시작 메뉴·바탕화면 바로가기가 진짜로 가리키는 파일. 파일이 없어진 바로가기를 켜면 윈도우가 찾는 창을 띄우기 때문에 미리 거른다
+MENU = r"""[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'; $s=New-Object -ComObject WScript.Shell
+$f=foreach($n in 'Programs','CommonPrograms','Desktop','CommonDesktopDirectory'){[Environment]::GetFolderPath($n)}
+$l=foreach($d in $f){if($d){Get-ChildItem -LiteralPath $d -Recurse -Depth 4 -File | Where-Object {$_.Extension -in '.lnk','.url'} | Select-Object -First 600 | ForEach-Object{$t=[string]$s.CreateShortcut($_.FullName).TargetPath; [pscustomobject]@{n=$_.BaseName;p=$_.FullName;t=$t;ok=(-not $t) -or ($t -match '^[a-z][a-z0-9+.-]+://') -or (Test-Path -LiteralPath $t)}}}}
+@{apps=@(Get-StartApps | Select-Object Name,AppID);links=@($l)} | ConvertTo-Json -Compress -Depth 4"""
+
+
 # ================================================================ 도구
 class Desktop(desktop.Desktop):
     ALIAS, TERMINALS, SAFE_CLOSE = APP_ALIAS, TERMINALS, SAFE_CLOSE
@@ -302,7 +309,7 @@ class Desktop(desktop.Desktop):
         super().__init__(protect)
         self.screen, self.windows = Screen(), Windows()
         self.terminal = Console(self.clean_env(), self.home)
-        self.menu, self.menu_at, self.menu_lock = [], -1e9, threading.Lock()
+        self.menu, self.menu_at, self.menu_lock, self.dug = [], -1e9, threading.Lock(), []
         threading.Thread(target=self.apps, daemon=True).start()
         threading.Thread(target=self.stay_awake, daemon=True).start()
 
@@ -321,20 +328,105 @@ class Desktop(desktop.Desktop):
     def apps(self):
         with self.menu_lock:
             if time.monotonic() - self.menu_at > 90 or not self.menu:
-                ask = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress'
                 try:
-                    out = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', ask], capture_output=True, timeout=25, stdin=subprocess.DEVNULL, creationflags=QUIET).stdout
-                    found = json.loads(out.decode('utf-8-sig', 'replace') or '[]')
-                    self.menu = [AppEntry(a['Name'], a['AppID']) for a in (found if isinstance(found, list) else [found]) if not re.match(r'https?:|.*uninstall|.*제거', a['AppID'] + a['Name'], re.I)]
+                    out = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', MENU], capture_output=True, timeout=40, stdin=subprocess.DEVNULL, creationflags=QUIET).stdout
+                    found = json.loads(out.decode('utf-8-sig', 'replace') or '{}')
+                    self.menu = [AppEntry(*x) for x in find.tidy(found.get('apps') or [], found.get('links') or [], self.games(), self.known)]
                     self.menu_at = time.monotonic()
-                except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
                     pass
-            return self.menu
+            return self.menu + self.dug
+
+    @staticmethod
+    def known(guid):
+        """앱 ID 앞에 붙은 {…}가 가리키는 폴더."""
+        out = ctypes.c_void_p()
+        try:
+            if shell.SHGetKnownFolderPath(uuid.UUID(guid).bytes_le, 0, None, ctypes.byref(out)) == 0:
+                path = ctypes.wstring_at(out.value)
+                ctypes.WinDLL('ole32').CoTaskMemFree(out)
+                return path
+        except ValueError:
+            pass
+        return ''
+
+    @staticmethod
+    def value(root, key, name):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                return str(winreg.QueryValueEx(k, name)[0])
+        except OSError:
+            return ''
+
+    def games(self):
+        """스팀과 에픽게임즈에 깔린 게임 [(이름, 켤 주소나 파일)]."""
+        steam = self.value(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam', 'SteamPath')
+        data = os.environ.get('ProgramData', r'C:\ProgramData')
+        return [(n, f'steam://rungameid/{i}') for n, i in find.steam_games([steam] if steam else [])] + find.epic_games(data + r'\Epic\EpicGamesLauncher\Data\Manifests')
+
+    def installed(self, wants):
+        """설정의 "설치된 앱" 목록에서 찾는다."""
+        rows = []
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            for base in (r'Software\Microsoft\Windows\CurrentVersion\Uninstall', r'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'):
+                try:
+                    with winreg.OpenKey(root, base) as k:
+                        for i in range(winreg.QueryInfoKey(k)[0]):
+                            key = base + '\\' + winreg.EnumKey(k, i)
+                            if name := self.value(root, key, 'DisplayName'):
+                                rows.append((name, self.value(root, key, 'DisplayIcon').rsplit(',', 1)[0].strip('" '), self.value(root, key, 'InstallLocation').strip('" ')))
+                except OSError:
+                    continue
+        row = find.pick([(r, [r[0]], '') for r in rows], wants, 45)
+        if not row:
+            return None
+        icon = Path(row[1]) if row[1] else None
+        if icon and icon.suffix.lower() == '.exe' and icon.is_file() and not find.NEVER.search(icon.name):
+            return row[0], icon
+        exe = row[2] and find.programs([row[2]], [*wants, row[0]], depth=3, seconds=3, any_name=True)
+        return (row[0], exe) if exe else None
+
+    def dig(self, name):
+        wants = find.spellings(name, self.english.get(flat(name), ()))
+        got = self.installed(wants)
+        if not got:
+            env, homes = os.environ.get, []
+            for v in ('LOCALAPPDATA', 'APPDATA', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432'):
+                homes += [env(v)] if env(v) else []
+            homes += [str(Path(env('LOCALAPPDATA', '')) / 'Programs')]
+            for d in 'CDEFGH':
+                homes += [f'{d}:\\{x}' for x in ('Games', 'Riot Games', 'XboxGames', 'SteamLibrary\\steamapps\\common', 'Program Files', 'Program Files (x86)', '게임', 'Nexon', 'Neople')]
+            exe = find.programs(dict.fromkeys(homes), wants)
+            got = (find.title(exe.stem), exe) if exe else None
+        if not got:
+            return None
+        title, exe = got
+        app = AppEntry(title, str(exe), str(exe), str(exe))
+        self.dug = [a for a in self.dug if a.ident != app.ident] + [app]
+        return app
+
+    def stuck(self, app):
+        """"바로 가기에 문제가 있습니다" 같은 탐색기의 창을 닫는다."""
+        for win in self.windows.all():
+            if win[2] == 'explorer' and win[3] == '#32770' and re.search(r'바로 ?가기|shortcut', win[4], re.I):
+                user.PostMessageW(win[0], 0x10, 0, 0)
+                self.menu = [a for a in self.menu if a is not app]
+                return True
+        return False
+
+    def starting(self, app):
+        first = flat(re.split(r'[\s\-_]', app.get_name())[0])
+        exe = Path(app.exe).stem.lower() if app.exe else ''
+        for p in psutil.process_iter(['name']):
+            n = flat((p.info['name'] or '').rsplit('.', 1)[0])
+            if n and (n == flat(exe) or len(first) > 4 and n.startswith(first)):
+                return True
+        return False
 
     def shown(self, app):
         """이 앱의 창들."""
         ident, name = app.get_id().lower(), flat(app.get_name())
-        exe = next((v for k, v in EXES.items() if k in ident), ident.rsplit('\\', 1)[-1].removesuffix('.exe') if ident.endswith('.exe') else '')
+        exe = next((v for k, v in EXES.items() if k in ident), Path(app.exe).stem.lower() if app.exe.lower().endswith('.exe') else ident.rsplit('\\', 1)[-1].removesuffix('.exe') if ident.endswith('.exe') else '')
         out = []
         for win in self.windows.all():
             _, _, e, kind, title = win
@@ -351,7 +443,7 @@ class Desktop(desktop.Desktop):
 
     def launch(self, app, uris=()):
         """탐색기에게 켜 달라고 한다. 그래서 VOX를 꺼도 켜 둔 앱은 그대로 남는다."""
-        subprocess.Popen(['explorer.exe', 'shell:AppsFolder\\' + app.get_id()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.clean_env(), cwd=self.home)
+        subprocess.Popen(['explorer.exe', app.open or 'shell:AppsFolder\\' + app.get_id()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.clean_env(), cwd=self.home)
 
     def front(self, hwnd):
         if user.GetForegroundWindow() == hwnd:

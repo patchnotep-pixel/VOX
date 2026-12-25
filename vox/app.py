@@ -22,6 +22,7 @@ from .speech import RATE, Ear, split_wake
 WEB = Path(__file__).resolve().parent.parent / 'web'
 FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'chat.js': 'chat.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
          'hands.webp': 'hands.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png',
+         **{n: n for n in (f'voice-{c}-{v}.mp3' for c in ('en', 'ko') for v in conf.VOICES)},
          **{n: n for n in ('stickers.webp', 'hats.webp', *(f'hat-{h}.webp' for h in conf.RULES['hat'][1] if h != 'none'))}}
 PAUSES = {'short': .42, 'normal': .62, 'long': 1.15}      # 이만큼(초) 조용하면 말이 끝난 것으로 본다
 LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|(\W*(a?(ha){2,}h?|(he){2,}h?|(ho){2,}|ha|heh|lol|lmao)\b\W*)+', re.I)
@@ -166,8 +167,8 @@ class Talk(Errands):
         if self.ear and self.ear.talking:
             await self._utter(self.ear.finish())
 
-    async def _recognize(self, voice):
-        return await asyncio.get_running_loop().run_in_executor(self.speech.hear_pool, self.speech.recognize, voice)
+    async def _recognize(self, voice, final=False):
+        return await asyncio.get_running_loop().run_in_executor(self.speech.hear_pool, self.speech.recognize, voice, final)
 
     async def _partial(self, voice, segment):
         try:
@@ -189,7 +190,7 @@ class Talk(Errands):
         if not (self.awake() or woke or self.asking) and len(voice) > RATE * 12:
             return                                  # 부르지 않은 긴 소리(TV 등)는 버린다
         direct = (self.awake() or woke) and not self.speaking
-        text = await self._recognize(voice)
+        text = await self._recognize(voice, True)
         called, rest = split_wake(text, whole=True)
         if self.asking:
             if not self.speaking or words(text).NO.search(text):     # 질문을 읽는 내 목소리를 "응"으로 듣지 않게
@@ -635,6 +636,7 @@ class Talk(Errands):
         """고른 모델을 그래픽 메모리에 미리 올린다. 그래야 첫 대답이 안 늦는다."""
         async def go():
             await self.send(t='warming', on=True)
+            await asyncio.to_thread(self.speech.rest)      # 모델이 먼저, 목소리는 남은 자리에
             try:
                 lib = self.library
                 if self.mode == 'code':              # 코딩 모델은 커서, 평소 모델은 모두 자리를 비켜 준다
@@ -642,6 +644,7 @@ class Talk(Errands):
                         await lib.release(name)
                     await lib.prepare(code=True)
                     await self.send(t='warming', on=False)
+                    self.speech.wake()
                     return
                 old, self.brain.mind = self.brain.mind, await lib.mind()
                 for name in {*before, old, lib.coder} - {self.brain.mind, lib.current, ''}:
@@ -649,10 +652,12 @@ class Talk(Errands):
                 if self.elsewhere():
                     await self.library.prepare()
                 await self.brain.warm()
+                self.speech.wake()                   # 생각하는 모델 다음에 목소리, 그다음에 눈
+                await self.speech.settled()
                 if not self.elsewhere():
                     await self.brain.open_eyes()
             except ToolError:
-                pass
+                self.speech.wake()
             await self.send(t='warming', on=False)
         if self.warming:
             self.warming.cancel()
@@ -809,14 +814,25 @@ class Talk(Errands):
             self.held = ''
             if self.brain.ready and not self.elsewhere() and not self.job:
                 asyncio.create_task(self._relearn())
+        if new['natural'] != before['natural']:
+            await asyncio.to_thread(self.speech.wake if new['natural'] else self.speech.rest)
         if new['voice'] != before['voice'] and self.speech.tts:
-            asyncio.get_running_loop().run_in_executor(self.speech.say_pool, self.speech.practice)
-        if any(new[k] != before[k] for k in ('voice', 'speed', 'lang')) and not self.job:
+            asyncio.create_task(self._practice(new['voice']))
+        if new['voice'] != before['voice'] and self.speaking and not self.job:
+            await self.stop(quiet=True)             # 새 목소리는 폰이 넣어 둔 소리로 바로 들려준다
+        if any(new[k] != before[k] for k in ('speed', 'lang')) and not self.job:
             await self.stop(quiet=True)
             if self.voicing:
                 self.voicing.cancel()
             self.hushed = False
             self.voicing = asyncio.create_task(self.say(L('Hi, I\'m Vox. This is how I sound.', '안녕, 나 복스야. 이런 목소리로 말할게.'), 'happy', aside=True))
+
+    async def _practice(self, voice):
+        """목소리를 고르고 나서 조금 뒤에, 하나씩. 여러 개를 눌러 보는 동안이나 대답할 때 걸리적거리지 않게."""
+        await asyncio.sleep(4)
+        loop, n = asyncio.get_running_loop(), 0
+        while await loop.run_in_executor(self.speech.say_pool, self.speech.giggle, voice, n):
+            n += 1
 
     async def _relearn(self):
         """바뀐 언어의 지시문을 미리 읽혀 둔다. 첫 대답이 느리지 않게."""
@@ -850,6 +866,8 @@ class Talk(Errands):
         rows = [x for x in (await asyncio.to_thread(self.brain.pc.system_info)).split('\n')[1:]] if self.brain.pc else []
         ears = {'ready': L('ready', '준비됨') + (L(', on the graphics card', ', 그래픽카드') if s.device == 'cuda' else L(', on the CPU', ', CPU')), 'loading': L('getting ready', '준비 중'), 'error': L('not working', '안 됨')}[s.stt_state]
         voice = {'ready': L('ready', '준비됨'), 'loading': L('getting ready', '준비 중'), 'error': L('not working', '안 됨')}[s.tts_state]
+        if s.tts_state == 'ready':
+            voice += f' ({s.why()})'
         rows += [L(f'Ears: {ears}', f'귀: {ears}'), L(f'Voice: {voice}', f'목소리: {voice}'),
                  L(f'Thinks with {self.brain.mind}, sees with {EYES}', f'생각은 {self.brain.mind}, 화면은 {EYES}')]
         await self.send(t='status', rows=rows)

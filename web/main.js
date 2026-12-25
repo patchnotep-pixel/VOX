@@ -74,7 +74,16 @@ function chirp(up = true) {
   a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.07, t + .02); a.gain.exponentialRampToValueAtTime(.0001, t + .17);
   o.connect(a); a.connect(ctx.destination); o.start(t); o.stop(t + .2);
 }
-function hush() { for (const c of clips) { c.onended = null; try { c.stop(); } catch {} } clips = []; speech = null; face.react(0); }
+// 목소리 미리 듣기: 설정을 열 때 받아 두고, 누르는 순간 튼다. 다른 걸 누르면 앞의 소리는 끊긴다
+const tape = {}; let demo = 0, demoOff = null;
+const tapes = names => { for (const n of names) tape[n] ||= fetch(n).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => { delete tape[n]; }); };
+async function play(name, on) {
+  const c = audio(), me = ++demo; if (speech) send({t: 'played', id: speech.id}); hush(); tapes([name]); const raw = await tape[name];
+  const clip = raw && await c.decodeAudioData(raw.slice(0)).catch(() => null); if (!clip || me !== demo) return;
+  const n = c.createBufferSource(); n.buffer = clip; n.connect(out.input); clips.push(n); demoOff = () => { demoOff = null; on(false); }; on(true); stir(); face.set('happy');
+  n.onended = () => { clips = clips.filter(x => x !== n); demoOff?.(); if (!clips.length) { face.react(0); if (server === 'idle' && !speech) rest(); } }; n.start();
+}
+function hush() { demoOff?.(); for (const c of clips) { c.onended = null; try { c.stop(); } catch {} } clips = []; speech = null; face.react(0); }
 const wave = new Float32Array(512);
 let loud = 0, shown = 0;
 (function pulse() {
@@ -113,13 +122,14 @@ function finish(m) { if (speech !== m) return; speech = null; face.react(0); sen
 // ------------------------------------------------ 듣기
 let stream, source, node, starting = false, noise = .003, before = [], open = false, silent = 0, voiced = 0, wantMic = true;
 function heard(chunk) {
+  if (demoOff) { if (open) { open = false; voiced = 0; send({t: 'gate'}); } before = []; return; }      // 견본의 "나 복스야"를 나를 부른 말로 듣지 않게
   let s = 0; for (const v of chunk) s += v * v;
   const rms = Math.sqrt(s / chunk.length) / 32768, voice = rms > Math.max(.0035, noise * 2.4);
   if (voice) loud = Math.max(loud, Math.min(1, rms * 9));
   if (!voice || rms < noise) noise += (rms - noise) * (rms < noise ? .12 : .015);
   if (!clips.length && (server === 'listening' || openUntil > now())) face.react(Math.min(1, rms * 9));
   if (!open) {
-    before.push(chunk); if (before.length > 18) before.shift();
+    before.push(chunk); if (before.length > 30) before.shift();
     voiced = voice ? voiced + 1 : 0;
     if (voiced < 2) return;
     open = true; silent = 0; const all = new Int16Array(before.length * 320); before.forEach((c, i) => all.set(c, i * 320)); before = []; bytes(all.buffer);
@@ -345,7 +355,7 @@ function drag(sheet, close) {
 }
 drag($('settings'), settings.close); drag($('models'), chat.close); drag($('apps'), () => studio.sheet(false)); drag($('dress'), dress.close); drag($('mail'), mail.close);
 
-settings.init({send, layout, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
+settings.init({send, layout, tapes, demo: play, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
   face.style(v); dress.draw(); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
 }});
 mail.init({send, layout, rest, shield: () => { shield = now(); }});
