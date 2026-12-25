@@ -17,7 +17,7 @@ from .desktop import ToolError
 from .link import tell
 from .errands import Errands
 from .mail import Mail
-from .speech import RATE, Ear, split_wake
+from .speech import RATE, Ear, give_back, split_wake
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'chat.js': 'chat.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
@@ -46,7 +46,10 @@ class Talk(Errands):
         self.writing = False         # 폰에서 메시지 창을 열어 두었는지
         self.draft = ''              # 지금 쓰고 있는 답. 다시 접속한 화면에 앞부분부터 보여 준다
         self.hushed = False          # 글로 물은 것에는 글로만 대답한다
-        self.pull = self.warming = None
+        self.pull = self.warming = self.dozing = None
+        self.used, self.resting, self.rose = time.monotonic(), False, False      # 마지막으로 쓴 때, AI를 내려 두고 쉬는 중인지, 막 깨어났는지
+        self.up, self.tidied = asyncio.Event(), 0      # 머리가 그래픽카드에 올라와 있는지, 빈 메모리를 돌려준 때
+        self.up.set()
         self.ws = None
         self.token = None            # 지금 연결된 기기의 로그인 표
         self.ear = None
@@ -106,7 +109,7 @@ class Talk(Errands):
         self.ear = None
         self.writing = False
         self.awake_until = 0
-        if self.brain.ready and not self.elsewhere():
+        if self.brain.ready and not self.elsewhere() and not self.resting:
             asyncio.create_task(self.brain.open_eyes())
         talking, self.speaking = bool(self.speaking), 0      # 끊긴 기기에 들려주던 말은 더 기다리지 않는다
         await self.send(t='hello', ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, tasks=self.tasks, chat=self.shown(), draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
@@ -115,12 +118,14 @@ class Talk(Errands):
             await self.mail_show()
         if self.asking:
             await self.send(t='confirm', id=self.asking[0], text=self.asking[2])
+        self.stir()
 
     # -------------------------------------------- 듣기
     def awake(self):
         return time.monotonic() < self.awake_until or not self.set['wake'] and not self.asleep
 
     async def wake(self):
+        self.stir()                             # 부르자마자 깨우기 시작한다. 말을 마칠 때쯤이면 꽤 올라와 있다
         self.asleep = False
         self.awake_until = time.monotonic() + 10
         await self.face('wake')
@@ -275,6 +280,7 @@ class Talk(Errands):
         if self.job:
             await self.send(t='hint', text=L('Let me finish this first.', '하던 거 먼저 끝낼게.'))
             return
+        self.stir()
         self.last, self.acted = text, self.mode == 'code'
         self.job = asyncio.create_task(self._run(text, aloud))
 
@@ -282,6 +288,8 @@ class Talk(Errands):
         try:
             self.asleep, self.hushed = False, self.writing and not aloud
             if fix:
+                self.stir()
+                await self.risen()
                 await self._fix(text)
                 return
             self.note('user', text)
@@ -289,6 +297,7 @@ class Talk(Errands):
             await self.face('thinking')
             if self.mode == 'code':
                 self.fixes = 1
+                await self.risen()
                 await self.build(text, aloud)
                 return
             if words(text).SLEEP.match(text) and not self.writing:
@@ -306,6 +315,7 @@ class Talk(Errands):
                 else:
                     await self.say(L('Okay, I\'ll keep it all.', '알았어, 그대로 둘게.'), 'happy')
                 return
+            await self.risen()
             if self.mail and await self.errand(text):
                 return
             if not self.brain.ready:
@@ -326,6 +336,7 @@ class Talk(Errands):
             print(L('Request error:', '처리 오류:'), type(e).__name__, str(e)[:200])
             await self.say(L('Oops, I got tangled up. Say that once more.', '어, 나 지금 뭔가 꼬였어. 한 번만 다시 말해 줘.'), 'error')
         finally:
+            self.used = time.monotonic()
             if self.job is asyncio.current_task():
                 self.job, self.building = None, False
                 if self.after:
@@ -338,6 +349,7 @@ class Talk(Errands):
     # -------------------------------------------- 메시지 창에서 하는 대화
     async def chat(self, text, aloud):
         """고른 모델로 그냥 대화한다. 답은 나오는 대로 보여 주고, 말로 물었을 때만 소리로도 읽어 준다."""
+        await self.voiced()
         answer, sent, last, self.draft = '', 0, 0, ''
         try:
             async for bit in self.library.stream(self.turns, self.brain.memory.facts(25), self.brain.found):
@@ -634,7 +646,14 @@ class Talk(Errands):
 
     def settle(self, *before):
         """고른 모델을 그래픽 메모리에 미리 올린다. 그래야 첫 대답이 안 늦는다."""
+        def loaded():
+            self.speech.wake()
+            self.up.set()
+            return bool(self.job)
+
         async def go():
+            if self.dozing and not self.dozing.done():       # 내리던 것과 엇갈리지 않게
+                await asyncio.wait([self.dozing])
             await self.send(t='warming', on=True)
             await asyncio.to_thread(self.speech.rest)      # 모델이 먼저, 목소리는 남은 자리에
             try:
@@ -651,17 +670,77 @@ class Talk(Errands):
                     await lib.release(name)
                 if self.elsewhere():
                     await self.library.prepare()
-                await self.brain.warm()
-                self.speech.wake()                   # 생각하는 모델 다음에 목소리, 그다음에 눈
+                await self.brain.warm(loaded)        # 생각하는 모델 다음에 목소리, 그다음에 눈
                 await self.speech.settled()
                 if not self.elsewhere():
                     await self.brain.open_eyes()
             except ToolError:
                 self.speech.wake()
+            finally:
+                if self.warming is asyncio.current_task():
+                    self.up.set()
             await self.send(t='warming', on=False)
         if self.warming:
             self.warming.cancel()
         self.warming = asyncio.create_task(go())
+
+    # -------------------------------------------- 쉬기: 한동안 시킨 일이 없으면 AI를 내려서 PC를 비워 준다. 귀는 남아서 부르는 소리를 듣는다
+    MINUTE = 60
+
+    def stir(self):
+        """누가 복스를 찾았다. 쉬고 있었으면 깨운다."""
+        self.used = time.monotonic()
+        if self.resting:
+            self.resting, self.rose = False, True
+            self.settle()
+
+    def busy(self):
+        """지금 AI를 내리면 안 되는지."""
+        going = any(t and not t.done() for t in (self.pull, self.warming))
+        return bool(self.job or self.speaking or self.asking or self.holding or self.trying or self.brain.waiting or going) or self.speech.natural_state in ('fetching', 'loading')
+
+    async def doze(self):
+        self.resting = True
+        self.up.clear()
+        await asyncio.to_thread(self.speech.rest)
+        lib = self.library
+        for name in {self.brain.mind, lib.current, lib.coder, lib.HOME_MODEL, EYES} - {'', None}:
+            if not self.resting:                 # 내리는 사이에 불렀다
+                return
+            await lib.release(name)
+        print(L('· Nobody needs me right now, so I freed the graphics card. Call me and I\'ll be back.', '· 지금은 할 일이 없어서 그래픽카드를 비워 뒀어. 부르면 다시 올게.'), flush=True)
+
+    async def idle(self, every=10):
+        while True:
+            await asyncio.sleep(every)
+            try:
+                now, s = time.monotonic(), self.speech
+                if self.busy():
+                    self.used = now
+                elif self.set['rest'] and self.brain.ready and not self.resting and now - self.used > self.set['rest'] * self.MINUTE:
+                    self.dozing = asyncio.create_task(self.doze())
+                    await asyncio.wait([self.dozing])
+                    self.tidied = 0
+                if 'loading' not in (s.stt_state, s.tts_state) and not self.busy() and now - self.used > every and (self.used > self.tidied or now - self.tidied > 600):
+                    self.tidied = now
+                    await asyncio.to_thread(give_back)
+            except Exception as e:               # noqa: BLE001 — 쉬지 못해도 하던 일은 계속한다
+                print(f'· rest: {type(e).__name__} {e}', flush=True)
+
+    async def risen(self):
+        """쉬다가 깨는 중이면 머리가 다 올라올 때까지 기다린다."""
+        if not self.up.is_set():
+            await self.send(t='hint', text=L('I was resting. Give me a moment to wake up.', '쉬고 있었어. 금방 깰게, 잠깐만.'))
+            await self.up.wait()
+
+    async def voiced(self):
+        """막 깨어났으면 첫마디부터 늘 쓰던 목소리로 말하게 조금 기다린다."""
+        if self.rose and self.up.is_set():
+            self.rose = False
+            try:
+                await asyncio.wait_for(self.speech.settled(), 5)
+            except asyncio.TimeoutError:
+                pass
 
     async def board(self, tasks):
         """brain이 목록이 바뀔 때마다 부른다. 복잡한 부탁이면 저절로 Task Mode가 된다."""
@@ -733,6 +812,7 @@ class Talk(Errands):
     async def say(self, line, emotion='idle', detail='', hold=False, shown=False, aside=False):
         """말을 문장별로 합성해 보내고, 다 들려줄 때까지 기다린다."""
         line = line[:1].upper() + line[1:]
+        await self.voiced()
         self.serial += 1
         ident = self.serial
         if not shown and not aside:
@@ -870,6 +950,8 @@ class Talk(Errands):
             voice += f' ({s.why()})'
         rows += [L(f'Ears: {ears}', f'귀: {ears}'), L(f'Voice: {voice}', f'목소리: {voice}'),
                  L(f'Thinks with {self.brain.mind}, sees with {EYES}', f'생각은 {self.brain.mind}, 화면은 {EYES}')]
+        if self.resting:
+            rows.append(L('Resting now, so the graphics card is free. Call me and I\'ll wake up.', '지금은 쉬는 중이라 그래픽카드를 비워 뒀어. 부르면 깰게.'))
         await self.send(t='status', rows=rows)
 
     async def new_pin(self, m):
@@ -901,8 +983,12 @@ class Talk(Errands):
         await self.share()
 
     # -------------------------------------------- 클라이언트가 보낸 것
+    PASSING = {'ping', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
+
     async def message(self, m):
         t = m.get('t')
+        if t not in self.PASSING:
+            self.stir()
         if t == 'ping':
             await self.send(t='pong', ready=self.ready())
         elif t == 'gate':

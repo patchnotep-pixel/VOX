@@ -69,7 +69,7 @@ class Host:
             self.own = json.loads((HOME / 'host.json').read_text('utf-8'))
         except (OSError, ValueError):
             self.own = {}
-        self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'ready': {}, 'tries': 0, 'pin': self.pin.size,
+        self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'nap': False, 'ready': {}, 'tries': 0, 'pin': self.pin.size,
                       'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'version': VERSION, 'windows': WINDOWS}
 
     def fresh(self):
@@ -149,7 +149,7 @@ class Host:
             self.tell(step=step, what={'certificate': L('Getting a security certificate', '보안 인증서를 받는 중'), 'cloud': L('Connecting through Cloudflare', 'Cloudflare로 잇는 중')}.get(m['s'], ''), **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
         elif ev == 'ready':
             lang.use(m['lang'])
-            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''))
+            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, nap=m.get('nap') is True, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''))
             if m['mind'] == 'ready':
                 self.tell(get=None)
         elif ev == 'get':

@@ -1,7 +1,7 @@
 import os
 import sys
 
-VERSION = '5.1.0'
+VERSION = '5.1.1'
 
 if sys.platform == 'win32':
     runtime = os.path.join(os.path.dirname(sys.executable), 'runtime')

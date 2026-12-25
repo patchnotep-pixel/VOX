@@ -62,6 +62,15 @@ def split_wake(text, whole=False):
     return True, rest.strip(' ,.!?~')
 
 
+def give_back():
+    """다 쓴 메모리를 PC에 돌려준다. 여러 스레드가 모델을 읽고 나면 리눅스에서는 빈 메모리 1GB 넘게가 프로그램에 남아 있다."""
+    if sys.platform.startswith('linux'):
+        try:
+            ctypes.CDLL('libc.so.6').malloc_trim(0)
+        except (OSError, AttributeError):           # glibc가 아닌 리눅스
+            pass
+
+
 def load_cuda():
     """pip으로 받은 CUDA 라이브러리를 먼저 올려 둔다. 드라이버는 건드리지 않는다."""
     base = next((p for p in [*sys.path, str(HOME / 'gpu')] if os.path.isdir(os.path.join(p, 'nvidia/cublas'))), None)

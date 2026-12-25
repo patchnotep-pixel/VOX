@@ -65,6 +65,15 @@ There are five women's and five men's voices. Tap one in **Settings** → **Voic
 - Without a graphics card, without enough room, or while it's still downloading, VOX uses a lighter voice. You can also turn the natural voice off in Settings.
 - With 8 GB of graphics memory, the voice and the model that looks at the screen take turns. The first look at the screen then takes a few seconds longer.
 
+## Resting
+
+When nobody has asked VOX for anything for 10 minutes, it unloads its AI model and the natural voice, so games and other programs can use the graphics card. On our test PC that frees about 5.4 GB of graphics memory.
+
+- VOX still listens for "Hey, Vox". Calling it, writing to it or opening it on your phone wakes it up.
+- The first answer after a rest takes longer, about 10 seconds on our test PC (RTX 4060). After that, VOX is as fast as before.
+- VOX doesn't rest while it works on something, or while a program in the terminal works for you.
+- Change the time or turn it off in **Settings** → **This PC**.
+
 ## Mailbox
 
 Open `…` → **Mailbox**. It has two kinds of letters:
@@ -104,7 +113,7 @@ Open `…` → **Settings**. Changes apply right away and are saved on the PC. V
 | Memory | Whether to remember conversations, view, add or delete memories, erase everything |
 | AI model | Which model VOX thinks with |
 | Signing in | How long to stay signed in, change the PIN, signing out here or everywhere |
-| This PC | Memory, disk, CPU and graphics card status |
+| This PC | When to free the graphics card, and memory, disk, CPU and graphics card status |
 
 Like VOX? **Star on GitHub** is at the top of Settings.
 
@@ -112,19 +121,19 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 - Windows 10 or 11 (64-bit), or Debian 13 or Ubuntu (24.04 or later). Tested on Windows 11, Debian 13 and Ubuntu 26.04. On Linux, seeing and controlling the screen needs the GNOME desktop
 - A 64-bit Intel or AMD PC. An NVIDIA graphics card is recommended (developed with 8 GB)
-- 16 GB of RAM recommended, and about 15 GB of disk space
+- 16 GB of RAM recommended, and about 20 GB of free disk space
 - An internet connection. VOX tries to set up your router by itself, and can go through Cloudflare when that isn't possible
 
 ## Install
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-5.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-5.1.1.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_5.1.0_amd64.deb
+sudo apt install ./vox_5.1.1_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -140,7 +149,7 @@ To run it from the source code on Debian or Ubuntu, use `./start.sh`. Without a 
 
 ### Updates
 
-When a new version is out, the VOX window shows an **Update** button. One press downloads it, checks it, installs it and starts VOX again. Your settings, memories and apps stay. VOX installs an update only if it carries VOX's own signature and matches its SHA-256 fingerprint. Your PC may ask for permission, because installing a program needs it. Versions before 5.1.0 don't have this button, so install 5.1.0 yourself once.
+When a new version is out, the VOX window shows an **Update** button. One press downloads it, checks it, installs it and starts VOX again. Your settings, memories and apps stay. VOX installs an update only if it carries VOX's own signature and matches its SHA-256 fingerprint. Your PC may ask for permission, because installing a program needs it. Versions before 5.0.0 don't have this button, so install the newest version yourself once.
 
 ## Two ways to connect
 
@@ -277,6 +286,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_5.1.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-5.1.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_5.1.1_amd64.deb
+./packaging/windows.sh    # VOX-Setup-5.1.1.exe, built on Linux with NSIS and Zig
 ```

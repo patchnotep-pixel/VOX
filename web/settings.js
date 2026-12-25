@@ -95,7 +95,7 @@ const settings = (() => {
       group('s_memory', toggle('remember', 'remember'), fold('facts', 'facts', memory), twice('erase', 'sure', () => tools.send({t: 'forget-all'}), 'erased')),
       group('s_chat', act(el('span', {className: 'label'}, t('chatmodel'), el('small', {textContent: modelName})), () => { close(); tools.models(); }, GO)),
       group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), ...pinRow(), act('leave', () => fetch('/leave', {method: 'POST', credentials: 'same-origin'}).finally(() => location.reload())), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
-      group('s_pc', fold('status', 'status', () => el('div', {className: 'inside'}, ...(status || []).map(x => el('p', {textContent: x}))))),
+      group('s_pc', pickOne('rest', 'rest', [5, 10, 30, 0].map(n => [n, n ? t('min', n) : t('norest')])), fold('status', 'status', () => el('div', {className: 'inside'}, ...(status || []).map(x => el('p', {textContent: x}))))),
       group('s_about', fold('examples', 'examples', () => el('div', {className: 'inside'}, ...T.examples().map(x => el('button', {type: 'button', className: 'try', textContent: x, on: {click: () => { close(); tools.run(x); }}})))),
         repo ? link('source', repo) : null, repo ? link('issue', repo + '/issues') : null, twice('reset', 'sure3', () => tools.send({t: 'defaults'}), 'wasreset'), el('p', {className: 'row faint'}, el('span', {textContent: t('version')}), el('span', {textContent: version}))));
     box().scrollTop = top;

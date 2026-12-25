@@ -268,6 +268,8 @@ async def main():
     speech.load(log, HOME)
 
     async def warm():
+        if talk.resting:                        # 쉬는 사이에 엔진만 다시 켜졌다. 부르면 그때 올린다
+            return
         try:
             brain.mind = await talk.library.mind()
         except ToolError:
@@ -289,14 +291,14 @@ async def main():
         """귀, 목소리, 머리가 준비되는 대로 창에 알린다."""
         last = None
         while True:
-            now = {**talk.ready(), 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers']}
+            now = {**talk.ready(), 'nap': talk.resting, 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers']}
             if now != last:
                 last = now
                 tell('ready', **now)
             await asyncio.sleep(.5)
 
     done = asyncio.Event()
-    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.mail.run())]
+    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.idle()), asyncio.create_task(talk.mail.run())]
     door = None
     if LOCAL:
         runner = await serve(App(gate, talk, [f'127.0.0.1:{net.PORT}', f'localhost:{net.PORT}'], 'http').build())
@@ -306,7 +308,7 @@ async def main():
     else:
         door = Door(gate, talk, '--cloud' in sys.argv)
         tasks.append(asyncio.create_task(door.run()))
-    watched = tasks[2:]
+    watched = tasks[3:]
     loop = asyncio.get_running_loop()
 
     async def told(m):

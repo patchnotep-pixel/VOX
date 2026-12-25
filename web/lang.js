@@ -52,7 +52,7 @@ const T = (() => {
     s_chat: ['AI model', 'AI 모델'], chatmodel: ['Model Vox thinks with', '생각하는 모델'],
     s_safe: ['Signing in', '로그인'], stay: ['Stay signed in', '로그인 유지'], h1: ['1 hour', '1시간'], h24: ['1 day', '하루'], h168: ['1 week', '일주일'], newpin: ['Change the PIN', 'PIN 바꾸기'], pinph: ['6 to 8 digits', '숫자 6~8자리'], pinask: ['Every other device has to sign in again.', '다른 기기는 모두 다시 로그인해야 해.'], pinset: ['The PIN is changed', 'PIN을 바꿨어'],
     leave: ['Sign out', '로그아웃'], leaveall: ['Sign out on every device', '모든 기기에서 로그아웃'], sure2: ['Tap again to sign out', '한 번 더 누르면 로그아웃해'],
-    s_pc: ['This PC', '이 PC'], status: ['Status', '상태'], s_about: ['About', '정보'], examples: ['What you can say', '이렇게 말해 봐'], source: ['See the source code', '소스 코드 보기'], issue: ['Report a problem', '문제 알리기'], version: ['Version', '버전'],
+    s_pc: ['This PC', '이 PC'], rest: ['Free the graphics card when unused', '안 쓸 때 그래픽카드 비워 두기'], norest: ['Never', '안 비움'], status: ['Status', '상태'], s_about: ['About', '정보'], examples: ['What you can say', '이렇게 말해 봐'], source: ['See the source code', '소스 코드 보기'], issue: ['Report a problem', '문제 알리기'], version: ['Version', '버전'],
     reset: ['Reset settings', '설정 처음으로 되돌리기'], sure3: ['Tap again to reset', '한 번 더 누르면 되돌려'], wasreset: ['Reset', '되돌렸어'],
   };
   const EXAMPLES = [['What\'s on my screen?', 'Play some jazz on YouTube', 'Will it rain tomorrow?', 'Open the calculator', 'What\'s in my Downloads folder?', 'Open the text editor and write good morning', 'Set the volume to 40 percent', 'Remember that I love ramen', 'How much memory is free on this PC?'],

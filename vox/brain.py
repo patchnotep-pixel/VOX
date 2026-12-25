@@ -162,10 +162,12 @@ class Brain:
                 raise ToolError(L('I got my thoughts in a knot. Can you say it a little differently?', '생각이 꼬였어. 조금 다르게 말해 줄래?')) from e
         return text.strip()
 
-    async def warm(self):
-        """GPU에 미리 올려 둔다. 첫 대답이 느리지 않게. 새 PC에서는 그래픽카드 준비 때문에 처음 한 번만 몇 분 걸린다."""
+    async def warm(self, loaded=None):
+        """GPU에 미리 올려 둔다. 첫 대답이 느리지 않게. 새 PC에서는 그래픽카드 준비 때문에 처음 한 번만 몇 분 걸린다.
+        loaded는 올라온 순간에 부른다. 벌써 기다리는 부탁이 있으면(True) 연습은 건너뛴다."""
         await self.ask(self.mind, [{'role': 'user', 'content': L('Hi', '안녕')}], num_predict=1, timeout=900)
-        await self.plan(L('Hi', '안녕'))
+        if not (loaded and loaded()):
+            await self.plan(L('Hi', '안녕'))
         self.ready = True
 
     async def open_eyes(self):

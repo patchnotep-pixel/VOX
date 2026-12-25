@@ -20,7 +20,7 @@ RULES = {
     'eyes': ('blue', {'blue', 'mint', 'violet', 'pink', 'amber', 'white'}), 'hands': (True, bool), 'motion': ('normal', {'calm', 'normal', 'lively'}),
     'hat': ('none', {'none', 'santa', 'beanie', 'crown', 'wizard', 'chef', 'cowboy', 'party', 'cap', 'grad', 'frog'}), 'stickers': ('', re.compile(r'(?:[a-z]{2,12},[lrabhs],-?\d{1,3},-?\d{1,3},\d{2,3},-?\d{1,3}(?:;(?!$)|$)){0,24}')),
     'text': ('normal', {'small', 'normal', 'large', 'huge'}), 'captions': (True, bool), 'screen': (True, bool), 'doze': (4, {0, 2, 4, 10, 30}),
-    'stay': (24, {1, 24, 168}),
+    'stay': (24, {1, 24, 168}), 'rest': (10, {0, 5, 10, 30}),
 }
 
 

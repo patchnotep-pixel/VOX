@@ -13,7 +13,7 @@ const W = {
   cloudtip: ['Works without touching the router, and your home\'s address stays hidden. What you say and see passes through Cloudflare\'s servers, and the address changes each time VOX starts.', '공유기를 안 건드려도 되고, 집 인터넷 주소도 안 보여. 대신 주고받는 게 Cloudflare 서버를 지나가고, 주소는 VOX를 켤 때마다 바뀌어.'], cloud2: ['With Cloudflare you can leave the router alone. What you say and see then passes through its servers.', 'Cloudflare로 하면 공유기를 안 건드려도 돼. 대신 주고받는 게 그 서버를 지나가.'], short: ['Your PIN is short. 6 digits or more is much safer.', 'PIN이 짧아. 6자리부터가 훨씬 안전해.'], take: ['Continue here', '여기서 이어 하기'], seelog: ['Show the log', '기록 보기'], bye: ['Bye. See you soon.', '안녕, 또 봐.'],
   fresh: ['Update to {}', '{}로 업데이트'], getting: ['Downloading {}%', '받는 중 {}%'], asking: ['Say yes to your PC', 'PC가 물어보면 허락해 줘'], restart: ['Coming right back', '금방 돌아올게'], gopage: ['Get {}', '{} 받으러 가기'], retry: ['Try the update again', '업데이트 다시 해 보기'], updated: ['I\'m {} now!', '나 이제 {}야!'],
   check: ['Check for new versions', '새 버전 알아서 확인하기'], look: ['Check now', '지금 새 버전 있나 보기'], looking: ['Checking', '보는 중'], newest: ['This is the newest one', '이게 제일 새 거야'], away: ['Couldn\'t reach the site', '사이트에 못 갔어'],
-  of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
+  of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], nap: ['Resting. Say “Hey, Vox” and I\'ll wake up.', '쉬는 중이야. “헤이, 복스” 하고 부르면 깰게.'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
   tries: ['Someone typed a wrong PIN {} times.', '누가 PIN을 {}번 틀렸어.'], unseen: ['The outside check couldn\'t get in.', '바깥에서 확인해 보니 들어오지 못했어.'],
   qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
 };
@@ -56,15 +56,16 @@ function draw() {
   else if (s.step !== 'boot') say(t(s.step), true);
   let note = '', hot = false; const bad = s.update?.stage === 'fail' && s.update.why;
   if (part?.total) note = (s.step === 'open' ? t('brain') + ' · ' : '') + (part.total > 5e7 ? t('of', gb(part.done), gb(part.total)) : Math.round(part.done / part.total * 100) + '%');
-  else if (s.step === 'open') { if (s.stuck) { note = s.stuck; hot = true; } else if (s.tries) { note = t('tries', s.tries); hot = true; } else if (s.ready.mind === 'loading') note = t('waking'); else if (s.ready.hear === 'loading' || s.ready.voice === 'loading') note = t('ears'); else if (s.pin < 6) note = t('short'); }
+  else if (s.step === 'open') { if (s.stuck) { note = s.stuck; hot = true; } else if (s.tries) { note = t('tries', s.tries); hot = true; } else if (s.nap) note = t('nap'); else if (s.ready.mind === 'loading') note = t('waking'); else if (s.ready.hear === 'loading' || s.ready.voice === 'loading') note = t('ears'); else if (s.pin < 6) note = t('short'); }
   else if (s.step === 'problem' && !s.cloud) note = t('cloud2');
   if (bad) { note = bad; hot = true; }
   $('note').textContent = note; $('note').classList.toggle('hot', hot);
   const why = s.step === 'busy' ? [t('busy2')] : ['problem', 'failed'].includes(s.step) || s.step === 'open' && !s.phone ? s.lines || [] : [];
   $('why').replaceChildren(...why.map(x => { const e = document.createElement('li'); e.textContent = x; return e; }));
   $('act').textContent = t(s.step === 'busy' ? 'take' : 'again'); $('seelog').textContent = t('seelog'); $('seelog').hidden = s.step !== 'failed'; $('act').hidden = s.step === 'busy' && s.windows; $('way').hidden = s.step !== 'problem' || s.cloud; $('addr').classList.toggle('far', s.url.length > 24);
-  if (s.step === 'open' && s.phone) { if (face.state !== s.face) face.set(s.face === 'idle' ? 'idle' : s.face); }
-  else if (performance.now() > mood) face.set(FACES[s.step] || 'idle');
+  const nap = s.step === 'open' && s.nap;
+  if (s.step === 'open' && s.phone && !(nap && ['idle', 'sleeping'].includes(s.face))) { if (face.state !== s.face) face.set(s.face); }
+  else if (performance.now() > mood) face.set(nap ? 'sleeping' : FACES[s.step] || 'idle');
 }
 // 새 버전: 버튼 하나로 받고, 설치하고, 다시 켠다
 function fresh() {
@@ -92,7 +93,7 @@ function told(m) {
   if (before.step !== 'open' && s.step === 'open' && before.step !== 'boot' && !choosing) glad('success', 1500);
   if (s.step === 'open' && (before.step !== 'open' || before.url !== s.url)) setTimeout(scan, 60);
   if (!before.phone && s.phone) qr(false);
-  if (!before.phone && s.phone) glad('happy', 1800);
+  if (!before.phone && s.phone) glad('happy', 1800); else if (before.nap && !s.nap && s.step === 'open') glad('wake', 900);
   draw();
 }
 function scan() { if (s.step === 'open' && s.url.includes('trycloudflare') && !choosing && !s.phone) qr(true); }       // 긴 주소는 치지 않고 찍게
@@ -186,7 +187,7 @@ let taps = [];
 $('face').onclick = () => { const n = performance.now(); taps = [...taps.filter(x => n - x < 1600), n]; if (taps.length >= 4) { taps = []; glad('laughing', 2200); } else if (!choosing) { face.blink(); } };
 
 // 혼자 있을 때 가끔 두리번거린다
-setInterval(() => { if (s.step === 'open' && !s.phone && !choosing && performance.now() > mood && Math.random() < .5) glad(Math.random() < .6 ? 'looking' : 'curious', 2400); }, 14000);
+setInterval(() => { if (s.step === 'open' && !s.phone && !s.nap && !choosing && performance.now() > mood && Math.random() < .5) glad(Math.random() < .6 ? 'looking' : 'curious', 2400); }, 14000);
 
 words(); layout();
 const feed = new EventSource('events'), born = performance.now();

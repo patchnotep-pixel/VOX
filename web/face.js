@@ -96,7 +96,20 @@ const face = (() => {
     hum: [3600, (p, f) => { const w = hump(p, .14), a = p * PI * 6; f.roll = sin(a) * .085 * w; f.l.x = f.r.x = sin(a) * 42 * w; f.l.y = f.r.y = -abs(sin(a)) * 20 * w; f.hl = max(0, -sin(a)) * 58 * w; f.hr = max(0, sin(a)) * 58 * w; f.l.h = f.r.h = 1 - w * .12 + abs(cos(a)) * .06 * w; }],
   };
   let trick = null, trickAt = 0, lastTrick = '', resting = 0, rings = [], ringAt = 0;
-  const perform = name => { if (TRICKS[name]) { trick = lastTrick = name; trickAt = now; } };
+  const perform = name => { if (TRICKS[name]) { trick = lastTrick = name; trickAt = now; hurry(); } };
+  // 숨만 쉴 때는 1초에 스무 번만 그린다. 그 정도로 느린 움직임은 눈으로 봐도 똑같고, 폰 배터리와 PC가 훨씬 덜 바쁘다
+  let napping = 0, lively = 0;
+  const hurry = (ms = 400) => { lively = max(lively, performance.now() + ms); if (napping) { clearTimeout(napping); napping = 0; requestAnimationFrame(frame); } };
+  function moving() {
+    if (!['idle', 'muted', 'sleeping'].includes(state) || now - since < 1500 || trick || posing || carrying || lifted > .01 || armed > .01 || bits.length || rings.length || voice > .01 || level > .01) return true;
+    if (now >= blinkAt && !LIDS_SHUT.has(state) || abs(handed - (showHands ? 1 : 0)) > .01 || ['x', 'y'].some(k => abs(want[k] - seat[k]) > .4) || abs(want.s - seat.s) > .002) return true;
+    for (const k in speed) if (abs(speed[k]) > (['tl', 'tr', 'hr2', 'up', 'sl', 'sr', 'light'].includes(k) ? .12 : 16)) return true;
+    return false;
+  }
+  function next() {
+    if (now < lively || moving()) { requestAnimationFrame(frame); return; }
+    napping = setTimeout(() => { napping = 0; requestAnimationFrame(frame); }, state === 'sleeping' ? 84 : max(0, min(42, blinkAt - now)));
+  }
   const ring = (power = 1, late = 0) => { rings = [...rings.slice(-5), {at: now + late, power}]; };
 
   let state = 'booting', since = 0, last = 0, now = 0;
@@ -114,6 +127,7 @@ const face = (() => {
 
   function set(name) {
     if (!states[name] || name === state) return;
+    hurry();
     // 큰 표정 변화는 사람처럼 눈을 한 번 깜빡이면서 넘어간다
     if (!LIDS_SHUT.has(state) && !LIDS_SHUT.has(name) && !QUICK[name] && now > blinkAt - 1e4 && random() < .6) { blinkAt = now; blinkLen = 150; }
     state = name; since = now; canvas.dataset.state = name; beats = 0;
@@ -177,9 +191,9 @@ const face = (() => {
     g.save(); g.globalAlpha = min(1, light); g.translate(x, y); g.rotate(turn); g.scale(-side, 1); g.drawImage(blend, -150, -145, 300, 290); g.restore();
   }
 
-  function frame(ms) {
-    requestAnimationFrame(frame);
-    const dt = min(.05, (ms - last) / 1000 || .016); last = now = ms;
+  function frame(ms) { try { paint(ms); } finally { next(); } }
+  function paint(ms) {
+    const dt = min(.1, (ms - last) / 1000 || .016); last = now = ms;
     const t = ms / 1000, u = (ms - since) / 1000;
     const px = min(3, devicePixelRatio || 1), W = Math.round(canvas.clientWidth * px), H = Math.round(canvas.clientHeight * px);
     if (!W || !H) return;
@@ -272,8 +286,9 @@ const face = (() => {
     to.dl += voice * 15 * (1 + sin(t * 5.3)); to.dr += voice * 15 * (1 + sin(t * 4.1 + 2));
 
     const stiff = QUICK[state] ? 300 : state === 'shutdown' ? 60 : state === 'sleeping' || state === 'tired' ? 55 : 150, damp = 2 * Math.sqrt(stiff) * .72;
-    for (let step = 0; step < 2; step++) for (const k in pose) {
-      const fast = k === 'x' || k === 'Y' ? 2 : 1, h = dt / 2;
+    const steps = max(2, Math.ceil(dt / .025));
+    for (let step = 0; step < steps; step++) for (const k in pose) {
+      const fast = k === 'x' || k === 'Y' ? 2 : 1, h = dt / steps;
       speed[k] += ((to[k] - pose[k]) * stiff * fast - speed[k] * damp * Math.sqrt(fast)) * h; pose[k] += speed[k] * h;
     }
 
@@ -331,17 +346,18 @@ const face = (() => {
 
   return {
     set, names: Object.keys(states), get state() { return state; }, get age() { return now - since; },
-    style({eyes, hands: h, motion, hat, stickers}) { if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue; if (next !== dye) { dye = next; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; },
+    style({eyes, hands: h, motion, hat, stickers}) { hurry(1500); if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue; if (next !== dye) { dye = next; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; },
     // 꾸미기 화면이 쓴다: 화면의 한 점이 얼굴 그림에서 어디인지
-    posing(on) { posing = on; if (on) { trick = null; delete canvas.dataset.trick; } }, spot: (x, y) => ({x: (x - seat.x) / seat.s, y: (y - seat.y) / seat.s, unit: 1 / seat.s}), get now() { return now; },
-    carry(what) { carrying = what; if (what) wear.need(); },
-    react(v) { level = max(0, min(1, v)); },
-    look(x, y) { gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
-    pinch() { pinched = now; },
+    posing(on) { hurry(); posing = on; if (on) { trick = null; delete canvas.dataset.trick; } }, spot: (x, y) => ({x: (x - seat.x) / seat.s, y: (y - seat.y) / seat.s, unit: 1 / seat.s}), get now() { return now; },
+    carry(what) { hurry(); carrying = what; if (what) wear.need(); },
+    react(v) { level = max(0, min(1, v)); if (level > .01) hurry(); },
+    look(x, y) { hurry(); gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
+    pinch() { hurry(); pinched = now; },
     trick: perform, tricks: Object.keys(TRICKS),
-    blink() { blinkAt = now; blinkLen = 150; },
+    blink() { hurry(); blinkAt = now; blinkLen = 150; },
     // 화면에서 비어 있는 자리의 한가운데에 앉는다
     sit(r) {
+      hurry();
       const more = wear.tall(), s = min(r.width / 700, r.height / (560 + more), 1.25);
       want.x = r.left + r.width / 2; want.y = r.top + r.height / 2 + (more / 2 - 95) * s; want.s = s;
       if (!placed) { Object.assign(seat, want); placed = true; }
