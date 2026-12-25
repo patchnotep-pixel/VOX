@@ -5,6 +5,10 @@
 아이폰 Safari로 말을 걸면 대답하고, 윈도우나 리눅스 PC를 대신 조작해 주는 AI 캐릭터입니다.
 음성 인식, 대화, 화면 분석, 음성 합성이 모두 내 PC 안에서 돌아가고, 아이폰에는 아무것도 설치하지 않습니다.
 
+[![홀리데이 트레일러: 산타 모자를 쓰고 영상을 찍는 복스](docs/holiday.webp)](https://github.com/patchnotep-pixel/VOX/raw/main/docs/holiday-trailer.mp4)
+
+🎄 **복스가 보내는 연말 인사.** [소리 있는 트레일러 내려받기](https://github.com/patchnotep-pixel/VOX/raw/main/docs/holiday-trailer.mp4) (MP4, 9MB)
+
 ![대화, Task Mode, 메시지, 설정 화면](docs/screens.ko.webp)
 
 ![PC의 VOX 앱: PIN 정하기, 아이폰에 칠 주소, QR 코드](docs/desk.ko.webp)

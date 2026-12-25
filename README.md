@@ -5,6 +5,10 @@
 VOX is an AI character you talk to from Safari on your iPhone. It answers you and controls your Windows or Linux PC for you.
 Speech recognition, conversation, screen analysis and speech synthesis all run on your own PC, and nothing is installed on the iPhone.
 
+[![Holiday trailer: Vox in a Santa hat, filming a video](docs/holiday.webp)](https://github.com/patchnotep-pixel/VOX/raw/main/docs/holiday-trailer.mp4)
+
+🎄 **Happy Holidays from Vox.** [Download the trailer with sound](https://github.com/patchnotep-pixel/VOX/raw/main/docs/holiday-trailer.mp4) (MP4, 9 MB)
+
 ![Talking, Task Mode, messages and settings](docs/screens.webp)
 
 ![The VOX app on the PC: choosing a PIN, the address for the iPhone, and the QR code](docs/desk.webp)
