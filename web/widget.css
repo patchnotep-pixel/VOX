@@ -1,0 +1,95 @@
+/* PC 화면 구석의 작은 복스. 창은 투명하고, 보이는 것만 눌린다. 색은 폰 화면(style.css)과 같다. */
+:root,html,body{background:transparent}
+body{position:fixed;inset:0;height:auto;display:block;padding:0;cursor:default;overflow:hidden;--x:92px;--y:448px;--bx:0px;--most:300px;--card:rgba(17,22,33,.97);transition:opacity .25s}
+body.veiled{opacity:0;transition:none}
+
+/* 복스 */
+#vox{position:absolute;left:var(--x);top:var(--y);width:216px;height:172px;border-radius:60px;outline:none;transition:transform .5s var(--spring)}
+#vox canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;transition:transform .42s var(--spring),opacity .16s}
+body:not(.touched) #vox:active canvas{transform:scale(.95)}
+.lifted :is(#vox,#bubble),.aside :is(#vox,#box,#bubble,#halt){opacity:0;transition:none}
+.aside :is(#vox,#box,#bubble){transition:opacity .2s}
+#vox:focus-visible::after{content:"";position:absolute;inset:18px 6px 6px;border-radius:44px;border:2px solid var(--soft)}
+.open:not(.flip) #vox{transform:translateY(-62px)}
+.homed #vox,.homed #bubble{opacity:0;transition:none}
+.slip #vox{transform:translateY(210px);transition:transform .36s cubic-bezier(.5,-.3,.8,.5)}
+.roam #vox{pointer-events:none}
+.roam #vox canvas{transform:scale(.3) translateY(30px);opacity:0;transition:transform .16s ease-in,opacity .12s .03s}
+body:not(.here) #vox{transform:translateY(200px);transition:none}
+
+/* 마우스를 올리면 나오는 입력칸 */
+#box{position:absolute;left:0;top:calc(var(--y) + 114px);width:400px;height:54px;display:flex;align-items:center;gap:4px;padding:0 6px 0 20px;border-radius:27px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(255,255,255,.13);opacity:0;visibility:hidden;transform:translateY(26px) scale(.86);transform-origin:calc(var(--x) + 108px) 50%;transition:transform .22s ease-in,opacity .14s,visibility 0s .22s}
+.flip #box{top:calc(var(--y) + 178px);transform:translateY(-26px) scale(.86)}
+.open #box{opacity:1;visibility:visible;transform:none;transition:transform .46s var(--spring),opacity .14s,visibility 0s}
+#say{flex:1;min-width:0;height:25px;max-height:25px;font:inherit;font-size:16.5px;line-height:25px;color:#fff;background:none;border:0;outline:none;resize:none;padding:0;overflow:hidden;white-space:nowrap;-webkit-user-select:text;user-select:text;cursor:text}
+#say::placeholder{color:rgba(255,255,255,.55)}
+#go,#halt{width:42px;height:42px;border-radius:21px;display:grid;place-items:center;flex:none;background:var(--ink);color:rgba(255,255,255,.7);transition:background .2s,color .2s,transform .3s var(--spring)}
+#go svg,#halt svg{width:22px;height:22px;stroke-width:2.3}
+:is(#go,#halt) .halt{fill:currentColor;stroke:none}
+#go .halt,.stop #go .go{display:none}
+.stop #go .halt{display:block}
+.full #go,.stop #go{background:var(--ac);color:var(--on)}
+#go:active,#halt:active{transform:scale(.9)}
+
+/* 복스가 커서가 되어 나가 있는 동안 남는 멈추기 버튼 */
+#halt{position:absolute;left:calc(var(--x) + 87px);top:calc(var(--y) + 96px);background:var(--card);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);opacity:0;visibility:hidden;transform:scale(.5);transition:transform .2s ease-in,opacity .14s,visibility 0s .2s}
+.roam #halt{opacity:1;visibility:visible;transform:none;transition:transform .4s var(--spring) .2s,opacity .14s .2s,visibility 0s}
+#halt:hover{background:#c22f3d}
+
+/* 돌고 있는 타이머가 얼마나 남았는지 */
+#togo{position:absolute;pointer-events:none;left:calc(var(--x) + 108px);top:calc(var(--y) - 22px);display:flex;align-items:center;gap:6px;height:32px;padding:0 13px 0 9px;border-radius:16px;background:var(--card);color:#f1f4f9;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:15.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;visibility:hidden;transform:translateX(-50%) translateY(8px) scale(.8);transition:transform .2s ease-in,opacity .14s,visibility 0s .2s}
+#togo svg{width:18px;height:18px;stroke-width:2.2;color:var(--soft)}
+#togo.on{opacity:1;visibility:visible;transform:translateX(-50%);transition:transform .46s var(--spring),opacity .14s,visibility 0s}
+.flip #togo{top:calc(var(--y) + 170px)}
+#steer{position:absolute;left:var(--sx,0px);top:calc(var(--y) - 30px);display:flex;align-items:center;gap:7px;height:42px;padding:0 5px 0 11px;border-radius:21px;background:var(--card);color:#f1f4f9;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:15.500px;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(8px) scale(.8);transition:transform .16s ease-in,opacity .12s,visibility 0s .16s}
+#steer svg{width:19px;height:19px;stroke-width:2.1;color:var(--soft)}
+#steer button{height:32px;padding:0 14px;margin-left:4px;border-radius:16px;font-size:15px;font-weight:650;background:var(--ac);color:var(--on);transition:transform .3s var(--spring)}
+#steer button:active{transform:scale(.94)}
+.steer #steer{opacity:1;visibility:visible;transform:none;transition:transform .46s var(--spring),opacity .14s,visibility 0s}
+.flip #steer{top:calc(var(--y) + 168px)}
+:is(.talking,.open,.homed,.lifted,.slip) #steer,body:not(.here) #steer{opacity:0;visibility:hidden}
+:is(.steer,.talking,.open,.roam,.homed,.aside,.lifted,.slip) #togo,body:not(.here) #togo{opacity:0;visibility:hidden;transform:translateX(-50%) translateY(8px) scale(.8);transition:transform .16s ease-in,opacity .12s,visibility 0s .16s}
+
+/* 말풍선 */
+#bubble{position:absolute;left:var(--bx);bottom:calc(100% - var(--y) - 2px);width:max-content;max-width:400px;transform-origin:var(--bo,50%) 100%;padding:12px 17px 13px;border-radius:22px;background:var(--card);color:#f1f4f9;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13);font-size:16.5px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;opacity:0;visibility:hidden;transform:translateY(16px) scale(.8);cursor:default;
+ transition:transform .2s ease-in,opacity .14s,visibility 0s .2s,bottom .5s var(--spring),top .5s var(--spring)}
+.talking #bubble{opacity:1;visibility:visible;transform:none;transition:transform .46s var(--spring),opacity .14s,visibility 0s,bottom .5s var(--spring),top .5s var(--spring)}
+.open #bubble{bottom:calc(100% - var(--y) + 60px)}
+.roam #bubble{bottom:calc(100% - var(--y) - 80px)}
+/* 화면 위쪽에 앉으면 말풍선과 입력칸이 아래로 나온다 */
+.flip #bubble{bottom:auto;top:calc(var(--y) + 172px);transform-origin:var(--bo,50%) 0}
+.flip.open #bubble{top:calc(var(--y) + 242px)}
+.flip.roam #bubble{top:calc(var(--y) + 148px)}
+#words{margin:0;max-height:var(--most);overflow-y:auto;white-space:pre-line;text-wrap:pretty;-webkit-user-select:text;user-select:text}
+#words.dim{color:var(--dim)}
+#words small{display:block;margin-top:7px;font-size:14.5px;line-height:1.5;color:#aeb8c6}
+#words b{display:block;font-size:46px;font-weight:700;letter-spacing:-.045em;line-height:1.08;margin-bottom:3px;font-variant-numeric:tabular-nums}
+.ringing #yesno button{min-width:138px;height:48px;border-radius:24px}
+#words i{display:inline-block;width:7px;height:7px;margin:0 2.5px;border-radius:4px;background:var(--soft);animation:hop 1s ease-in-out infinite}
+#words i:nth-child(2){animation-delay:.14s}
+#words i:nth-child(3){animation-delay:.28s}
+@keyframes hop{0%,60%,100%{transform:none;opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+#held,#quick{display:none;gap:8px;margin-top:10px}
+.offer :is(#held,#quick){display:flex}
+#held{overflow-x:auto;scrollbar-width:none;max-width:366px;padding:7px 7px 0 0;margin-top:4px}
+#held::-webkit-scrollbar{display:none}
+.gift{position:relative;flex:none;display:flex;align-items:center;height:62px;border-radius:15px;background:rgba(var(--p),.24);font-size:14.5px;font-weight:550;line-height:1.25}
+.gift i{flex:none;width:62px;height:62px;border-radius:15px;overflow:hidden;display:grid;place-items:center}
+.gift img{width:100%;height:100%;object-fit:cover}
+.gift i svg{width:25px;height:25px;stroke-width:1.6;color:var(--soft)}
+.gift span{max-width:170px;padding:0 16px 0 2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.gift.shot span{display:none}
+.gift.leaf img{width:42px;height:52px;border-radius:6px}
+.gift button{position:absolute;right:-7px;top:-7px;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;background:#e9edf4;color:#111722}
+.gift button svg{width:17px;height:17px;stroke-width:3}
+#quick{flex-wrap:wrap}
+#quick button{height:38px;padding:0 15px;border-radius:19px;font-size:15px;font-weight:560;background:var(--ink);transition:transform .3s var(--spring),background .2s}
+#quick button:hover{background:rgba(var(--p),.36)}
+#quick button:active{transform:scale(.95)}
+#yesno{display:none;gap:8px;margin-top:11px}
+:is(.asking,.ringing) #yesno{display:flex}
+#yesno button{flex:1;min-width:104px;height:42px;border-radius:21px;font-size:16px;font-weight:600;background:var(--ink);transition:transform .3s var(--spring),background .2s}
+#yesno button:hover{background:rgba(var(--p),.34)}
+#yesno button[data-ok="1"]{background:var(--ac);color:var(--on)}
+#yesno button:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}

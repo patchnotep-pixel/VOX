@@ -27,16 +27,16 @@ class Errands:
         elif self.mail.d['token'] and (m := SAYING.match(text)):
             body = m['text'].strip(' ,"“”\'')
             end = text[m.end('text'):].lstrip()
-            await self._write(m['who'], body + ('자!' if end.startswith('자고') else '다.' if end.startswith('다고') else ''))
+            await self._letter(m['who'], body + ('자!' if end.startswith('자고') else '다.' if end.startswith('다고') else ''))
         elif self.mail.d['token'] and (m := LETTER.match(text)):
-            await self._write(m['who'] or m['en'] or m['en2'], (m['entext'] or '').strip(' "“”'))
+            await self._letter(m['who'] or m['en'] or m['en2'], (m['entext'] or '').strip(' "“”'))
         elif self.mail.d['token'] and READ.match(text):
             await self._read()
         else:
             return False
         return True
 
-    async def _write(self, who, text):
+    async def _letter(self, who, text):
         mail = self.mail
         if not (friend := mail.find(who)):
             await self.send(t='mail-open', tab='friends')
@@ -112,6 +112,7 @@ class Errands:
         names = list(dict.fromkeys(x['name'] for x in fresh if x.get('name')))
         line = L(f'A letter from {names[-1]}!', f'{names[-1]}한테서 편지 왔어!') if names else L('A letter from the VOX team!', '개발자 팀이 편지를 보냈어!')
         await self.send(t='mail-new', text=line)
-        if self.ws and not (self.job or self.speaking or self.asking or self.asleep or self.writing or self.voicing and not self.voicing.done()) and self.mode != 'code' and self.state == 'idle':
+        self.ding('mail', line, keep=86400)
+        if self.ws and not (self.job or self.speaking or self.asking or self.asleep or self.paper or self.voicing and not self.voicing.done()) and self.mode != 'code' and self.state == 'idle':
             self.hushed = False
             self.voicing = asyncio.create_task(self.say(line, 'surprised', aside=True))

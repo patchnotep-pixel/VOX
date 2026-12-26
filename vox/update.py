@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.request
 
-from . import VERSION
+from . import STAGE, VERSION
 from .lang import L
 from .prepare import HOME, QUIET, ROOT, WINDOWS, Stopped, fetch
 from .signed import number, opened
@@ -55,7 +55,7 @@ class Update:
                 print(f'· update: {type(e).__name__} {e}', flush=True)
                 self.host.tell(looked='away')
             return
-        if number(m['v']) <= number(VERSION) or KIND not in m['files']:
+        if number(m['v']) < number(VERSION) or (m['v'] == VERSION and not STAGE) or KIND not in m['files']:
             self.host.tell(looked='newest', update=None)
             return
         self.found = (raw, m)

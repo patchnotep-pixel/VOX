@@ -2,7 +2,7 @@
 // 설정 화면. 값은 PC에 저장되고, 바꾸는 즉시 적용된다.
 const settings = (() => {
   const $ = id => document.getElementById(id), t = T.t, box = () => $('rows');
-  let tools, v = {}, repo = '', version = '', facts = null, status = null, modelName = '', opened = new Set(), pin = '', bad = false, asking = '', timer = 0;
+  let tunes = false, tools, v = {}, repo = '', version = '', facts = null, status = null, modelName = '', opened = new Set(), pin = '', bad = false, asking = '', timer = 0;
   const el = (tag, props = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, x] of Object.entries(props)) k === 'on' ? Object.entries(x).forEach(([n, f]) => e.addEventListener(n, f)) : k in e && k !== 'list' ? e[k] = x : e.setAttribute(k, x);
@@ -86,7 +86,7 @@ const settings = (() => {
     box().replaceChildren(
       group('', parts('lang', 'language', [['en', 'English'], ['ko', '한국어']]), ...starRow()),
       group('s_look', el('div', {className: 'row tall', role: 'radiogroup', 'aria-label': t('eyes')}, words('eyes'), el('div', {className: 'dye'}, ...['blue', 'mint', 'violet', 'pink', 'amber', 'white'].map(c => el('button', {type: 'button', role: 'radio', className: c, 'aria-checked': v.eyes === c, 'aria-label': t(c), on: {click: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', b === e.currentTarget); face.blink(); set('eyes', c); }}}, el('i'))))),
-        act('dress', () => { close(); dress.open(); }, GO), parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('news', 'news', 'news2'), toggle('captions', 'captions'), toggle('screen', 'screen'),
+        act('dress', () => { close(); dress.open(); }, GO), parts('motion', 'motion', ['calm', 'normal', 'lively'].map(x => [x, t(x)])), parts('text', 'text', ['small', 'normal', 'large', 'huge'].map(x => [x, t(x)])), toggle('hands', 'hands'), toggle('trip', 'trip', 'trip2'), ...(tunes ? [toggle('groove', 'groove', 'groove2'), toggle('snap', 'snap', 'snap2')] : []), toggle('news', 'news', 'news2'), toggle('captions', 'captions'), toggle('screen', 'screen'),
         pickOne('doze', 'doze', [2, 4, 10, 30, 0].map(n => [n, n ? t('min', n) : t('never')]))),
       group('s_voice', voices(), toggle('natural', 'natural', 'natural2'), slide('speed', 'speed', 70, 150, 5), slide('volume', 'volume', 0, 150, 5), toggle('chimes', 'chimes')),
       group('s_listen', toggle('wake', 'wake', 'wake2'), pickOne('follow', 'follow', [0, 5, 8, 15, 30].map(n => [n, sec(n)])), parts('pause', 'pause', ['short', 'normal', 'long'].map(x => [x, t(x)])), toggle('laugh', 'laugh')),
@@ -94,7 +94,8 @@ const settings = (() => {
       group('s_work', toggle('autotask', 'autotask'), toggle('askall', 'askall', 'askall2'), pickOne('search', 'search', [['google', 'Google'], ['naver', 'Naver'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing']])),
       group('s_memory', toggle('remember', 'remember'), fold('facts', 'facts', memory), twice('erase', 'sure', () => tools.send({t: 'forget-all'}), 'erased')),
       group('s_chat', act(el('span', {className: 'label'}, t('chatmodel'), el('small', {textContent: modelName})), () => { close(); tools.models(); }, GO)),
-      group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), ...pinRow(), act('leave', () => fetch('/leave', {method: 'POST', credentials: 'same-origin'}).finally(() => location.reload())), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
+      group('s_bell', ...(bells.rows({el, act, words, toggle, DOWN, fold: x => { asking = asking === x ? '' : x; draw(); }, unfolded: x => asking === x}) || [])),
+      group('s_safe', pickOne('stay', 'stay', [[1, t('h1')], [24, t('h24')], [168, t('h168')]]), ...pinRow(), act('leave', () => wire.http('/leave', {method: 'POST'}).finally(() => { if (wire.far) wire.keep({token: ''}); location.reload(); })), twice('leaveall', 'sure2', () => tools.send({t: 'leave-all'}))),
       group('s_pc', pickOne('rest', 'rest', [5, 10, 30, 0].map(n => [n, n ? t('min', n) : t('norest')])), fold('status', 'status', () => el('div', {className: 'inside'}, ...(status || []).map(x => el('p', {textContent: x}))))),
       group('s_about', fold('examples', 'examples', () => el('div', {className: 'inside'}, ...T.examples().map(x => el('button', {type: 'button', className: 'try', textContent: x, on: {click: () => { close(); tools.run(x); }}})))),
         repo ? link('source', repo) : null, repo ? link('issue', repo + '/issues') : null, twice('reset', 'sure3', () => tools.send({t: 'defaults'}), 'wasreset'), el('p', {className: 'row faint'}, el('span', {textContent: t('version')}), el('span', {textContent: version}))));
@@ -117,7 +118,7 @@ const settings = (() => {
     if (m.t === 'models') modelName = m.current;
     if (m.t === 'chat' && m.model !== undefined) modelName = m.model;
     if (m.settings) {
-      const before = JSON.stringify([v, repo]), lang = v.lang; v = m.settings; repo = m.repo; T.use(v.lang); tools.apply(v);
+      const before = JSON.stringify([v, repo]), lang = v.lang; v = m.settings; tunes = m.tunes === true; repo = m.repo; T.use(v.lang); tools.apply(v);
       if (repo && asking === 'repo') asking = '';
       // 쓰고 있는 칸이 날아가지 않게, 언어나 값이 PC에서 달라졌을 때만 다시 그린다
       if (isOpen() && JSON.stringify([v, repo]) !== before || isOpen() && lang !== v.lang || isOpen() && drawn !== v.lang + repo) draw();
@@ -135,5 +136,5 @@ const settings = (() => {
     addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
     document.addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#settings')) { close(); e.preventDefault(); e.stopPropagation(); tools.shield(); } }, true);
   }
-  return {init, told, open, close, isOpen, put: set, get v() { return v; }};
+  return {init, told, open, close, isOpen, put: set, redraw: () => { if (isOpen()) draw(); }, get v() { return v; }};
 })();

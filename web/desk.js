@@ -9,13 +9,16 @@ const W = {
   opening: ['Opening the door to the internet', '인터넷으로 나가는 문을 여는 중'], open: ['Type this into Safari on your iPhone.', '아이폰 Safari 주소창에 이걸 쳐 줘.'], openqr: ['Scan the code with your iPhone camera.', '아이폰 카메라로 QR 코드를 비춰 줘.'], phone: ['Your iPhone is here.', '아이폰이랑 연결됐어.'], copied: ['Copied.', '복사했어.'], copy: ['Copy the address', '주소 복사'],
   problem: ['Your phone can\'t reach me yet.', '아직 폰에서 들어올 수 없어.'], failed: ['I got stuck.', '하다가 막혔어.'], busy: ['Another Vox is already running on this PC.', '이 PC에 다른 복스가 이미 켜져 있어.'], busy2: ['It was started from a terminal. Turn it off and continue here?', '터미널에서 켠 거야. 그걸 끄고 여기서 이어 할까?'],
   again: ['Try again', '다시 해 보기'], way: ['Switch to Cloudflare Mode', 'Cloudflare 모드로 바꾸기'], ways: ['How to connect', '연결 방식'], ip: ['IP Mode', 'IP 모드'], cloud: ['Cloudflare Mode', 'Cloudflare 모드'], iptag: ['Caution', '주의'], cloudtag: ['Recommended', '권장'],
+  app: ['Home screen app', '홈 화면 앱'], apptag: ['Alerts', '알림'], openapp: ['Scan the code, then add me to your home screen.', 'QR 코드를 비추고, 나를 홈 화면에 넣어 줘.'], apptip: ['The address on your phone never changes, and I can send you notifications while VOX is closed. For that, your PC leaves its address on heyvox.pages.dev, locked so that only your phone can open it. The PIN stays as it is.', '폰에서 여는 주소가 안 바뀌고, VOX를 닫아 둬도 알림이 와. 그러려고 PC 주소를 잠가서 heyvox.pages.dev에 맡겨 둬. 네 폰만 열어 볼 수 있고, PIN은 그대로 있어야 해.'],
   iptip: ['Your home\'s internet address (IP) is visible, and two doors on your router (80 and 1234) stay open. Strangers scanning the internet can get as far as the sign-in screen, though not in without your PIN. On some routers and internet providers it doesn\'t work at all.', '집 인터넷 주소(IP)가 그대로 보이고, 공유기에 문 두 개(80, 1234)를 열어 둬야 해. 인터넷을 훑고 다니는 낯선 사람이 로그인 화면까지는 올 수 있어. PIN을 모르면 못 들어와. 공유기나 통신사에 따라 아예 안 되기도 해.'],
   cloudtip: ['Works without touching the router, and your home\'s address stays hidden. What you say and see passes through Cloudflare\'s servers, and the address changes each time VOX starts.', '공유기를 안 건드려도 되고, 집 인터넷 주소도 안 보여. 대신 주고받는 게 Cloudflare 서버를 지나가고, 주소는 VOX를 켤 때마다 바뀌어.'], cloud2: ['With Cloudflare you can leave the router alone. What you say and see then passes through its servers.', 'Cloudflare로 하면 공유기를 안 건드려도 돼. 대신 주고받는 게 그 서버를 지나가.'], short: ['Your PIN is short. 6 digits or more is much safer.', 'PIN이 짧아. 6자리부터가 훨씬 안전해.'], take: ['Continue here', '여기서 이어 하기'], seelog: ['Show the log', '기록 보기'], bye: ['Bye. See you soon.', '안녕, 또 봐.'],
   fresh: ['Update to {}', '{}로 업데이트'], getting: ['Downloading {}%', '받는 중 {}%'], asking: ['Say yes to your PC', 'PC가 물어보면 허락해 줘'], restart: ['Coming right back', '금방 돌아올게'], gopage: ['Get {}', '{} 받으러 가기'], retry: ['Try the update again', '업데이트 다시 해 보기'], updated: ['I\'m {} now!', '나 이제 {}야!'],
+  steered: ['Your phone has the wheel', '폰에서 조종하는 중'], cut: ['Stop', '끊기'], undrive: ['Stop phones from controlling this PC', '폰으로 조종하는 허락 거두기'],
   check: ['Check for new versions', '새 버전 알아서 확인하기'], look: ['Check now', '지금 새 버전 있나 보기'], looking: ['Checking', '보는 중'], newest: ['This is the newest one', '이게 제일 새 거야'], away: ['Couldn\'t reach the site', '사이트에 못 갔어'],
   of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], nap: ['Resting. Say “Hey, Vox” and I\'ll wake up.', '쉬는 중이야. “헤이, 복스” 하고 부르면 깰게.'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
   tries: ['Someone typed a wrong PIN {} times.', '누가 PIN을 {}번 틀렸어.'], unseen: ['The outside check couldn\'t get in.', '바깥에서 확인해 보니 들어오지 못했어.'],
-  qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
+  fivemore: ['5 more minutes', '5분만 더'], fivelater: ['Again in 5 minutes', '5분 뒤에 다시'], imup: ['I\'m up', '일어났어'], no: ['No', '아니'], yes: ['Yes', '응'], ok: ['Got it', '알았어'], timesup: ['Time\'s up', '시간 다 됐어'],
+  qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], desk: ['Desktop', 'Desktop'], deskon: ['Look at the bottom right of your screen!', '화면 오른쪽 아래를 봐!'], deskoff: ['Back in here.', '다시 여기로 들어왔어.'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
 };
 let s = {step: 'boot', ready: {}}, ko = document.documentElement.lang === 'ko', said = '', flash = 0;
 const t = (k, ...x) => x.reduce((a, b) => a.replace('{}', b), W[k][ko ? 1 : 0]);
@@ -24,6 +27,7 @@ const send = async m => { try { return await (await fetch('do', {method: 'POST',
 // ------------------------------------------------ 자리
 function layout() {
   body.style.setProperty('--h', innerHeight + 'px');
+  if (s.ring || s.ask) { const flat = innerWidth > innerHeight; face.sit({left: 0, top: 24, width: innerWidth * (flat ? .5 : 1), height: innerHeight * (flat ? 1 : .46) - 48}); return; }
   let {left, top, width, height} = $('space').getBoundingClientRect(); const wide = innerWidth > 640, q = body.hasAttribute('data-qr');
   if (q && wide) width = $('qr').offsetLeft - 10; else if (q) { top = innerHeight; height = 200; }
   face.sit({left, top: top + 8, width, height: Math.max(120, height - 4)});
@@ -46,11 +50,11 @@ function draw() {
   const part = s.step === 'setup' ? s : s.step === 'open' && s.get ? s.get : null, load = part ? part.total ? 'part' : 'wait' : s.step === 'opening' ? 'wait' : '';
   load ? body.dataset.load = load : delete body.dataset.load;
   if (part?.total) { const v = Math.min(1, part.done / part.total); $('load').style.setProperty('--v', v.toFixed(4)); $('load').setAttribute('aria-valuenow', Math.round(v * 100)); }
-  $('addr').firstElementChild.textContent = s.url;
+  $('addr').firstElementChild.textContent = s.app?.on ? 'heyvox.pages.dev/app' : s.url; $('addr').classList.toggle('app', !!s.app?.on);
   if (s.step === 'setup') say(s.what + (s.what && !/[.…]$/.test(s.what) ? '…' : ''), true);
   else if (s.step === 'opening') say(s.what || t('opening'), true);
   else if (s.step === 'open' && performance.now() < loudly[1]) say(loudly[0], true);
-  else if (s.step === 'open') s.phone ? say(t('phone'), true) : say(performance.now() < flash ? t('copied') : t(s.url.includes('trycloudflare') ? 'openqr' : 'open'));
+  else if (s.step === 'open') s.phone ? say(t('phone'), true) : say(performance.now() < flash ? t('copied') : t(s.app?.on ? 'openapp' : s.url.includes('trycloudflare') ? 'openqr' : 'open'));
   else if (s.step === 'bye') say(t('bye'), true);
   else if (s.step === 'busy') say(t('busy'), true);
   else if (s.step !== 'boot') say(t(s.step), true);
@@ -62,11 +66,18 @@ function draw() {
   $('note').textContent = note; $('note').classList.toggle('hot', hot);
   const why = s.step === 'busy' ? [t('busy2')] : ['problem', 'failed'].includes(s.step) || s.step === 'open' && !s.phone ? s.lines || [] : [];
   $('why').replaceChildren(...why.map(x => { const e = document.createElement('li'); e.textContent = x; return e; }));
-  $('act').textContent = t(s.step === 'busy' ? 'take' : 'again'); $('seelog').textContent = t('seelog'); $('seelog').hidden = s.step !== 'failed'; $('act').hidden = s.step === 'busy' && s.windows; $('way').hidden = s.step !== 'problem' || s.cloud; $('addr').classList.toggle('far', s.url.length > 24);
+  $('act').textContent = t(s.step === 'busy' ? 'take' : 'again'); $('seelog').textContent = t('seelog'); $('seelog').hidden = s.step !== 'failed'; $('act').hidden = s.step === 'busy' && s.windows; $('way').hidden = s.step !== 'problem' || s.cloud; $('addr').classList.toggle('far', s.url.length > 24 && !s.app?.on);
   const nap = s.step === 'open' && s.nap;
   if (s.step === 'open' && s.phone && !(nap && ['idle', 'sleeping'].includes(s.face))) { if (face.state !== s.face) face.set(s.face); }
   else if (performance.now() > mood) face.set(nap ? 'sleeping' : FACES[s.step] || 'idle');
 }
+// 알람: 작은 복스가 없는 PC에서도 끌 수 있게 이 창에서도 보여 준다. 소리는 서버가 낸다
+function toll(was) {
+  const r = s.ring, q = !r && s.ask, on = !!(r || q); body.toggleAttribute('data-ring', on); $('ring').setAttribute('aria-hidden', !on); face.toll(r ? {off: r.now - Date.now(), soft: r.soft} : null); layout(); if (!on) { if (was) glad('happy', 1600); return; }
+  menu(false); $('ringtime').textContent = q ? '' : r.kind === 'timer' ? t('timesup') : r.clock; $('ringline').textContent = q ? q.text : r.line; $('ringlater').textContent = t(q ? 'no' : r.kind === 'alarm' ? 'fivemore' : 'fivelater'); $('ringoff').textContent = t(q ? 'yes' : r.kind === 'alarm' ? 'imup' : 'ok'); if (q) glad('confirmation', 32000);
+}
+const answer = (ok, m) => () => { if (s.ring) send({do: 'talk', m}); else if (s.ask) send({do: 'talk', m: {t: 'confirm', id: s.ask.id, ok}}); };
+$('ringoff').onclick = answer(true, {t: 'ring-off'}); $('ringlater').onclick = answer(false, {t: 'ring-later', minutes: 5});
 // 새 버전: 버튼 하나로 받고, 설치하고, 다시 켠다
 function fresh() {
   const u = s.update, b = $('renew'), k = u?.stage; b.hidden = !u; $('look').firstElementChild.textContent = t(s.looked && W[s.looked] ? s.looked : 'look'); if (!u) return;
@@ -75,9 +86,10 @@ function fresh() {
   b.classList.toggle('busy', ['get', 'ask', 'restart'].includes(k)); b.style.setProperty('--v', v);
 }
 function words() {
-  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['login', 'login'], ['keep', 'keep'], ['check', 'check'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
-  for (const [id, k] of [['addr', 'copy'], ['more', 'more'], ['tongue', 'lang'], ['toqr', 'qr'], ['topin', 'pin']]) $(id).setAttribute('aria-label', t(k));
-  $('ways').setAttribute('aria-label', t('ways')); for (const b of $('ways').querySelectorAll('[data-way]')) b.firstElementChild.textContent = t(b.dataset.way); for (const b of $('ways').querySelectorAll('.tag')) b.textContent = t(b.dataset.tip + 'tag');
+  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['todesk', 'desk'], ['app', 'app'], ['login', 'login'], ['keep', 'keep'], ['check', 'check'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
+  for (const [id, k] of [['addr', 'copy'], ['more', 'more'], ['tongue', 'lang'], ['toqr', 'qr'], ['topin', 'pin'], ['todesk', 'desk']]) $(id).setAttribute('aria-label', t(k));
+  $('ways').setAttribute('aria-label', t('ways')); for (const b of $('ways').querySelectorAll('[data-way]')) b.firstElementChild.textContent = t(b.dataset.way); for (const b of $('menu').querySelectorAll('.tag')) b.textContent = t(b.dataset.tip + 'tag');
+  $('helm').querySelector('span').textContent = t('steered'); $('helm').querySelector('button').textContent = t('cut'); $('undrive').firstElementChild.textContent = t('undrive');
   $('way').textContent = t('way'); $('qr').querySelector('figcaption').textContent = t('scan'); $('later').textContent = t('later');
   document.querySelector('[data-key=back]').setAttribute('aria-label', t('back')); document.querySelector('[data-key=next]').setAttribute('aria-label', t('next'));
   for (const b of $('tongue').children) b.setAttribute('aria-checked', b.dataset.lang === (ko ? 'ko' : 'en'));
@@ -85,18 +97,21 @@ function words() {
 function told(m) {
   const before = s; s = {...s, ...m};
   if ('lang' in m) { ko = m.lang === 'ko'; document.documentElement.lang = m.lang; words(); if (choosing) ask(); }
-  if ('qr' in m) paint();
+  if ('qr' in m || 'app' in m) paint(); $('app').setAttribute('aria-checked', !!s.app?.on);
+  $('helm').hidden = !s.helm; $('undrive').hidden = !s.drivers;
+  if ('ring' in m || 'ask' in m) toll(before.ring || before.ask);
   if (m.pin && choosing && !busy && $('later').hidden) pick(false);       // 다른 곳에서 이미 정했다
   if (m.fresh) { cheer = m.fresh; } if (cheer && s.step === 'open' && !choosing) { const v = cheer; cheer = ''; loudly = [t('updated', v), performance.now() + 6000]; setTimeout(() => { glad('success', 2600); }, 700); setTimeout(draw, 6050); }
   if (before.update?.stage !== 'fail' && s.update?.stage === 'fail') glad('sad', 2600);
-  $('check').setAttribute('aria-checked', !!s.check); fresh(); $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
+  $('todesk').hidden = !s.deskable; $('todesk').setAttribute('aria-pressed', !!s.desk); $('check').setAttribute('aria-checked', !!s.check); fresh(); $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
   if (before.step !== 'open' && s.step === 'open' && before.step !== 'boot' && !choosing) glad('success', 1500);
   if (s.step === 'open' && (before.step !== 'open' || before.url !== s.url)) setTimeout(scan, 60);
+  if (before.app && !before.app.on && s.app?.on && s.step === 'open' && !choosing) { menu(false); qr(true); glad('success', 1600); }
   if (!before.phone && s.phone) qr(false);
   if (!before.phone && s.phone) glad('happy', 1800); else if (before.nap && !s.nap && s.step === 'open') glad('wake', 900);
   draw();
 }
-function scan() { if (s.step === 'open' && s.url.includes('trycloudflare') && !choosing && !s.phone) qr(true); }       // 긴 주소는 치지 않고 찍게
+function scan() { if (s.step === 'open' && (s.app?.on || s.url.includes('trycloudflare')) && !choosing && !s.phone) qr(true); }       // 긴 주소는 치지 않고 찍게
 function glad(name, ms) { mood = performance.now() + ms; face.set(name); setTimeout(draw, ms + 30); }
 
 // ------------------------------------------------ PIN 정하기: 두 번 눌러서 맞으면 저장
@@ -137,17 +152,19 @@ async function key(k) {
 $('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) key(b.dataset.key || b.textContent); b?.blur(); });
 $('later').onclick = () => pick(false);
 $('topin').onclick = () => pick(true, false);
+// 데스크탑 모드: 복스가 창 밖으로 나가 화면 오른쪽 아래에 산다
+$('todesk').onclick = () => { const on = !s.desk; send({do: 'desk', on}); loudly = [t(on ? 'deskon' : 'deskoff'), performance.now() + 3200]; draw(); setTimeout(draw, 3250); glad(on ? 'success' : 'happy', 1800); if (on) face.look(1, 1); $('todesk').blur(); };
 
 // ------------------------------------------------ QR, 주소, 메뉴
 function paint() {
-  const c = $('qr').querySelector('canvas'), g = c.getContext('2d'), rows = s.qr || [], n = rows.length + 8, k = 8;
+  const c = $('qr').querySelector('canvas'), g = c.getContext('2d'), rows = (s.app?.on ? s.app.qr : s.qr) || [], n = rows.length + 8, k = 8; $('code').textContent = s.app?.on ? s.app.code : '';
   c.width = c.height = n * k; g.fillStyle = '#fff'; g.fillRect(0, 0, n * k, n * k); g.fillStyle = '#000';
   rows.forEach((row, y) => [...row].forEach((x, i) => { if (x === '1') g.fillRect((i + 4) * k, (y + 4) * k, k, k); }));
 }
 function qr(open) { body.toggleAttribute('data-qr', open); $('qr').setAttribute('aria-hidden', !open); $('toqr').setAttribute('aria-pressed', open); layout(); if (open) face.look(.9, 0); }
 $('toqr').onclick = () => qr(!body.hasAttribute('data-qr'));
 $('addr').onclick = async () => {
-  const text = s.url; let ok = false;
+  const text = s.app?.on ? s.app.link : s.url; let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch { const e = document.createElement('textarea'); e.value = text; e.className = 'off'; body.append(e); e.select(); ok = document.execCommand('copy'); e.remove(); }
   if (ok) { flash = performance.now() + 1800; $('addr').classList.add('copied'); glad('happy', 1500); draw(); setTimeout(() => { $('addr').classList.remove('copied'); draw(); }, 1850); }
 };
@@ -157,6 +174,7 @@ function disarm() { clearTimeout(armed); armed = 0; $('quit').classList.remove('
 $('more').onclick = () => menu(!$('menu').classList.contains('open'));
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); } }, true);
 $('tongue').onclick = e => { const b = e.target.closest('button'); if (b) send({do: 'set', key: 'lang', value: b.dataset.lang}); };
+$('app').onclick = () => { send({do: 'app', on: !s.app?.on}); };
 $('login').onclick = () => send({do: 'login', on: !s.login});
 function go(way) { const on = way === 'cloud'; menu(false); if (on !== !!s.cloud) send({do: 'cloud', on}); }
 for (const b of $('ways').querySelectorAll('[data-way]')) b.onclick = () => go(b.dataset.way);
@@ -167,9 +185,9 @@ function tip(b) {
   const x = side ? edge : Math.min(innerWidth - w - 10, Math.max(10, r.left + r.width / 2 - w / 2)), y = side ? Math.min(innerHeight - h - 10, Math.max(10, r.top + r.height / 2 - 30)) : r.top - h - 10 > 6 ? r.top - h - 10 : r.bottom + 10;
   Object.assign($('tip').style, {left: x + 'px', top: y + 'px', transformOrigin: side ? '0 30px' : '50% 100%'});
 }
-for (const b of $('ways').querySelectorAll('.tag')) { b.onpointerenter = b.onfocus = () => tip(b); b.onpointerleave = b.onblur = () => tip(null); b.onclick = () => matchMedia('(hover:hover)').matches ? go(b.dataset.tip) : tip(b); }
+for (const b of $('menu').querySelectorAll('.tag')) { b.onpointerenter = b.onfocus = () => tip(b); b.onpointerleave = b.onblur = () => tip(null); b.onclick = () => matchMedia('(hover:hover)').matches ? b.dataset.tip === 'app' ? $('app').click() : go(b.dataset.tip) : tip(b); }
 $('way').onclick = () => { send({do: 'cloud', on: true}); face.set('happy'); mood = performance.now() + 1500; };
-$('check').onclick = () => send({do: 'auto', on: !s.check}); $('look').onclick = () => send({do: 'look'});
+$('check').onclick = () => send({do: 'auto', on: !s.check}); $('look').onclick = () => send({do: 'look'}); $('undrive').onclick = () => { menu(false); send({do: 'undrive'}); }; $('helm').querySelector('button').onclick = () => send({do: 'talk', m: {t: 'helm-cut'}});
 $('renew').onclick = () => { if ($('renew').classList.contains('busy')) return; if (!s.update.able) { send({do: 'page'}); return; } send({do: 'update'}); glad('happy', 1600); };
 $('keep').onclick = () => send({do: 'keep', on: !s.keep});
 $('log').onclick = $('seelog').onclick = () => { menu(false); send({do: 'log'}); };
@@ -190,6 +208,8 @@ $('face').onclick = () => { const n = performance.now(); taps = [...taps.filter(
 setInterval(() => { if (s.step === 'open' && !s.phone && !s.nap && !choosing && performance.now() > mood && Math.random() < .5) glad(Math.random() < .6 ? 'looking' : 'curious', 2400); }, 14000);
 
 words(); layout();
-const feed = new EventSource('events'), born = performance.now();
-feed.onmessage = e => { const m = JSON.parse(e.data), left = 900 - (performance.now() - born); left > 0 && s.step === 'boot' ? setTimeout(() => told(m), left) : told(m); };
+// 처음 0.9초는 인사하는 모습을 보여 주고, 그동안 온 소식은 모았다가 온 차례대로 전한다
+const feed = new EventSource('events'); let early = [];
+setTimeout(() => { const all = early; early = null; all.forEach(told); }, 900);
+feed.onmessage = e => { const m = JSON.parse(e.data); early ? early.push(m) : told(m); };
 })();

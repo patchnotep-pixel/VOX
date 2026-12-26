@@ -7,7 +7,7 @@ out=$(readlink -f -- "${1:-.}"); version=$(sed -n "s/VERSION = '\(.*\)'/\1/p" vo
 root=$(mktemp -d); trap 'rm -rf -- "$root"' EXIT; chmod 755 "$root"
 lib=$root/usr/lib/vox
 install -d "$lib/vox" "$lib/web" "$root/usr/bin" "$root/DEBIAN" "$root/usr/share/doc/vox" "$root/usr/lib/sysctl.d"
-install -m644 vox/*.py "$lib/vox/"; rm -f "$lib/vox/windows.py" "$lib/vox/console.py"
+install -m644 vox/*.py "$lib/vox/"; rm -f "$lib/vox/"{windows,console,corner,speaker}.py
 install -d "$lib/vox/ready"; install -m644 vox/ready/*.html "$lib/vox/ready/"; install -m644 web/* "$lib/web/"; install -m644 requirements.txt repo.txt "$lib/"
 install -d "$lib/voice"; install -m644 voice/*.voice voice/LICENSES.txt "$lib/voice/"
 if [[ -f voice/voxvoice ]]; then install -m755 voice/voxvoice "$lib/voice/"; else echo '목소리 프로그램이 없어 가벼운 목소리만 넣는다 (voice/build/build.sh linux)' >&2; fi
@@ -62,7 +62,7 @@ Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Section: utils
 Priority: optional
 Homepage: $(cat repo.txt)
-Depends: python3 (>= 3.11), python3-venv, python3-gi, gir1.2-glib-2.0, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-pipewire, wireplumber, libglib2.0-bin, pkexec | policykit-1, xdg-user-dirs, xdg-utils, ca-certificates, zstd, tar, iproute2, tmux
+Depends: python3 (>= 3.11), poppler-utils, python3-venv, python3-gi, gir1.2-glib-2.0, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-pipewire, wireplumber, libglib2.0-bin, pkexec | policykit-1, xdg-user-dirs, xdg-utils, ca-certificates, zstd, tar, iproute2, tmux
 Recommends: gnome-shell, fonts-noto-cjk, libvulkan1
 Description: AI character you talk to from your iPhone
  VOX runs on your own PC. Open its address in Safari on your iPhone, talk to it,

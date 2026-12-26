@@ -13,22 +13,27 @@ const wear = (() => {
   const read = text => (text || '').split(';').map(x => x.split(',')).filter(x => x.length === 6 && STICKERS.includes(x[0]) && 'lrabhs'.includes(x[1])).slice(0, MOST).map(([id, on, ...n]) => { const [x, y, s, r] = n.map(Number); return {id, on, x, y, s: s / 100, r: r * PI / 180, born: -1e4}; });
   const whole = (v, most) => clip(Math.round(v) || 0, -most, most);
   const text = () => list.map(k => [k.id, k.on, whole(k.x, 999), whole(k.y, 999), clip(whole(k.s * 100, 300), 30, 300), whole(atan2(sin(k.r), cos(k.r)) * 180 / PI, 180)].join(',')).join(';');
+  // 알람이 울리는 동안에는 모자를 벗고 자명종의 종을 쓴다. hammer: 망치가 왼쪽 종, 가운데, 오른쪽 종에 있는 그림
+  const BELLS = [-215, -246, 215, 40, 10, 24]; let mine = 'none', tolling = false, hammer = 1, loud = 0;
+  function dress(name) {
+    if (name === hat.name) return; hat.name = name; hat.set = false; hat.image = null;
+    if (name !== 'none') { const i = new Image(); i.onload = () => { if (hat.name === name) { hat.image = i; hat.dark = name === 'bells' ? null : shadow(i); hat.on = 0; } }; i.src = name === 'bells' ? 'bells.webp' : `hat-${name}.webp`; }
+  }
+  function toll(on) { tolling = on; hammer = 1; loud = 0; dress(on ? 'bells' : mine); }
+  const strike = (n, k) => { hammer = n; loud = k; };
   function put({hat: name = 'none', stickers = ''}) {
     if (!HATS[name]) name = 'none';
-    if (name !== hat.name) {
-      hat.name = name; hat.set = false; hat.image = null;
-      if (name !== 'none') { const i = new Image(); i.onload = () => { if (hat.name === name) { hat.image = i; hat.dark = shadow(i); hat.on = 0; } }; i.src = `hat-${name}.webp`; }
-    }
+    mine = name; dress(tolling ? 'bells' : name);
     if (stickers && !sheet.src) sheet.src = 'stickers.webp';
     if (stickers !== said) { said = stickers; list = read(stickers); picked = -1; }
   }
-  const tall = () => hat.name === 'none' ? 0 : max(0, -HATS[hat.name][1] * SIZE - 26);         // 모자를 쓰면 머리 위에 더 필요한 자리
+  const tall = () => hat.name === 'none' ? 0 : max(0, -(HATS[hat.name] || BELLS)[1] * SIZE - 26);         // 모자를 쓰면 머리 위에 더 필요한 자리
 
   // 모자: 두 눈 꼭대기의 가운데를 따라간다. 옆으로 움직이면 뒤로 기울고, 갑자기 내려가면 살짝 떠오른다
   // 눈을 가늘게 뜰수록(웃기, 자기, 화내기) 모자를 덜 내려 써서 표정이 가려지지 않게 한다
   function follow(x, y, roll, open, dt, still) {
     if (hat.name === 'none') return;
-    const [, , , , rim, over] = HATS[hat.name], k = clip((open - 60) / 120, 0, 1); y += over * k - 9 * (1 - k) - rim * SIZE;
+    const [, , , , rim, over] = (HATS[hat.name] || BELLS), k = clip((open - 60) / 120, 0, 1); y += over * k - 9 * (1 - k) - rim * SIZE;
     if (!hat.set) { Object.assign(hat, {x, y, r: roll, vx: 0, vy: 0, vr: 0, set: true}); }
     if (still) { Object.assign(hat, {x, y, r: roll}); return; }
     for (let n = 0, h = dt / 3; n < 3; n++) {
@@ -41,10 +46,15 @@ const wear = (() => {
     if (hat.name === 'none' || !hat.image || bright < .01) return;
     hat.on = min(1, hat.on + dt * 3.4); const q = hat.on, pop = 1 + (q - 1) ** 3 * 1 + sin(q * PI) * .16 * (1 - q), drop = (1 - q) ** 2 * -90;
     g.save(); const seen = min(1, bright * 3) * min(1, q * 3); g.globalAlpha = seen; g.translate(hat.x, hat.y); g.rotate(hat.r); g.translate(0, drop); g.scale(SIZE * pop, SIZE * pop * (1 + clip(-hat.vy / 9000, -.05, .05)));
+    if (hat.name === 'bells') {
+      g.drawImage(hat.image, hammer * hat.image.naturalWidth / 3, 0, hat.image.naturalWidth / 3, hat.image.naturalHeight, -360, -455, 720, 600); g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = '#ffd24a';
+      if (loud > .02) for (const k of [-1, 1]) for (let n = 0; n < 3; n++) { const r = 40 + n * 27 + loud * 9; g.globalAlpha = seen * loud * (1 - n * .27); g.beginPath(); g.arc(k * 196, -196, r, k > 0 ? -.95 : PI + .05, k > 0 ? -.05 : PI + .95); g.stroke(); }
+      g.restore(); return;
+    }
     g.drawImage(hat.image, -360, -455, 720, 600); if (bright < .99) { g.globalAlpha = seen * (1 - bright) * .8; g.drawImage(hat.dark, -360, -455, 720, 600); } g.restore();       // 잠들면 비치지 않고 어두워진다
   }
   // 이번 장면에서 붙일 수 있는 자리들. [x, y, 기울기, 가로, 세로 배율, 보이는 정도]
-  function where(s) { spots = {...s, s: [0, 0, 0, 1, 1, s.l[5]]}; if (hat.name !== 'none' && hat.image) spots.h = [hat.x, hat.y, hat.r, SIZE, SIZE, s.l[5]]; }
+  function where(s) { spots = {...s, s: [0, 0, 0, 1, 1, s.l[5]]}; if (hat.name !== 'none' && hat.name !== 'bells' && hat.image) spots.h = [hat.x, hat.y, hat.r, SIZE, SIZE, s.l[5]]; }
   function drawStickers(g, places, now) {
     if (!list.length || !sheet.naturalWidth) return;
     const cell = sheet.naturalWidth / 10;
@@ -81,7 +91,7 @@ const wear = (() => {
   const local = (f, x, y) => { const c = cos(-f[2]), s = sin(-f[2]), dx = x - f[0], dy = y - f[1]; return [(dx * c - dy * s) / max(.2, f[3]), (dx * s + dy * c) / max(.2, f[4])]; };
   function moveTo(i, x, y) {                                                    // 놓인 곳에서 가장 어울리는 자리에 붙는다
     const k = list[i]; if (!k) return;
-    let on = 's', b = HATS[hat.name], turn = k.r + (spots[k.on] || spots.s)[2];
+    let on = 's', b = (HATS[hat.name] || BELLS), turn = k.r + (spots[k.on] || spots.s)[2];
     for (const e of ['l', 'r']) { const [u, v] = local(spots[e], x, y); if (abs(u) < 62 && abs(v) < 112) on = e; }
     for (const e of ['a', 'b']) if (spots[e]?.[5] > .3) { const [u, v] = local(spots[e], x, y); if (abs(u) < 105 && abs(v) < 72) on = e; }
     if (spots.h) { const [u, v] = local(spots.h, x, y); if (u > b[0] * .86 && u < b[2] * .86 && v > b[1] * .94 && v < b[3]) on = 'h'; }
@@ -94,7 +104,7 @@ const wear = (() => {
     const free = START.find(([x, y]) => list.every(k => { const p = at(k); return hypot(p.x - x, p.y - y) > 70; })) || [Math.random() * 500 - 250, Math.random() * 300 - 150];
     list.push({id, on: 's', x: 0, y: 0, s: 1.1, r: (Math.random() - .5) * .3, born: now}); picked = list.length - 1; moveTo(picked, ...free); said = text(); return picked;
   }
-  return {HATS, STICKERS, SETS, MOST, put, tall, follow, drawHat, where, drawStickers, drawOne, need, drawFrame, hit, at, moveTo, add, text,
+  return {HATS, STICKERS, SETS, MOST, put, toll, strike, tall, follow, drawHat, where, drawStickers, drawOne, need, drawFrame, hit, at, moveTo, add, text,
     get list() { return list; }, get hat() { return hat; }, get picked() { return picked; }, set picked(i) { picked = i; },
     remove(i) { list.splice(i, 1); picked = -1; said = text(); }, clear() { list = []; picked = -1; said = ''; }, keep() { return said = text(); }};
 })();

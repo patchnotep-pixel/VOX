@@ -11,7 +11,7 @@ const studio = (() => {
   function load(force) {
     if (!app || !force && loaded === app.url) return;
     loaded = app.url; frame?.remove(); bad('');
-    frame = el('iframe'); frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock'); frame.referrerPolicy = 'no-referrer'; frame.title = app.title; frame.src = app.url; $('frame').append(frame);
+    frame = el('iframe'); frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock'); frame.referrerPolicy = 'no-referrer'; frame.title = app.title; frame.src = wire.url('/' + app.url.replace(/^\//, '')); $('frame').append(frame);
   }
   function show(open) {
     open = open && !!app; if (open) { load(); $('say').blur(); } else wide(false);

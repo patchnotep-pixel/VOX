@@ -1,0 +1,26 @@
+/* 바탕화면의 작은 집. 창은 투명하고, 집만 눌린다 */
+:root,html,body{background:transparent}
+body{position:fixed;inset:0;height:auto;display:block;padding:0;overflow:hidden;cursor:default;--x:60px;--y:142px}
+#place{position:absolute;left:var(--x);top:var(--y);width:200px;height:190px;transform:translateY(40px) scale(.2);transform-origin:50% 92%;opacity:0;transition:transform .6s var(--spring),opacity .15s;cursor:grab}
+.here #place{transform:none;opacity:1}
+.here.gone #place{opacity:0;transition:none}
+.cart #place{transform:none;transform-origin:50% 8%;transition:none}
+.cart.soft #place{transition:opacity .34s}
+.cart.front #place{opacity:1}
+.cart.lift #place{opacity:1;filter:drop-shadow(0 16px 14px rgba(4,8,20,.45))}
+#house{position:absolute;inset:0;width:100%;height:100%}
+#place button{position:absolute;border-radius:12px;outline:none;transition:box-shadow .16s}
+#door{left:86px;top:102px;width:50px;height:74px}
+#pane{left:36px;top:93px;width:49px;height:54px}
+#place button:hover{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 2px 14px rgba(8,12,30,.45)}
+#tap{position:absolute;left:111px;top:78px;margin:0;translate:-50% 0;font-size:19px;font-weight:800;color:#fff;-webkit-text-stroke:5px rgba(17,22,33,.92);paint-order:stroke fill;white-space:nowrap;opacity:0;pointer-events:none}
+.tap #tap{animation:tap .62s var(--spring)}
+@keyframes tap{0%{opacity:0;transform:scale(.4) rotate(-8deg)}18%{opacity:1;transform:scale(1.12) rotate(-6deg)}42%{transform:scale(.96) rotate(5deg)}60%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
+#zzz b{position:absolute;left:0;top:0;opacity:0;font-size:25px;font-weight:800;color:#fff;-webkit-text-stroke:4px rgba(17,22,33,.6);paint-order:stroke fill;pointer-events:none}
+#say,#tip{position:absolute;left:calc(var(--x) + 100px);top:calc(var(--y) - 6px);margin:0;translate:-50% -100%;white-space:nowrap;pointer-events:none;opacity:0;scale:.8;transform-origin:50% 100%;transition:opacity .13s,scale .2s ease-in}
+#say{padding:10px 17px 11px;border-radius:21px;background:rgba(17,22,33,.97);color:#f1f4f9;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13);font-size:16.5px;font-weight:540}
+#tip{padding:6px 13px 7px;border-radius:16px;background:rgba(17,22,33,.92);color:#dfe5ee;font-size:14px}
+:is(#say,#tip).on{opacity:1;scale:1;transition:opacity .1s,scale .38s var(--spring)}
+#say.on+#tip,.talk #tip{opacity:0}
+.flip :is(#say,#tip){top:calc(var(--y) + 194px);translate:-50% 0;transform-origin:50% 0}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}

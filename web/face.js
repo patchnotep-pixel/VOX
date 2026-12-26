@@ -41,18 +41,25 @@ const face = (() => {
     error: eyes(106, 62, {...tilt(-.26), Y: 14, light: .82, hy: -10, hx: 14}),
     confirmation: {wl: 102, hl: 204, wr: 100, hr: 168, tl: -.04, tr: -.04, yl: -14, yr: 10, hy: 20, hx: 26},
     muted: eyes(100, 168, {Y: 8, light: .86, hy: -6}),
+    catching: eyes(122, 226, {Y: 4, hy: 96, hx: 16}),                            // 파일을 받으려고 두 손을 내밀었다
+    petted: eyes(124, 40, {bend: 46, Y: 2, hy: 44, hx: -44}),                      // 쓰담쓰담
+    hanging: eyes(100, 226, {Y: -4}),                                              // 손 하나를 잡혀 대롱대롱
+    walking: eyes(104, 196, {Y: -8}),                                              // 집에 오가며 통통 뛰어간다
+    ringing: eyes(112, 214, {Y: 10, hy: 70, hx: 30}),                              // 알람이 울린다. 자명종이 되어 흔들린다
+    groove: eyes(110, 164, {Y: 6, bend: 6}),                                        // 노래에 맞춰 손가락을 튕긴다
+    dizzy: eyes(108, 112, {Y: 4, hy: 30, hx: 18}),                                 // 너무 흔들려서 어질어질
     peeking: eyes(108, 152, {Y: -9, up: 1}),      // 비밀번호를 칠 때: 눈을 가리고 손가락 사이로 훔쳐본다
     shutdown: eyes(120, 2, {Y: 16, light: 0, hy: -120}),
   };
-  const QUICK = {blink: 1, wake: 1, surprised: 1, laughing: 1};
-  const LIDS_SHUT = new Set(['sleeping', 'shutdown', 'happy', 'proud', 'laughing', 'connecting', 'booting', 'disconnected', 'blink']);
+  const QUICK = {blink: 1, wake: 1, surprised: 1, laughing: 1, catching: 1, petted: 1, hanging: 1};
+  const LIDS_SHUT = new Set(['sleeping', 'shutdown', 'happy', 'proud', 'laughing', 'petted', 'dizzy', 'connecting', 'booting', 'disconnected', 'blink']);
   const WANDER = {idle: 1, muted: 1, listening: .35, speaking: .5, confirmation: .3, bored: .8, tired: .4, curious: .7, booting: 0, peeking: .55};
 
   // 설정에서 고를 수 있는 눈 색. 처음 색은 원래 캐릭터 그대로.
   const DYES = {blue: ['#00c7ff', '#0081ff', '#003bff'], mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6']};
   // 손 그림은 검정과 파랑뿐이라서, 파란 만큼만 눈 색으로 바꾸면 손도 눈과 같은 색이 된다. 색을 고를 때 한 번만 칠해 둔다.
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-  let inkHands = null, inkCover = null;
+  let inkHands = null, inkCover = null, snaps = null, inkSnap = null;
   function ink(image, colors) {
     if (!image.naturalWidth || colors === DYES.blue) return image;
     const c = document.createElement('canvas'), q = c.getContext('2d', {willReadFrequently: true}), [hi, mid, lo] = colors.map(rgb);
@@ -66,7 +73,7 @@ const face = (() => {
     }
     q.putImageData(all, 0, 0); return c;
   }
-  function dip() { inkHands = ink(hands, dye); inkCover = ink(cover, dye); }
+  function dip() { inkHands = ink(hands, dye); inkCover = ink(cover, dye); inkSnap = snaps && ink(snaps, dye); }
 
   // 혼자 있을 때 보여 주는 재주. [걸리는 시간, 그리는 법]. p는 0에서 1, f는 이번 장면에만 얹는 움직임, to는 용수철이 따라갈 표정.
   // f: round 공처럼 동그래진 정도, l·r 눈마다 {x, y 옮기기, w, h 곱하기, bend}, roll 고개 기울기, hl·hr 손 들기
@@ -93,12 +100,18 @@ const face = (() => {
       f.l.y = f.r.y = -4 * s * (1 - s) * high + land * 34; f.l.h = f.r.h = 1 - land * .34; f.l.w = f.r.w = 1 + land * .24; f.hl = f.hr = 4 * s * (1 - s) * high * .35;
     }],
     peekaboo: [2700, (p, f, to) => { if (p < .74) to.up = 1; const o = p > .42 ? 1 : 0; to.sl = to.sr = o; if (o && p < .7) { to.hl = to.hr = 226; to.wl = to.wr = 118; } }],
+    land: [900, (p, f) => {               // 놓은 자리에 떨어져서 통 튄다. 혼자서는 하지 않는다
+      const a = clip(p / .3), b = clip((p - .3) / .4), y = p < .3 ? (a * a - 1) * 70 : p < .7 ? -4 * b * (1 - b) * 54 : 0, hit = Math.exp(-(((p - .3) / .07) ** 2)) + .45 * Math.exp(-(((p - .7) / .07) ** 2));
+      f.l.y = f.r.y = y + hit * 26; f.l.h = f.r.h = 1 - hit * .36; f.l.w = f.r.w = 1 + hit * .26; f.hl = f.hr = -y * .9 + (p < .3 ? (1 - a) * 90 : 0); f.roll = (1 - soft(clip(p / .4))) * -.2;
+    }],
+    wave: [1700, (p, f) => { const w = hump(p, .16), a = sin(p * PI * 9); f.hr = 196 * w; f.wag = (.30 + a * .34) * w; f.roll = .07 * w + a * .02 * w; f.hl = 10 * w; }],      // 손을 흔든다. 혼자서는 하지 않는다
     hum: [3600, (p, f) => { const w = hump(p, .14), a = p * PI * 6; f.roll = sin(a) * .085 * w; f.l.x = f.r.x = sin(a) * 42 * w; f.l.y = f.r.y = -abs(sin(a)) * 20 * w; f.hl = max(0, -sin(a)) * 58 * w; f.hr = max(0, sin(a)) * 58 * w; f.l.h = f.r.h = 1 - w * .12 + abs(cos(a)) * .06 * w; }],
   };
   let trick = null, trickAt = 0, lastTrick = '', resting = 0, rings = [], ringAt = 0;
+  const ASKED = ['land', 'wave'];                       // 시킬 때만 하는 것
   const perform = name => { if (TRICKS[name]) { trick = lastTrick = name; trickAt = now; hurry(); } };
   // 숨만 쉴 때는 1초에 스무 번만 그린다. 그 정도로 느린 움직임은 눈으로 봐도 똑같고, 폰 배터리와 PC가 훨씬 덜 바쁘다
-  let napping = 0, lively = 0;
+  let napping = 0, lively = 0, few = 0;          // few: 아무도 건드리지 않을 때 1초에 그리는 횟수. 0이면 화면이 따라 주는 만큼
   const hurry = (ms = 400) => { lively = max(lively, performance.now() + ms); if (napping) { clearTimeout(napping); napping = 0; requestAnimationFrame(frame); } };
   function moving() {
     if (!['idle', 'muted', 'sleeping'].includes(state) || now - since < 1500 || trick || posing || carrying || lifted > .01 || armed > .01 || bits.length || rings.length || voice > .01 || level > .01) return true;
@@ -106,9 +119,16 @@ const face = (() => {
     for (const k in speed) if (abs(speed[k]) > (['tl', 'tr', 'hr2', 'up', 'sl', 'sr', 'light'].includes(k) ? .12 : 16)) return true;
     return false;
   }
+  const later = ms => { napping = setTimeout(() => { napping = 0; requestAnimationFrame(frame); }, ms); };
+  let paused = false, waiting = false;           // 아무도 볼 수 없을 때(집에 가 있을 때)는 아예 그리지 않는다
   function next() {
-    if (now < lively || moving()) { requestAnimationFrame(frame); return; }
-    napping = setTimeout(() => { napping = 0; requestAnimationFrame(frame); }, state === 'sleeping' ? 84 : max(0, min(42, blinkAt - now)));
+    waiting = true;
+    if (now < lively) { requestAnimationFrame(frame); return; }
+    if (moving()) {
+      const gap = 1000 / few - 9; if (!few) requestAnimationFrame(frame); else later(tune && state === 'groove' ? min(gap, max(1, tune.every * (1 - count()[1]) - 9)) : gap); return;      // 박자에는 꼭 한 장을 그린다
+    }
+    // 작게 보일수록 한 번에 움직이는 거리도 짧아서, 더 드물게 그려도 똑같아 보인다
+    const gap = min(120, (state === 'sleeping' ? 84 : 42) / clip(seat.s * 1.6, .35, 1)); later(state === 'sleeping' ? gap : max(0, min(gap, blinkAt - now)));
   }
   const ring = (power = 1, late = 0) => { rings = [...rings.slice(-5), {at: now + late, power}]; };
 
@@ -120,13 +140,16 @@ const face = (() => {
   for (const k in pose) speed[k] = 0;
   const seat = {x: 0, y: 0, s: 0}, want = {x: 0, y: 0, s: 1}; let placed = false;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let carrying = '', lifted = 0;                 // 손에 든 것과, 들어 올린 정도
+  let carrying = '', lifted = 0, held = '';      // 손에 든 것과, 들어 올린 정도, 마지막에 든 것
   let bits = [], beats = 0, armed = 0;            // 튀는 불꽃과 반짝이, 이번 동작에서 친 횟수, 망치를 꺼낸 정도
+  let grip = null, rub = 0, rubTo = 0, press = 0, hearts = 0, palms = [[-186, 246], [186, 246]];      // 잡힌 손, 쓰다듬는 쪽과 세기, 다음 하트, 두 손이 있는 자리
+  let chime = null, hop = -1;                    // 알람 {off PC 시계와의 차이(ms), soft 살짝 알리는 것인지, since}. 종소리는 PC 시계의 4초마다 되풀이된다: 두 번 따르릉, 그다음 2초는 노래
+  let tune = null, raised = 0, last8 = -1;       // 듣고 있는 박자 {at 튕길 때(1970년부터의 ms), every 간격}, 튕기는 손이 올라온 정도, 마지막으로 음표를 날린 박자
   let posing = false;                             // 꾸미는 동안에는 재주를 부리지 않는다
   let pinched = -1e4, calm = still ? .3 : 1, handed = 1, showHands = true, dye = DYES[document.body.dataset.eyes] || DYES.blue;
 
   function set(name) {
-    if (!states[name] || name === state) return;
+    if (!states[name] || name === state || chime && name !== 'ringing') return;       // 울리는 동안에는 누가 뭐래도 자명종이다
     hurry();
     // 큰 표정 변화는 사람처럼 눈을 한 번 깜빡이면서 넘어간다
     if (!LIDS_SHUT.has(state) && !LIDS_SHUT.has(name) && !QUICK[name] && now > blinkAt - 1e4 && random() < .6) { blinkAt = now; blinkLen = 150; }
@@ -161,6 +184,18 @@ const face = (() => {
     g.drawImage(inkHands || hands, side < 0 ? 330 : 914, 535, 450, 305, -137, -93, 274, 186); g.restore();
   }
 
+  // ------------------------------------------------ 박자. 32박자마다 24번 튕기고 8번은 눈을 감고 고개만 끄덕인다
+  const count = () => { const q = (Date.now() - tune.at) / tune.every, n = Math.floor(q); return [n, q - n, q]; }, clicks = n => (n % 32 + 32) % 32 < 24;
+  const nod = p => p > .76 ? soft((p - .76) / .24) : 1 - soft(clip(p / .6));      // 박자에 딱 맞춰 가장 낮아진다
+  function snapper(side, x, y, turn, ms, half, light) {     // ms: 이 손이 튕긴 뒤로 지난 시간, half: 두 박자 가운데 어디쯤인지(0~1)
+    if (!snaps?.naturalWidth || light < .01) return;
+    const w = snaps.naturalWidth / 5, back = clip((half - .5) / .16), shot = ms < 16 ? 2 : ms < 36 ? 3 : back > 0 ? 4 - Math.round(back * 3) : 4, n = half > .88 ? 0 : shot, hit = Math.exp(-ms / 75), pull = soft(clip((half - .84) / .14));
+    g.save(); g.globalAlpha = min(1, light); g.translate(x, y - hit * 20 + pull * 9); g.rotate(turn + side * (hit * .17 - pull * .07)); g.scale(side * (1 + hit * .05), 1 + hit * .05); g.drawImage(inkSnap || snaps, n * w, 0, w, w, -140, -140, 280, 280);
+    if (ms < 190) { const q = ms / 190; g.strokeStyle = dye[0]; g.lineWidth = 11 * (1 - q) + 1; g.lineCap = 'round'; g.globalAlpha = min(1, light) * (1 - q * q); for (const a of [-1.95, -1.3, -.72, -.2]) { const r = 108 + 38 * q, e = r + 40 * (1 - q); g.beginPath(); g.moveTo(cos(a) * r, -14 + sin(a) * r); g.lineTo(cos(a) * e, -14 + sin(a) * e); g.stroke(); } }
+    g.restore();
+  }
+  function melody(x, y, r, turn, light) { g.save(); g.globalAlpha = light; g.translate(x, y); g.rotate(turn); g.scale(r / 16, r / 16); g.fillStyle = g.strokeStyle = dye[0]; g.lineWidth = 3.6; g.lineCap = 'round'; g.beginPath(); g.ellipse(-4, 10, 7, 5.4, -.4, 0, 7); g.fill(); g.beginPath(); g.moveTo(2, 9); g.lineTo(2, -15); g.quadraticCurveTo(4, -7, 11, -5); g.stroke(); g.restore(); }
+
   // 손에 쥔 망치. 눈과 같은 색이라 얼굴의 한 부분처럼 보인다
   function hammer(x, y, turn, light) {
     if (light < .02) return;
@@ -169,11 +204,30 @@ const face = (() => {
     const wood = g.createLinearGradient(-11, 0, 11, 0); wood.addColorStop(0, '#f2c48a'); wood.addColorStop(1, '#b97b3d'); box(-10, -150, 20, 160, 9, wood);
     const iron = g.createLinearGradient(0, -196, 0, -132); dye.forEach((c, i) => iron.addColorStop(i / 2, c)); box(-62, -196, 124, 62, 18, iron); box(-50, -188, 100, 12, 6, 'rgba(255,255,255,.35)'); g.restore();
   }
-  // 불꽃과 반짝이. 튀어 올랐다가 떨어지며 사라진다
+  // 받은 파일. 사진은 하얀 테두리가 있는 사진으로, 나머지는 귀퉁이가 접힌 종이로
+  function sheet(x, y, size, turn, light) {
+    const k = size / 158, line = (a, b, w) => { g.beginPath(); g.moveTo(a, b); g.lineTo(a + w, b); g.stroke(); };
+    g.save(); g.globalAlpha = light; g.translate(x, y); g.rotate(turn); g.scale(k, k); g.lineJoin = g.lineCap = 'round';
+    if (held === 'photo') {
+      g.fillStyle = '#f6f8fc'; g.beginPath(); g.roundRect ? g.roundRect(-66, -62, 132, 124, 12) : g.rect(-66, -62, 132, 124); g.fill(); g.save(); g.beginPath(); g.rect(-54, -50, 108, 84); g.clip();
+      const sky = g.createLinearGradient(0, -50, 0, 34); sky.addColorStop(0, dye[2]); sky.addColorStop(1, dye[0]); g.fillStyle = sky; g.fillRect(-54, -50, 108, 84); g.fillStyle = '#fff3b8'; g.beginPath(); g.arc(24, -22, 13, 0, 7); g.fill();
+      g.fillStyle = '#17324f'; g.beginPath(); g.moveTo(-60, 36); g.lineTo(-22, -14); g.lineTo(6, 20); g.lineTo(24, 2); g.lineTo(60, 36); g.fill(); g.restore();
+    } else {
+      g.fillStyle = '#f6f8fc'; g.beginPath(); g.moveTo(-48, -62); g.lineTo(22, -62); g.lineTo(52, -32); g.lineTo(52, 62); g.lineTo(-48, 62); g.closePath(); g.fill(); g.lineWidth = 12; g.strokeStyle = '#f6f8fc'; g.stroke();
+      g.fillStyle = dye[1]; g.beginPath(); g.moveTo(22, -66); g.lineTo(22, -32); g.lineTo(56, -32); g.closePath(); g.fill(); g.lineWidth = 9; g.strokeStyle = '#b9c4d6'; line(-32, -10, 66); line(-32, 14, 66); line(-32, 38, 40);
+    }
+    g.restore();
+  }
+  function heart(x, y, r, turn, light) {
+    g.save(); g.globalAlpha = light; g.translate(x, y); g.rotate(turn); g.scale(r / 16, r / 16); const c = g.createLinearGradient(0, -16, 0, 18); c.addColorStop(0, '#ff9cc4'); c.addColorStop(1, '#ff4f8f'); g.fillStyle = c;
+    g.beginPath(); g.moveTo(0, 17); g.bezierCurveTo(-24, 1, -20, -17, -9, -17); g.bezierCurveTo(-3, -17, 0, -12, 0, -8); g.bezierCurveTo(0, -12, 3, -17, 9, -17); g.bezierCurveTo(20, -17, 24, 1, 0, 17); g.fill(); g.restore();
+  }
+  // 불꽃과 반짝이. 튀어 올랐다가 떨어지며 사라진다. 하트는 천천히 떠오른다
   function sparks(dt, light) {
     bits = bits.filter(q => (q.life -= dt) > 0);
     for (const q of bits) {
-      q.vy += 1500 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.spin += dt * 5; const a = min(1, q.life / q.all * 2.2), r = q.r * (.5 + .5 * a);
+      const drifts = q.heart || q.note; q.vy += (drifts ? 70 : 1500) * dt; q.x += (q.vx + (drifts ? sin(q.spin) * 46 : 0)) * dt; q.y += q.vy * dt; q.spin += dt * 5; const a = min(1, q.life / q.all * 2.2), r = q.r * (.5 + .5 * a);
+      if (drifts) { (q.heart ? heart : melody)(q.x, q.y, r * min(1, (q.all - q.life) * 7), sin(q.spin * .7) * .22, a * light); continue; }
       g.save(); g.globalAlpha = a * light; g.fillStyle = q.star ? '#fff3b8' : dye[0]; g.translate(q.x, q.y); g.rotate(q.spin); g.beginPath();
       if (q.star) for (let i = 0; i < 8; i++) { const d = i % 2 ? r * .36 : r * 1.25; g.lineTo(cos(i * PI / 4) * d, sin(i * PI / 4) * d); } else g.arc(0, 0, r * .55, 0, 7);
       g.fill(); g.restore();
@@ -191,7 +245,8 @@ const face = (() => {
     g.save(); g.globalAlpha = min(1, light); g.translate(x, y); g.rotate(turn); g.scale(-side, 1); g.drawImage(blend, -150, -145, 300, 290); g.restore();
   }
 
-  function frame(ms) { try { paint(ms); } finally { next(); } }
+  const HANG = 330;                              // 잡힌 손에서 두 눈 가운데까지
+  function frame(ms) { waiting = false; if (paused) return; try { paint(ms); } finally { next(); } }
   function paint(ms) {
     const dt = min(.1, (ms - last) / 1000 || .016); last = now = ms;
     const t = ms / 1000, u = (ms - since) / 1000;
@@ -214,10 +269,10 @@ const face = (() => {
     to.x += (gx * free + sin(t * 7.3) * .8 * free) * calm; to.Y += (gy * free + cos(t * 6.1) * .6 * free) * calm;
 
     // 가끔 재주를 부린다. 움직임을 "차분"으로 해 두면 윙크만 한다
-    const f = {round: 0, roll: 0, hl: 0, hr: 0, in: 0, l: {x: 0, y: 0, w: 1, h: 1, bend: 0}, r: {x: 0, y: 0, w: 1, h: 1, bend: 0}}, alone = state === 'idle' || state === 'muted';
+    const f = {round: 0, roll: 0, hl: 0, hr: 0, in: 0, wag: 0, l: {x: 0, y: 0, w: 1, h: 1, bend: 0}, r: {x: 0, y: 0, w: 1, h: 1, bend: 0}}, alone = state === 'idle' || state === 'muted';
     if (!alone || voice > .04 || ms < hold || posing) resting = ms;
     if (!trick && !still && ms - resting > (calm > 1 ? 3500 : calm < 1 ? 20000 : 6500) && ms > trickAt + (calm > 1 ? 7000 : 13000) && random() < dt * .5) {
-      const all = calm < 1 ? ['wink'] : Object.keys(TRICKS).filter(k => k !== lastTrick && (showHands || !['juggle', 'peekaboo'].includes(k))); perform(all[Math.floor(random() * all.length)]);
+      const all = calm < 1 ? ['wink'] : Object.keys(TRICKS).filter(k => k !== lastTrick && !ASKED.includes(k) && (showHands || !['juggle', 'peekaboo'].includes(k))); perform(all[Math.floor(random() * all.length)]);
     }
     if (trick) {
       const p = (ms - trickAt) / TRICKS[trick][0]; canvas.dataset.trick = trick;
@@ -268,6 +323,31 @@ const face = (() => {
       f.l.y = fall; f.r.y = still ? 0 : fall - hump(clip(u / .7), .3) * 26; f.l.h = f.r.h = 1 - hit * .3; f.l.w = f.r.w = 1 + hit * .26;
       const open = min(1, max(0, u * 1.5 - .95)); to.hl = to.hr = 86 + 112 * open * open * (3 - 2 * open); to.wl = to.wr = 86 + 14 * open; to.light = min(1, u * 5);
     }
+    else if (state === 'catching') { bob = -abs(sin(u * 7)) * 16 * m; f.hl += sin(u * 7) * 12 * m; f.hr += sin(u * 7 + .6) * 12 * m; }
+    else if (state === 'petted') {                       // 쓰다듬는 쪽으로 머리를 기대고, 손을 번갈아 들썩인다
+      const a = sin(u * 5.4); press *= Math.exp(-dt * 7); rub += (rubTo - rub) * (1 - Math.exp(-dt * 11)); f.roll = rub * .15 + a * .035 * m; to.x += rub * 34; bob = -abs(a) * 8 * m + press * 16; f.l.h = f.r.h = 1 - press * .22; f.l.w = f.r.w = 1 + press * .08; f.hl += max(0, a) * 40 * m; f.hr += max(0, -a) * 40 * m;
+    }
+    else if (state === 'hanging' && grip) {              // 잡힌 손에서 몸이 흔들린다. 각도는 hang.js가 정한다
+      f.roll = grip.r; f.l.h = f.r.h = 1 + grip.v * .16; f.l.w = f.r.w = 1 - grip.v * .1; to.x += grip.x * 34; to.Y += grip.y * 26;
+    }
+    else if (state === 'walking' && grip) {              // 어디쯤 갔는지는 hang.js가 정한다. 걸음마다 한 번 뛰고 손을 번갈아 든다. go는 구석에 다 와서 자세를 바로 할 때 0이 된다
+      const a = grip.step * PI, n = grip.step % 1, go = grip.go, hit = Math.exp(-((min(n, 1 - n) / .13) ** 2)) * go; bob = -abs(sin(a)) * 92 * grip.jump; to.x += grip.way * 66 * go; f.roll = (grip.way * .05 + cos(a) * .055) * go; f.l.h = f.r.h = 1 - hit * .17; f.l.w = f.r.w = 1 + hit * .13; f.hl += max(0, cos(a)) * 66 * go; f.hr += max(0, -cos(a)) * 66 * go; f.in = grip.in;
+    }
+    else if (state === 'ringing' && chime) {
+      const lap = (Date.now() + chime.off) % 4000 / 1000, quiet = chime.soft && ms - chime.since > 4200, burst = !chime.soft && lap < 1.9 && lap % 1 < .87, song = chime.soft ? !quiet : lap >= 2, k = min(1, m);
+      if (burst) {                       // 따르릉: 망치가 1초에 열여섯 번 두 종을 친다
+        const n = Math.floor(lap % 1 / .0605), q = n % 2 ? 1 : -1; wear.strike(n % 2 ? 2 : 0, 1); to.x += q * 9 * k; f.roll = q * .03 * k; bob = -8 * k; f.l.h = f.r.h = 1.06; f.hl += 60 * k + q * 34 * k; f.hr += 60 * k - q * 34 * k;
+      } else if (song) {                 // 노래: 반 박자마다 폴짝
+        const p = lap % .5 / .5, n = Math.floor(lap / .5), q = n % 2 ? 1 : -1, hit = Math.exp(-((min(p, 1 - p) / .12) ** 2)); wear.strike(1, 0); bob = -sin(p * PI) * 46 * k; f.roll = q * sin(p * PI) * .07 * k; f.l.h = f.r.h = 1 - hit * .16; f.l.w = f.r.w = 1 + hit * .1; to.hl = to.hr = 46; to.wl = to.wr = 124; to.bend = 44; f.hl += (n % 2 ? 1 : 0) * sin(p * PI) * 80 * k; f.hr += (n % 2 ? 0 : 1) * sin(p * PI) * 80 * k;
+        if (n !== hop) { hop = n; if (!still) { const s = n % 2 ? 1 : -1; bits.push({note: true, x: s * 290, y: -20, vx: s * (10 + random() * 30), vy: -150 - random() * 60, r: 26 + random() * 10, life: 1.05, all: 1.15, spin: random() * 6}); } }
+      } else { wear.strike(1, 0); f.roll = sin(u * 2.2) * .03 * k; }
+    }
+    else if (state === 'groove' && tune) {
+      const [n, p, q] = count(), low = nod(p), lean = cos(q * PI), shutEyes = (n % 16 + 16) % 16 > 7; bob = (low * 40 - 14) * min(1, m); f.roll = lean * .075 * min(1, m); to.x += lean * 30; f.l.h = f.r.h = 1 - low * .15; f.l.w = f.r.w = 1 + low * .09;
+      if (shutEyes) { to.hl = to.hr = 42; to.wl = to.wr = 122; to.bend = 44; }
+      if (n !== last8 && p < .4) { last8 = n; if (raised > .6 && clicks(n) && n % 2 === 0 && !still) { const s = n % 4 ? -1 : 1; bits.push({note: true, x: s * 300, y: 40, vx: s * (6 + random() * 26), vy: -170 - random() * 60, r: 27 + random() * 10, life: 1.15, all: 1.25, spin: random() * 6}); } }
+    }
+    else if (state === 'dizzy') { const w = max(0, 1 - u * .3); orbit(f, u * 8.5, w); f.roll = sin(u * 3.4) * .2 * w; bob = sin(u * 6.8) * 9 * w; }
     else if (state === 'confirmation') { to.hr += sin(u * 2.6) * 7; to.hy += sin(u * 2.6) * 5; }
     else if (state === 'peeking') {
       // 가리자마자 슬쩍 벌려서 훔쳐보고, 번호를 누르면 화들짝 오므린다
@@ -277,6 +357,7 @@ const face = (() => {
     }
     else if (state === 'sleeping') { to.Y += sin(t * 1.25) * 9; to.hl += sin(t * 1.25) * 3; to.hr += sin(t * 1.25) * 3; }
 
+    raised += ((state === 'groove' && tune && clicks(count()[0] + (raised < .5 ? 1 : 0)) && showHands ? 1 : 0) - raised) * (1 - Math.exp(-dt * 11));
     armed += ((state === 'building' ? 1 : 0) - armed) * (1 - Math.exp(-dt * 9));
     lifted += ((carrying ? 1 : 0) - lifted) * (1 - Math.exp(-dt * 7)); if (lifted > .01) { to.dr += lifted * (74 + sin(t * 4.2) * 7); if (carrying && alone) { to.x += 24 * lifted; to.Y += 10 * lifted; } }
 
@@ -303,7 +384,8 @@ const face = (() => {
     // 내 말을 듣는 동안에는 소리가 커질 때마다 눈에서 빛이 번진다
     if (state === 'listening' && level > .34 && ms > ringAt && !still) { ringAt = ms + 340; ring(.35 + level * .5); }
 
-    if (placed) for (const k of ['x', 'y', 's']) seat[k] += (want[k] - seat[k]) * (1 - Math.exp(-dt * 7));
+    if (grip) { Object.assign(seat, {x: grip.px + grip.ox, y: grip.py + grip.oy, s: grip.s}); placed = true; }
+    else if (placed) for (const k of ['x', 'y', 's']) seat[k] += (want[k] - seat[k]) * (1 - Math.exp(-dt * 7));
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     if (!placed) return;
     const k = seat.s * px; g.setTransform(k, 0, 0, k, seat.x * px, seat.y * px);     // (0,0) = 두 눈 가운데
@@ -327,34 +409,54 @@ const face = (() => {
     wear.follow((two[0][0] + two[1][0]) / 2, min(top(two[0]), top(two[1])) * .6 + max(top(two[0]), top(two[1])) * .4, f.roll + (p.yr - p.yl) * .0011, (two[0][6] + two[1][6]) / 2, dt, still);
     handed += ((showHands ? 1 : 0) - handed) * (1 - Math.exp(-dt * 6));
     // 눈을 가릴 때는 평소 손이 아래로 내려가고, 손등이 보이는 손이 올라온다
-    const up = max(0, p.up), rest = min(1, p.light * 1.3) * handed * max(0, 1 - up * 1.7), hx = 186 + p.hx - f.in, hy = 246 - p.hy + breath * 5 + bob * .4 + up * 130, sway = sin(t * 1.3) * 3 * m;
-    const palm = [[-hx + p.x * .16 + shake * .4, hy - p.dl - f.hl + typeL * 22 + sway, p.hr2 - (p.dl + f.hl) * .0035, 1, 1, rest], [hx + p.x * .16 + shake * .4, hy - p.dr - f.hr + typeR * 22 - sway, p.hr2 + (p.dr + f.hr) * .0035, 1, 1, rest]];
-    wear.where({l: spot(two[0]), r: spot(two[1]), a: palm[0], b: palm[1]}); wear.drawStickers(g, 'lr', ms); wear.drawHat(g, bright, dt); wear.drawStickers(g, 'hs', ms);
+    const up = max(0, p.up, raised), rest = min(1, p.light * 1.3) * handed * max(0, 1 - up * 1.7), hx = 186 + p.hx - f.in, hy = 246 - p.hy + breath * 5 + bob * .4 + up * 130, sway = sin(t * 1.3) * 3 * m;
+    const palm = [[-hx + p.x * .16 + shake * .4, hy - p.dl - f.hl + typeL * 22 + sway, p.hr2 - (p.dl + f.hl) * .0035, 1, 1, rest], [hx + p.x * .16 + shake * .4 + f.wag * 74, hy - p.dr - f.hr + typeR * 22 - sway, p.hr2 + (p.dr + f.hr) * .0035 + f.wag, 1, 1, rest]];
+    if (grip && state === 'hanging') {                   // 잡힌 손은 마우스에 붙어 있고, 남은 손은 아래에서 한 박자 늦게 흔들린다
+      const held = grip.side > 0 ? 1 : 0, r = f.roll * .5 - grip.late * .9, q = [-grip.side * 176, 232]; palm[held].splice(0, 3, -grip.ox / grip.s, -grip.oy / grip.s + 26, grip.side * .5); palm[1 - held].splice(0, 3, q[0] * cos(r) - q[1] * sin(r), q[0] * sin(r) + q[1] * cos(r), r);
+    }
+    palms = palm; wear.where({l: spot(two[0]), r: spot(two[1]), a: palm[0], b: palm[1]}); wear.drawStickers(g, 'lr', ms); wear.drawHat(g, bright, dt); wear.drawStickers(g, 'hs', ms);
     if (armed > .02) hammer(palm[1][0] - 34, palm[1][1] + 6, -.98 + swing * 1.18, armed * rest);
-    hand(-1, -hx + p.x * .16 + shake * .4, hy - p.dl - f.hl + typeL * 22 + sway, p.hr2 - (p.dl + f.hl) * .0035 + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, rest);
-    hand(1, hx + p.x * .16 + shake * .4, hy - p.dr - f.hr + typeR * 22 - sway, p.hr2 + (p.dr + f.hr) * .0035 + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, rest);
-    wear.drawStickers(g, 'ab', ms); if (lifted > .02) wear.drawOne(g, 'letter', palm[1][0] - 8, palm[1][1] - 96, 158 * lifted, sin(t * 2.1) * .07 - .06, bright);
-    if (up > .02) {
-      const cy = 46 + (1 - up) * 250 + breath * 2 + bob * .5, seen = min(1, up * 4);
+    hand(-1, palm[0][0], palm[0][1], palm[0][2] + sin(t * 1.7) * .018 - typeL * .05, typeL * .07 + breath * .008, rest);
+    hand(1, palm[1][0], palm[1][1], palm[1][2] + sin(t * 1.7 + 2) * .018 + typeR * .05, typeR * .07 + breath * .008, rest);
+    wear.drawStickers(g, 'ab', ms); if (lifted > .02) { const q = [palm[1][0] - 8, palm[1][1] - 96, 158 * lifted, sin(t * 2.1) * .07 - .06, bright]; held === 'letter' ? wear.drawOne(g, 'letter', ...q) : sheet(q[0] + 44, q[1] + 26, ...q.slice(2)); }
+    if (raised > .02 && tune) {
+      const [, , q] = count(); for (const s of [-1, 1]) { const half = ((q - (s > 0 ? 0 : 1)) / 2 % 1 + 1) % 1; snapper(s, s * 282 + p.x * .2, 124 + (1 - raised) * 250 + bob * .5 - s * f.roll * 150, f.roll * .8 + s * .10, half * 2 * tune.every, half, min(1, raised * 3) * bright * handed); }
+    }
+    if (p.up > .02) {
+      const up = p.up, cy = 46 + (1 - up) * 250 + breath * 2 + bob * .5, seen = min(1, up * 4);
       shade(-1, -150 + shake * .4, cy - p.dl, .1 - (1 - up) * .35 + sin(t * 1.7) * .012, p.sl, seen); shade(1, 150 + shake * .4, cy - p.dr, -.1 + (1 - up) * .35 + sin(t * 1.7 + 2) * .012, p.sr, seen);
     }
     if (bits.length) sparks(dt, bright);
     if (posing) wear.drawFrame(g, 1 / seat.s);
   }
   for (const image of [hands, cover]) image.complete && image.naturalWidth ? dip() : image.addEventListener('load', dip);
-  requestAnimationFrame(frame);
+  waiting = true; requestAnimationFrame(frame);
 
   return {
+    pause(on) { paused = on; if (!on && !waiting) { waiting = true; last = performance.now(); requestAnimationFrame(frame); } },
     set, names: Object.keys(states), get state() { return state; }, get age() { return now - since; },
-    style({eyes, hands: h, motion, hat, stickers}) { hurry(1500); if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue; if (next !== dye) { dye = next; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; },
+    style({eyes, hands: h, motion, hat, stickers}) { hurry(1500); if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue; if (next !== dye) { dye = next; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; }, set rate(n) { few = n; },
     // 꾸미기 화면이 쓴다: 화면의 한 점이 얼굴 그림에서 어디인지
     posing(on) { hurry(); posing = on; if (on) { trick = null; delete canvas.dataset.trick; } }, spot: (x, y) => ({x: (x - seat.x) / seat.s, y: (y - seat.y) / seat.s, unit: 1 / seat.s}), get now() { return now; },
-    carry(what) { hurry(); carrying = what; if (what) wear.need(); },
+    carry(what) { if (what === carrying) return; hurry(); carrying = what; if (what) { held = what; if (what === 'letter') wear.need(); } }, get carrying() { return carrying; },
     react(v) { level = max(0, min(1, v)); if (level > .01) hurry(); },
     look(x, y) { hurry(); gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
     pinch() { hurry(); pinched = now; },
+    toll(c) { hurry(); chime = c ? {...c, since: performance.now()} : null; wear.toll(!!c); if (c) set('ringing'); }, get tolling() { return !!chime; },
+    groove(b) { tune = b; if (b && !snaps) { snaps = new Image(); snaps.onload = dip; snaps.src = 'snap.webp'; } }, clicks,
     trick: perform, tricks: Object.keys(TRICKS),
     blink() { hurry(); blinkAt = now; blinkLen = 150; },
+    // 화면의 한 점이 어디인지: 왼손 a, 오른손 b, 머리 head
+    part(x, y) { const u = (x - seat.x) / seat.s, v = (y - seat.y) / seat.s; for (const [n, i] of [['a', 0], ['b', 1]]) if (abs(u - palms[i][0]) < 142 && abs(v - palms[i][1]) < 104) return n; return 'head'; },
+    // 쓰다듬기. side는 손이 머리의 왼쪽(-1)인지 오른쪽(1)인지, far는 문지른 거리
+    pet(side, far) {
+      hurry(); set('petted'); rubTo = max(-1, min(1, side)); press = min(1, press + far * .012); hearts -= far; if (hearts > 0 || still) return; hearts = 46 + random() * 40;
+      const left = random() < .5 ? -1 : 1; bits.push({heart: true, x: left * (190 + random() * 130), y: 40 - random() * 150, vx: left * (10 + random() * 40), vy: -150 - random() * 130, r: 20 + random() * 24, life: 1.25 + random() * .4, all: 1.6, spin: random() * 6});
+    },
+    // 손을 잡혀 매달리기. px·py 잡힌 손의 자리, ox·oy 거기서 몸까지, r 기울기, late 남은 손의 각도, x·y 보는 쪽, v 빠르기(0~1), s 크기
+    hang(what) { hurry(); grip = what; if (what) set('hanging'); }, get scale() { return want.s; }, get eyes() { return [want.x, want.y]; }, HANG,
+    // 걷기. x·y 두 눈 가운데의 자리, s 크기, step 몇 걸음째인지, way 가는 쪽, jump 뛰는 높이, in 손을 모은 정도
+    walk(what) { hurry(); grip = what ? {px: 0, py: 0, ox: what.x, oy: what.y, ...what} : null; if (what) set('walking'); },
     // 화면에서 비어 있는 자리의 한가운데에 앉는다
     sit(r) {
       hurry();

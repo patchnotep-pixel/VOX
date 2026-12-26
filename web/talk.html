@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="talk.css">
+<title>VOX</title>
+</head>
+<body data-mode="home" data-chat data-side="normal" data-eyes="blue">
+<canvas id="face" role="img" data-l="vox"></canvas>
+<div id="space"></div>
+<div id="thread" role="log" data-l="talk"></div>
+<div id="ideas" role="group" data-l="examples"></div>
+<div id="panel">
+  <div id="ask"><button type="button" data-ok="0" data-t="no">No</button><button type="button" data-ok="1" data-t="yes">Yes</button></div>
+  <form id="compose"><div id="bag" role="list" data-l="files"></div><button id="clip" type="button" data-l="attach"><svg viewBox="0 0 24 24"><path d="m19.500 11.300-7.600 7.600a4.700 4.700 0 0 1-6.700-6.700l8-8a3.100 3.100 0 0 1 4.500 4.500l-7.900 7.900a1.600 1.600 0 0 1-2.200-2.200l7-7"/></svg></button><input id="pick" type="file" hidden disabled><textarea id="say" rows="1" maxlength="6000" data-p="message" data-l="message"></textarea><button id="down" type="button" data-l="latest"><svg viewBox="0 0 24 24"><path d="M12 5v13.500M6 13l6 6 6-6"/></svg></button><button id="send" data-l="send"><svg viewBox="0 0 24 24"><path class="go" d="M12 19V5.500M6 11l6-6 6 6"/><rect class="halt" x="7" y="7" width="10" height="10" rx="2.500"/></svg></button></form>
+</div>
+<button id="model" class="pane" type="button" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+<button id="fresh" class="pane" type="button" data-l="fresh"><svg viewBox="0 0 24 24"><path d="M12 5H7.500A2.500 2.500 0 0 0 5 7.500v9A2.500 2.500 0 0 0 7.500 19h9a2.500 2.500 0 0 0 2.500-2.500V12M10 14l.6-2.600L18 4l2 2-7.400 7.400z"/></svg></button>
+<section id="models" class="pane sheet" role="dialog" aria-modal="true" aria-labelledby="modtitle" aria-hidden="true">
+  <header><h1 id="modtitle" data-t="s_chat">AI model</h1><button id="modshut" class="shut" type="button" data-l="close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button></header>
+  <div class="body">
+    <p id="pullnote" role="status"></p>
+    <div id="pull" hidden><div><span></span><small></small></div><button id="cancel" type="button" data-t="cancel">Cancel</button><b><i></i></b></div>
+    <div id="have" class="group" role="radiogroup" data-l="have"></div>
+    <h2 id="getnew" data-t="get">Get a new one</h2>
+    <div id="offer" class="group"></div>
+    <div id="other" class="group"><form id="get" class="row"><input id="which" type="text" maxlength="160" autocomplete="off" spellcheck="false" data-p="which" data-l="which"><button class="small" data-t="pull">Get</button></form></div>
+  </div>
+</section>
+<script src="lang.js"></script>
+<script src="wear.js"></script>
+<script src="face.js"></script>
+<script src="bag.js"></script>
+<script src="chat.js"></script>
+<script src="talk.js"></script>
+</body>
+</html>

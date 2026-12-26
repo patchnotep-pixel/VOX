@@ -182,6 +182,10 @@ class Laugh:
     def score(self, sound):
         return float(self.net.run(['output_0'], {'waveform': sound.astype(np.float32)})[0].mean(0)[self.KINDS].max())
 
+    def music(self, sound):
+        """노래일 가능성(0~1). sound는 16kHz로 0.975초."""
+        return float(self.net.run(['output_0'], {'waveform': sound.astype(np.float32)})[0].mean(0)[132])
+
     def feed(self, pcm):
         """확실한 한 번, 또는 그럴듯한 두 번이 이어지면 웃은 것으로 본다."""
         fresh = np.frombuffer(pcm, '<i2').astype(np.float32) / 32768

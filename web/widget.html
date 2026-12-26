@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="widget.css">
+<title>VOX</title>
+</head>
+<body data-eyes="blue">
+<div id="bubble" role="status" aria-live="polite"><p id="words"></p><div id="held" role="list"></div><div id="quick"></div><div id="yesno"><button type="button" data-ok="0"></button><button type="button" data-ok="1"></button></div></div>
+<button id="vox" type="button"><canvas id="face"></canvas></button>
+<form id="box"><textarea id="say" rows="1" maxlength="600"></textarea><button id="go"><svg viewBox="0 0 24 24"><path class="go" d="M12 19V5.500M6 11l6-6 6 6"/><rect class="halt" x="7" y="7" width="10" height="10" rx="2.500"/></svg></button></form>
+<div id="togo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7.800V13l3.300 2M5.200 3.800 2.800 6M18.800 3.800 21.200 6"/><circle cx="12" cy="13" r="8"/></svg><span></span></div>
+<div id="steer" role="status"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.600"/><path d="M11 17.800h2"/></svg><span></span><button type="button"></button></div>
+<button id="halt" type="button"><svg viewBox="0 0 24 24"><rect class="halt" x="7" y="7" width="10" height="10" rx="2.500"/></svg></button>
+<script src="wear.js"></script>
+<script src="face.js"></script>
+<script src="widget.js"></script>
+</body>
+</html>

@@ -6,7 +6,7 @@ let ws, linked = false, tries = 0, ready = {}, server = 'idle', asking = null, q
 let calmAt = now(), restAt = now(), openUntil = 0, asleep = false, closing = false, side = 'normal', chatting = false;
 
 // ------------------------------------------------ 화면 배치
-function mode(name) { body.dataset.mode = name; layout(); }
+function mode(name) { body.dataset.mode = name; if (name !== 'pin') body.removeAttribute('data-look'); layout(); }
 function layout() {
   const v = window.visualViewport;
   body.style.setProperty('--h', (v ? v.height : innerHeight) + 'px');
@@ -22,13 +22,15 @@ function layout() {
     const list = $('tasks'), under = list.offsetTop + list.offsetHeight + top;
     if (flat) width = Math.min(width, list.offsetLeft - 10 - left); else { height -= Math.max(0, under - y); y = Math.max(y, under); }
   }
+  if (body.hasAttribute('data-ring')) { face.sit({left: 0, top: top + 24, width: flat ? innerWidth * .5 : innerWidth, height: (v?.height || innerHeight) * (flat ? .9 : .46) - 24}); return; }
+  if (body.dataset.mode !== 'pin') ({left, top: y, width, height} = pc.sit({left, top: y, width, height}, !!sheet));
   // 자막과 버튼은 얼굴 아래쪽과 조금 겹쳐도 괜찮아서 그만큼 크게 앉는다
   face.sit({left, top: y, width, height: Math.max(90, height + (pinned || sheet ? 0 : 8))});
 }
 const resized = new ResizeObserver(() => requestAnimationFrame(() => { body.style.setProperty('--foot', $('panel').offsetHeight + 'px'); layout(); }));
 resized.observe($('panel')); resized.observe($('tasks'));
 for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, layout);
-addEventListener('resize', layout);
+addEventListener('resize', () => layout());
 body.addEventListener('scroll', () => { body.scrollLeft = body.scrollTop = 0; });       // 화면 밖에 숨은 판 때문에 화면이 밀리지 않게
 
 let capTimer;
@@ -174,7 +176,7 @@ const bytes = b => { if (ws?.readyState === 1 && ws.bufferedAmount < 262144) ws.
 function connect() {
   if (closing) return;
   clearTimeout(connect.timer); face.set(tries > 2 ? 'disconnected' : 'connecting');
-  let opened = false; const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  let opened = false; const sock = ws = wire.ws('/ws');
   sock.binaryType = 'arraybuffer';
   const slow = setTimeout(() => sock.readyState === 0 && sock.close(), 9000);
   sock.onopen = () => { opened = true; clearTimeout(slow); };
@@ -184,12 +186,13 @@ function connect() {
     const was = linked; linked = false; body.classList.remove('on'); hush(); asking = null;
     if (!opened && !was && !(await alive())) { tries++; }
     else if (!opened) { const ok = await alive(); if (ok) { pin(); return; } tries++; }   // 서버는 살아 있는데 거절 = 로그인 필요
-    if (was) { face.set('disconnected'); say(T.t('lost'), {dim: true}); }
+    if (was) { alarm.quiet(); face.set('disconnected'); say(T.t('lost'), {dim: true}); }
+    else if (wire.far && tries > 1) { const why = await wire.reach(); if (sock !== ws || closing) return; if (why) say(T.t('far_' + why), {dim: true}); }      // PC의 주소가 바뀌었을 수도 있다
     else if (tries === 3) say(T.t(location.host.endsWith('.trycloudflare.com') ? 'moved' : 'away'), {dim: true});
     connect.timer = setTimeout(connect, Math.min(8000, 700 * 1.7 ** tries));
   };
 }
-async function alive() { try { const c = new AbortController(); setTimeout(() => c.abort(), 6000); return (await fetch('/style.css', {cache: 'no-store', signal: c.signal})).ok; } catch { return false; } }
+async function alive() { if (wire.far) return wire.alive(); try { const c = new AbortController(); setTimeout(() => c.abort(), 6000); return (await fetch('/style.css', {cache: 'no-store', signal: c.signal})).ok; } catch { return false; } }
 setInterval(() => {
   if (!linked) return;
   if (ws.seen && now() - ws.seen > 14000) { ws.close(); return; }
@@ -213,7 +216,7 @@ function talk(open) {
 }
 function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
 $('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
-$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } if (b.id === 'tomail') { menu(false); mail.open(); return; } if (b.id === 'todress') { menu(false); dress.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } if (b.id === 'topc') { menu(false); talk(false); pc.open(); return; } if (b.id === 'tomail') { menu(false); mail.open(); return; } if (b.id === 'toalarm') { menu(false); alarm.open(); return; } if (b.id === 'todress') { menu(false); dress.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
 const glanceTasks = () => innerWidth > innerHeight ? face.look(.9, -.2) : face.look(.45, -1);
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
 let swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
@@ -223,11 +226,13 @@ $('tasks').addEventListener('pointermove', e => { if (swipe && e.clientX - swipe
 // ------------------------------------------------ PC가 알려 준 것
 function told(m) {
   if (['hello', 'settings', 'facts', 'status', 'pin', 'repo-bad', 'models', 'chat'].includes(m.t)) settings.told(m);
+  if (m.t === 'hello' || m.t === 'bell') bells.told(m);
   if (m.t.startsWith('mail')) { mail.told(m); return; }
+  if (m.t.startsWith('alarm') || m.t === 'ring') { alarm.told(m); return; }
   if (m.t === 'app' || m.t === 'hello' || m.t === 'chat') studio.told(m), chat.told(m); else chat.told(m), studio.told(m);
   if (m.t === 'hello') {
-    const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice}); if (chatting) send({t: 'writing', on: true});
-    mode('home'); stir(); say(); setSide(m.mode || 'normal'); chat.todo($('list'), m.tasks || []);
+    const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice}); if (document.hidden) send({t: 'seen', on: false}); if (chatting) send({t: 'writing', on: true});
+    look = false; pc.trip(!!m.away, !!m.see, true); pc.told({on: !!m.helm, held: !!m.held, hello: true}); mode('home'); stir(); say(); setSide(m.mode || 'normal'); pc.refresh(); chat.todo($('list'), m.tasks || []);
     if (m.mode === 'code' && !told.once) talk(true); told.once = true;
     if (first) greet(m.busy);
   } else if (m.t === 'state') {
@@ -235,11 +240,12 @@ function told(m) {
     if (m.s === 'wake') { chirp(); say(); openUntil = now() + 10000; }
     if (m.s === 'idle') { openUntil = 0; rest(); return; }
     if (m.s === 'sleeping') asleep = true;
-    if (!speech?.began) face.set(m.s);
-    if (m.label) say(m.label, {dim: true});
+    if (!speech?.began && !alarm.ringing) face.set(m.s);
+    if (pc.away()) { if (m.label) pc.step(m.label); } else if (m.label) say(m.label, {dim: true});
   } else if (m.t === 'hear') { stir(); if (written()) say(m.text, {dim: true}); }
   else if (m.t === 'heard') { stir(); say(written() ? m.text : '', {dim: true}); openUntil = 0; }
   else if (m.t === 'say') {
+    if (body.hasAttribute('data-big') && !m.hold && m.text) helm.note(m.text.length > 170 ? m.text.slice(0, 168) + '…' : m.text, Math.min(9000, 2400 + m.text.length * 60));      // 화면을 크게 보고 있으면 자막이 가려진다
     stir(); hush(); speech = {id: m.id, emotion: m.emotion, chain: Promise.resolve()};
     say(m.detail ? `${m.text}\n\n${m.detail}` : written() || m.hold || !m.parts ? m.text : '', {list: !!m.detail});
     if (!m.parts) { show(speech); speech = null; } else face.set(m.emotion === 'idle' ? 'speaking' : m.emotion);
@@ -248,7 +254,9 @@ function told(m) {
     openUntil = now() + m.seconds * 1000; stir(); server = 'idle';
     const n = face.state; setTimeout(() => { if (server === 'idle' && face.state === n) rest(); }, 1500);
     clearTimeout(capTimer); capTimer = setTimeout(() => { if (server === 'idle') { caption.classList.add('gone'); capTimer = setTimeout(() => say(), 350); } }, 9000 + caption.textContent.length * 60);
-  } else if (m.t === 'confirm') { asking = m.id; stir(); say(m.text); mode('ask'); face.set('confirmation'); }
+  } else if (m.t === 'confirm') { look = false; asking = m.id; stir(); say(m.text); $('ques').firstElementChild.textContent = m.text; mode('ask'); face.set('confirmation'); }
+  else if (m.t === 'trip') { stir(); pc.trip(m.on, m.see); }
+  else if (m.t === 'helm') { stir(); pc.told(m); }
   else if (m.t === 'confirmed') { asking = null; mode('home'); say(); }
   else if (m.t === 'quiet') hush();
   else if (m.t === 'mode') setSide(m.mode);
@@ -259,8 +267,8 @@ function told(m) {
   else if (m.t === 'pong') {
     const was = ready; ready = m.ready;
     if (was.hear === 'loading' && ready.hear === 'ready' && stream) say(T.t('ears'), {dim: true, ms: 5000});
-  } else if (m.t === 'replaced') { closing = true; linked = false; micOff(); hush(); face.set('sleeping'); say(T.t('elsewhere'), {dim: true}); $('face').onclick = () => location.reload(); }
-  else if (m.t === 'bye') { closing = true; linked = false; micOff(); hush(); face.set('shutdown'); say(T.t('bye'), {dim: true}); setTimeout(() => { closing = false; tries = 3; connect(); }, 6000); }
+  } else if (m.t === 'replaced') { closing = true; linked = false; micOff(); hush(); pc.reset(); face.set('sleeping'); say(T.t('elsewhere'), {dim: true}); $('face').onclick = () => location.reload(); }
+  else if (m.t === 'bye') { closing = true; linked = false; micOff(); hush(); pc.reset(); face.set('shutdown'); say(T.t('bye'), {dim: true}); setTimeout(() => { closing = false; tries = 3; connect(); }, 6000); }
 }
 const written = () => settings.v.captions !== false;
 async function greet(busy) {
@@ -272,7 +280,7 @@ async function greet(busy) {
   else say(ready.hear === 'ready' ? T.t(settings.v.wake === false ? 'talkfree' : 'call') : ready.hear === 'error' ? T.t('deaf') : T.t('earswait'), {dim: true, ms: 6000});
 }
 function rest() {
-  if (!linked || speech || asking || now() - giggling < 1900) return;
+  if (!linked || speech || asking || now() - giggling < 1900 || alarm.ringing) return;
   if (dress.isOpen()) { restAt = now(); face.set('idle'); return; }
   server = 'idle';
   face.set(asleep ? 'sleeping' : openUntil > now() && stream ? 'listening' : stream ? 'idle' : 'muted');
@@ -282,7 +290,7 @@ function rest() {
 let glance = 0;
 setInterval(() => {
   if (now() - calmAt > 7000) body.classList.add('calm');
-  if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home' || dress.isOpen() || mail.isOpen()) return;
+  if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home' || dress.isOpen() || mail.isOpen() || alarm.isOpen() || alarm.ringing) return;
   const idle = now() - restAt, s = face.state;
   if (openUntil && openUntil < now()) { openUntil = 0; rest(); return; }
   if (openUntil > now()) return;
@@ -295,20 +303,26 @@ setInterval(() => {
 }, 400);
 
 // ------------------------------------------------ PIN
-let digits = '', checking = false; const SIZE = +body.dataset.pin || 4;
-$('dots').append(...Array.from({length: SIZE}, () => document.createElement('i')));
-function pin(message = '') { settings.close(); dress.close(); mail.close(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
-function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
+/* look: 로그인이 아니라 PC 화면을 보려고 PIN을 다시 묻는 중 */
+let digits = '', checking = false, look = false, SIZE = 0;
+function sized() { if (SIZE === (+body.dataset.pin || 4)) return; SIZE = +body.dataset.pin || 4; $('dots').replaceChildren(...Array.from({length: SIZE}, () => document.createElement('i'))); }
+sized();
+function pinLook(drive) { look = drive ? 'drive' : true; body.setAttribute('data-look', ''); mode('pin'); digits = ''; dots(); if (!pc.away()) face.set('curious'); say(T.t(drive ? 'pindrive' : 'pinagain'), {dim: true}); }
+function lookDone() { look = false; mode('home'); say(); rest(); }
+function pin(message = '') { look = false; body.removeAttribute('data-look'); pc.reset(); settings.close(); dress.close(); mail.close(); alarm.close(); alarm.quiet(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
+function dots() { sized(); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
 async function key(k) {
   if (checking) return;
+  if (k === 'quit') { if (look) lookDone(); return; }
   if (k === 'back') { digits = digits.slice(0, -1); if (!digits) face.set('curious'); }
   else if (digits.length < SIZE) { digits += k; face.set('peeking'); face.pinch(); face.look((digits.length / SIZE - .6) * .8, .35); }      // 안 보는 척
   dots(); say();
   if (digits.length < SIZE) return;
   checking = true; $('keys').classList.add('busy'); audio(); keepOn();   // 마지막 숫자를 누른 손짓으로 소리를 켠다
   try {
-    const r = await fetch('/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pin: digits}), credentials: 'same-origin'});
-    if (r.ok) { face.set('success'); $('dots').classList.add('right'); say(); await wait(520); $('dots').classList.remove('right'); tries = 0; connect(); return; }
+    const r = await wire.http(look ? '/look' : '/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(look === 'drive' ? {pin: digits, drive: true} : {pin: digits})});
+    if (r.ok) { const got = await r.json(); if (got.token) wire.keep({token: got.token, device: got.device}); face.set('success'); $('dots').classList.add('right'); say(); await wait(520); $('dots').classList.remove('right'); if (look) { lookDone(); pc.allow(got); return; } tries = 0; connect(); return; }
+    if (look && r.status === 401) { pin(); return; }
     const why = (await r.json().catch(() => ({}))).error; $('dots').classList.add('wrong'); face.set('skeptical'); setTimeout(() => $('dots').classList.remove('wrong'), 450);
     digits = ''; dots(); say(why || T.t('again'), {dim: true});
   } catch { digits = ''; dots(); face.set('disconnected'); say(T.t('unreachable'), {dim: true}); }
@@ -322,6 +336,7 @@ let taps = [];
 $('face').onclick = async e => {
   if (!linked || now() - shield < 500) return;
   audio(); keepOn(); stir();
+  if (alarm.ringing) { send({t: 'tap'}); return; }
   if (asking) return;
   taps = [...taps.filter(t => now() - t < 1600), now()];
   if (taps.length >= 4) { taps = []; server = 'idle'; face.set(Math.random() < .7 ? 'laughing' : 'angry'); return; }
@@ -333,10 +348,11 @@ $('face').addEventListener('pointerdown', e => face.look(2 * e.clientX / innerWi
 $('mic').onclick = async () => { audio(); stir(); if (stream) { wantMic = false; micOff(); openUntil = 0; chirp(false); rest(); } else { wantMic = true; keepOn(); if (await micOn()) { chirp(); say(T.t(settings.v.wake === false ? 'talkfree' : 'call'), {dim: true, ms: 4000}); } rest(); } };
 $('sound').onclick = () => { audio(); stir(); quietVoice = !quietVoice; $('sound').classList.toggle('quiet', quietVoice); send({t: 'sound', on: !quietVoice}); if (quietVoice && speech) { const m = speech; hush(); send({t: 'played', id: m.id}); } };
 $('msg').onclick = () => { audio(); stir(); talk(!chatting); if (chatting) { $('say').focus(); face.set('curious'); } else rest(); };
-$('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); asking = null; hush(); say(); mode('home'); face.set('thinking'); } };
+$('ques').onclick = $('ask').onclick = e => { const b = e.target.closest('button'); if (b && asking) { audio(); send({t: 'confirm', id: asking, ok: b.dataset.ok === '1'}); asking = null; hush(); say(); mode('home'); face.set('thinking'); } };
 
 addEventListener('online', () => { if (!linked && body.dataset.mode !== 'pin') { tries = 0; connect(); } });      // 와이파이와 LTE를 오갈 때 바로 다시 잇는다
 document.addEventListener('visibilitychange', () => {
+  pc.refresh(); send({t: 'seen', on: !document.hidden});      // 화면에 없을 때만 알림을 보낸다
   if (document.hidden) { wantMic = wantMic && (!!stream || starting || !ctx); micOff(); hush(); face.set('shutdown'); }
   else { stir(); keepOn(); if (ctx) audio(); if (!linked) { if (body.dataset.mode !== 'pin') { tries = 0; connect(); } else face.set('curious'); } else { if (now() - (ws.seen || 0) > 12000) ws.close(); else greet(false); } }
 });
@@ -353,16 +369,19 @@ function drag(sheet, close) {
   const drop = e => { if (!from) return; const d = e.clientY - from.y, quick = d / Math.max(1, now() - from.at) > .55; from = null; sheet.classList.remove('held'); sheet.style.removeProperty('--drag'); if (d > 110 || d > 30 && quick) close(); };
   head.addEventListener('pointerup', drop); head.addEventListener('pointercancel', drop);
 }
-drag($('settings'), settings.close); drag($('models'), chat.close); drag($('apps'), () => studio.sheet(false)); drag($('dress'), dress.close); drag($('mail'), mail.close);
+drag($('settings'), settings.close); drag($('models'), chat.close); drag($('apps'), () => studio.sheet(false)); drag($('dress'), dress.close); drag($('mail'), mail.close); drag($('alarm'), alarm.close);
 
 settings.init({send, layout, tapes, demo: play, shield: () => { shield = now(); }, run: text => { audio(); send({t: 'text', text}); }, models: () => { talk(true); chat.open(); }, apply: v => {
-  face.style(v); dress.draw(); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); layout();
+  face.style(v); dress.draw(); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); pc.paint(); layout();
 }});
+bells.init({send, draw: settings.redraw});
+pc.init({send, layout, rest, say: text => say(text), hushed: text => { if (caption.textContent.replace(/\s+/g, ' ') === text) say(); }, linked: () => linked, busy: () => checking, pin: pinLook, audio: () => { audio(); keepOn(); stir(); }});
 mail.init({send, layout, rest, shield: () => { shield = now(); }});
+alarm.init({send, layout, rest, audio: () => { stir(); return audio(); }, out: () => out.input, clear: () => { hush(); menu(false); settings.close(); dress.close(); mail.close(); studio.sheet(false); }, shield: () => { shield = now(); }});
 dress.init({layout, rest, stir, shield: () => { shield = now(); }});
-chat.init({send, layout, shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
+chat.init({send, layout, hold: what => what ? face.carry(what) : face.carrying !== 'letter' && face.carry(''), shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
 studio.init({send, layout, talk, shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});
 $('say').addEventListener('focus', () => { if (matchMedia('(hover:none)').matches) body.classList.add('typing'); layout(); });
 $('say').addEventListener('blur', () => { body.classList.remove('typing'); layout(); });
-layout(); setTimeout(connect, 900);
+layout(); if (wire.far) wire.open({say: text => say(text, {dim: true}), face: name => face.set(name), mode}).then(connect); else setTimeout(connect, 900);
 })();

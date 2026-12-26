@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="room.css">
+<title>VOX</title>
+</head>
+<body data-eyes="blue">
+<canvas id="room" role="img"></canvas>
+<div id="zzz" aria-hidden="true"><b>z</b><b>z</b><b>z</b></div>
+<p id="say" role="status" aria-live="polite"></p>
+<p id="hint"></p>
+<button id="brush" type="button"></button>
+<div id="tools" role="toolbar"><button class="turn" type="button"></button><button class="pic" type="button"></button><button class="away" type="button"></button></div>
+<section id="deco" aria-labelledby="title">
+<header><h2 id="title"></h2><button id="undo" type="button"></button><button id="ready" type="button"></button></header>
+<div id="kinds" role="tablist"></div>
+<div id="wares"></div>
+<p id="note" role="status"></p>
+<p id="bin"></p>
+</section>
+<script src="house.js"></script>
+<script src="room3d.js"></script>
+<script src="room.js"></script>
+<script src="deco.js"></script>
+</body>
+</html>

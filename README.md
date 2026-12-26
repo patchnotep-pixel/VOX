@@ -15,6 +15,16 @@ Speech recognition, conversation, screen analysis and speech synthesis all run o
 
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
+## New in 6.0
+
+![Vox in the corner of the desktop, Vox's cursor at work, the PC on the phone, and Vox's room](docs/six.webp)
+
+- **Desktop Mode**: Vox moves onto your PC's desktop. It sits in the corner, has a house with a 3D room you can decorate, and snaps its fingers to your music.
+- **Vox at work**: when Vox does something on the PC, it leaves the phone and turns into a cursor there, so you can see every click.
+- **Your PC on your phone**: watch the PC's screen, and control it with your finger.
+- **Photos and files**: send them from the phone, or drop them on Vox.
+- **Alarms, timers and routines**, and a **home screen app** with an address that stays the same.
+
 ## What it can do
 
 | Feature | Example |
@@ -25,6 +35,10 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 | Music and video | "Play some jazz on YouTube", "Turn the volume down" |
 | See and use the screen | "What's on my screen?", "Click the login button" |
 | Files and notes | "Make a shopping note on the desktop with milk and eggs" |
+| Photos and documents | Send a photo and ask "What's in this picture?", or drop a document on Vox and ask for a summary |
+| Alarms and timers | "Wake me up at 7 tomorrow", "Set a 3 minute timer for eggs" |
+| Routines | "When I say study time, set the volume to 20 and open Notes" |
+| The PC's screen on the phone | Tap the PC button to watch it, and control it with your finger |
 | Memory | "Remember that I love ramen" |
 | Build apps | In Code Mode: "A tip calculator", then "Make the buttons pink" |
 | Dress up | A wizard hat and a few stickers, from the `…` menu |
@@ -50,6 +64,43 @@ The message button in the bottom bar opens the conversation in any mode.
 - Ask a question and you get a full written answer. Ask for something on the PC and VOX does it.
 - Answers are laid out with headings, lists, tables and links, and code has a copy button.
 - Tap the model name at the top to switch models or download a new one.
+
+## Desktop Mode
+
+Press **Desktop** in the VOX window, and Vox comes to sit in the corner of your screen. It works on Windows and on GNOME.
+
+- Point at Vox and type, or click it to open the conversation in its own window. It is the same conversation as on the phone.
+- Take Vox by the hand to move it somewhere else, or stroke its head.
+- Drop files on Vox, or paste a picture with Ctrl+V.
+- When music plays on the PC, Vox snaps its fingers to the beat. VOX listens to the sound going to the speakers, not to the microphone, and doesn't save it. You can turn the snapping and its sound off in Settings.
+- After 5 minutes without a word from you, Vox walks to its little house and sleeps. Knock on the door to call it back, or click the window to look into its room. There you can move the furniture and pick the wallpaper, blanket and roof.
+
+## Vox at work on the PC
+
+When you ask for something on the PC, Vox jumps out of the phone and appears on the PC as a cursor. It shows where it points, what it clicks and which keys it presses. If you move the mouse yourself, Vox lets go and waits until you tell it to go on.
+
+## Your PC on your phone
+
+Tap the PC button on the phone to see the PC's screen. It asks for your PIN each time. To control the PC, allow the phone once on the PC itself.
+
+- Tap to click, hold for a right click, hold and move to drag, use two fingers to scroll, and spread them to zoom. The keyboard button types on the PC.
+- While a phone is in control, the PC shows a sign with a button that ends it at once. Control also ends after 3 minutes without a touch, and when the phone is locked.
+
+## Photos and files
+
+Tap the clip in the conversation. You can give Vox up to 10 photos or files at a time and ask about them, have them saved in a folder, or have a summary written. Vox reads text files, Word, Excel, PowerPoint and Hangul (`.hwpx`) documents and, on Linux, PDFs. On Windows it can save and open PDFs, but not read them yet.
+
+## Alarms, timers and routines
+
+Ask in your own words, or open `…` → **Alarms**. When it's time, Vox rings on the PC and on the phone. Besides an ordinary alarm there are timers, reminders that repeat, and jobs for later, such as "turn off the PC at 11 pm". VOX has to be on: an alarm doesn't ring while the PC is off.
+
+## The home screen app
+
+Open `···` → **Home screen app** in the VOX window and scan the code with your iPhone. Then add the page to your home screen.
+
+- The app finds your PC even after its address has changed, so you no longer scan a new code each time.
+- It can send a notification when an alarm rings, a job is done or Vox has a question, also while the phone is locked.
+- It is off until you turn it on. Your PC then leaves its address on heyvox.pages.dev, locked with a key that is only in the code you scan. Notifications travel through Apple's or Google's servers, encrypted. What you say to Vox doesn't pass through the site.
 
 ## Dress up
 
@@ -128,12 +179,12 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-5.2.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-6.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_5.2.0_amd64.deb
+sudo apt install ./vox_6.0.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -169,7 +220,7 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - You choose the PIN (6 to 8 digits), and it stays the same until you change it. VOX doesn't open to the internet before you have chosen one. Only a scrambled copy is stored, so VOX can't show it to you later. If you forget it, set a new one in the VOX window.
 - A fixed PIN gives strangers more time to guess than one that changes at every start. That is why it needs at least 6 digits, and why common ones such as 123456 or 121212 are refused. A shorter PIN from an older version keeps working, but change it soon.
 - Five wrong attempts lock login for 1 minute, then 5 minutes, and up to 24 hours. Restarting VOX doesn't reset this. Phones that have signed in before are counted separately, so strangers can't lock you out.
-- Nobody can control the PC without logging in.
+- Nobody can control the PC without logging in. Seeing the screen or taking control from the phone asks for the PIN again, and a phone may take control only after someone at the PC has allowed it.
 - Someone who opens many connections can't keep you out. VOX limits them and always keeps the place of a phone that has signed in.
 - When you turn VOX off, it also closes the ports it opened on your router.
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
@@ -187,6 +238,8 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - Voice recordings are not saved.
 - Apps from Code Mode, and what you enter in them, stay in `~/VOX Apps` on your PC.
 - Conversations and memories are stored only on your PC, in `memory.db` in the VOX folder (`~/.local/share/vox` on Linux, `%LOCALAPPDATA%\VOX` on Windows). To delete them, say "erase your memory" or use **Settings** → **Memory**. Settings are in `settings.json` in the same folder.
+- Photos and files you send are kept on your PC only while the conversation needs them. Saving one in a folder is up to you.
+- If you use the home screen app, your PC's locked address is kept on heyvox.pages.dev. The site can't read it, and turning the app off deletes it.
 - If you use the mailbox, your friends list and letters on their way are kept by the post office on heyvox.pages.dev. The letters are locked. See the [privacy page](https://heyvox.pages.dev/privacy).
 - VOX connects to the internet only to install itself, download models, get certificates, check that it can be reached from outside, connect through Cloudflare if you choose that, look for new versions and letters from the VOX team (you can turn both off), deliver letters if you use the mailbox, and do things you ask for, such as a web search or YouTube.
 - Programs that VOX opens for you, such as Claude Code, talk to their own servers.
@@ -244,6 +297,15 @@ vox/
   mail.py         The mailbox: friends, locked letters
   errands.py      What the phone can ask the mailbox to do
   update.py       New versions: finds, checks and installs them
+  widget.py       Desktop Mode on Linux: the corner, the house, the chat window
+  corner.py       Desktop Mode on Windows
+  nook.py         Where Vox and its house are and how they move, shared by both
+  trip.py, pointer.py, glass.py   Vox as a cursor on the PC
+  music.py        Finds the beat of the music
+  view.py, helm.py                The PC's screen on the phone, and control from it
+  parcel.py, papers.py, unpack.py Photos and files
+  alarm.py, rings.py, when.py     Alarms, timers and routines
+  tower.py        The home screen app and its notifications
   signed.py       Checks the signature of an update
   en.py, ko.py    Prompts, word patterns and replies in each language
   lang.py         Current language
@@ -269,6 +331,7 @@ The VOX window shows the reason and how to fix it. Common cases:
 
 ## Known limits
 
+- Desktop Mode, the cursor and phone control were tested on test PCs and in test browsers. The home screen app and its notifications have not been tried on a real iPhone yet.
 - While the PC screen is locked, you can talk to VOX but it can't control the PC.
 - On Windows, VOX can't click or type in programs that run as administrator.
 - With 8 GB of graphics memory, switching models takes about 10 to 30 seconds.
@@ -288,6 +351,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_5.2.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-5.2.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_6.0.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-6.0.0.exe, built on Linux with NSIS and Zig
 ```

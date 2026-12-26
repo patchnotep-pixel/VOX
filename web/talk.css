@@ -1,0 +1,18 @@
+/* PC의 대화 창. 폰의 메시지 창(style.css)과 같은 모양에서 마우스로 쓰기 좋게만 바꾼다. */
+body{height:var(--h,100vh);padding-bottom:16px;cursor:default}
+[data-chat][data-mode]:not([data-empty]) #space{flex:0 0 132px;margin:0}
+#panel{padding:0 16px}
+#thread{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+#ideas{flex-wrap:wrap;justify-content:center;padding-bottom:16px}
+:is(#model,#fresh):hover,#ideas button:hover{background:rgba(var(--p),.3)}
+#thread .copy:hover{color:#fff}
+[data-mode=ask] #ask{pointer-events:auto}
+#ask button:hover{filter:brightness(1.2)}
+.sheet{top:20px}
+.sheet header{cursor:default}
+.sheet .row:is(button):hover,.sheet .group>button:hover{background:var(--fill2)}
+
+#clip:hover{background:var(--fill)}
+.picks button:hover{background:rgba(var(--p),.3)}
+.chip .off:hover svg{background:#fff}
+body.offered #compose{box-shadow:inset 0 0 0 2px var(--soft)!important;background:rgba(var(--p),.3)!important}

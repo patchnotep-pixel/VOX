@@ -5,9 +5,11 @@
 """
 import os
 import re
+import select
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -34,6 +36,10 @@ KEYS.update({f'f{i}': 58 + i for i in range(1, 11)} | {'f11': 87, 'f12': 88})
 KEYS.update({c: 2 + i for i, c in enumerate('1234567890')})
 for _row, _start in (('qwertyuiop', 16), ('asdfghjkl', 30), ('zxcvbnm', 44)):
     KEYS.update({c: _start + i for i, c in enumerate(_row)})
+TEXT = ('text/plain;charset=utf-8', 'text/plain', 'UTF8_STRING')
+KEEP = (*TEXT, 'text/html', 'image/png', 'text/uri-list', 'x-special/gnome-copied-files')       # 챙겨 뒀다가 돌려놓는 것들
+STROKES = {c: (c, False) for c in KEYS if len(c) == 1} | {c.upper(): (c, True) for c in 'abcdefghijklmnopqrstuvwxyz'} | {' ': ('space', False), '\t': ('tab', False)}
+STROKES.update({a: (b, True) for a, b in zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./")})
 # 부르는 이름 → .desktop 파일 이름에 들어 있는 낱말
 APP_ALIAS = {'파이어폭스': 'firefox', '파폭': 'firefox', '크롬': 'chrome', '크로미움': 'chromium', '계산기': 'calculator',
              '메모장': 'texteditor', '텍스트편집기': 'texteditor', '편집기': 'texteditor', '에디터': 'texteditor',
@@ -100,10 +106,12 @@ class Screen(Sight):
         self.session = self.stream = self.node = None
         self.size = (0, 0)
         self.offset = (0, 0)
-        self.clip = ''
+        self.goods, self.asked = {}, 0       # 지금 붙여넣으면 나갈 것(종류 → 내용), 누가 가져간 횟수
+        self.theirs, self.kept, self.loan = None, {}, False      # 다른 앱이 복사해 둔 것의 종류들, 글자를 치기 전에 챙겨 둔 원래 것, 지금은 친 글자가 올라가 있는지
         self.pasted = threading.Event()
         self.subs = []
         self.used = 0
+        self.live, self.seen = None, 0       # 폰에 보여 주려고 이어서 찍는 중인 것, 잠겼는지 마지막으로 본 때
         GLib.timeout_add_seconds(15, self._idle)
 
     def call(self, name, path, iface, method, args=None, timeout=5000):
@@ -143,6 +151,7 @@ class Screen(Sight):
                 sub = self.bus.signal_subscribe
                 self.subs = [sub(SC, SC + '.Stream', 'PipeWireStreamAdded', stream, None, 0, added),
                              sub(RD, RD + '.Session', 'Closed', session, None, 0, lambda *a: self._gone()),
+                             sub(RD, RD + '.Session', 'SelectionOwnerChanged', session, None, 0, self._owner),
                              sub(RD, RD + '.Session', 'SelectionTransfer', session, None, 0, self._transfer)]
                 self.call(RD, session, RD + '.Session', 'Start')
                 if not got.wait(4):
@@ -160,6 +169,7 @@ class Screen(Sight):
         for s in self.subs:
             self.bus.signal_unsubscribe(s)
         self.subs, self.session, self.stream, self.node = [], None, None, None
+        self.theirs, self.loan = None, False
 
     def close(self):
         with self.lock:
@@ -170,8 +180,18 @@ class Screen(Sight):
                     pass
                 self._gone()
 
+    @staticmethod
+    def known(key):
+        return key in KEYS
+
+    def awake(self):
+        if self.session:
+            self.used = time.monotonic()      # 화면을 찍는 동안에도 손은 기다리지 않는다
+        else:
+            self.open()
+
     def rd(self, method, args=None):
-        self.open()
+        self.awake()
         try:
             return self.call(RD, self.session, RD + '.Session', method, args)
         except GLib.Error as e:
@@ -186,8 +206,8 @@ class Screen(Sight):
             _, fds = self.bus.call_with_unix_fd_list_sync(RD, self.session, RD + '.Session', 'SelectionWrite',
                                                           V('(u)', (serial,)), None, 0, 3000, None, None)
             with os.fdopen(fds.get(0), 'wb') as f:
-                f.write(self.clip.encode())
-            ok = True
+                f.write(self.goods.get(mime, b''))
+            ok, self.asked = True, self.asked + 1
         except (GLib.Error, OSError):
             pass
         try:
@@ -196,6 +216,11 @@ class Screen(Sight):
             pass
         if ok:
             self.pasted.set()
+
+    def poke(self, code, down):
+        """대답을 기다리지 않고 보낸다. 순서는 지켜진다. 누르고 떼는 사이에 데스크톱이 잠깐 멈추면, 누른 채로 있는 줄 알고 글자가 여러 번 들어가서다."""
+        self.awake()
+        self.bus.call(RD, self.session, RD + '.Session', 'NotifyKeyboardKeycode', V('(ub)', (code, down)), None, 0, 5000, None, None)
 
     def keys(self, combo):
         codes = []
@@ -206,25 +231,114 @@ class Screen(Sight):
             codes.append(KEYS[part])
         with self.lock:
             for code in codes:
-                self.rd('NotifyKeyboardKeycode', V('(ub)', (code, True)))
+                self.poke(code, True)
                 time.sleep(.012)
-            for code in reversed(codes):
-                self.rd('NotifyKeyboardKeycode', V('(ub)', (code, False)))
+            for code in reversed(codes[1:]):
+                self.poke(code, False)
+            self.rd('NotifyKeyboardKeycode', V('(ub)', (codes[0], False)))
         time.sleep(.06)
 
     def paste(self, text, terminal=False):
         """한/영 상태와 상관없이 정확히 들어가도록 붙여넣기로 입력한다."""
         with self.lock:
             self.open()
-            self.clip = text
-            self.pasted.clear()
-            self.rd('SetSelection', V('(a{sv})', ({'mime-types': V('as', ['text/plain;charset=utf-8', 'text/plain',
-                                                                         'UTF8_STRING'])},)))
+            self.offer(dict.fromkeys(TEXT, text.encode()))
             time.sleep(.08)
+            self.pasted.clear()                # 클립보드를 지켜보는 쪽이 먼저 읽어 간 것은 세지 않는다
             self.keys('ctrl+shift+v' if terminal else 'ctrl+v')
             if not self.pasted.wait(1.5):
                 raise ToolError(L('It looks like no text box is selected. Click one first.', '글자를 받을 입력창이 선택돼 있지 않은 것 같아. 먼저 입력창을 눌러 줘.'))
             time.sleep(.15)
+
+    def offer(self, goods):
+        self.goods = goods
+        self.rd('SetSelection', V('(a{sv})', ({'mime-types': V('as', list(goods))},)))
+
+    def _owner(self, *a):
+        what = a[5].unpack()[0]
+        if not what.get('session-is-owner'):
+            kinds = what.get('mime-types', ())
+            self.theirs = [x for k in kinds for x in (k if isinstance(k, (list, tuple)) else [k])]
+        else:
+            self.theirs = None
+
+    # ---------------------------------------------------- 폰으로 조종할 때. 바로바로 움직이고, 확인하느라 기다리지 않는다
+    def wake(self):
+        """첫 손짓이 사라지지 않게 가상 마우스와 키보드를 미리 꽂아 둔다."""
+        self.awake()
+        self.move(0, 0)
+        self.tap('shift')
+
+    def at(self, x, y):
+        self.awake()
+        self.rd('NotifyPointerMotionAbsolute', V('(sdd)', (self.stream, float(x), float(y))))
+
+    def press(self, which, down):
+        self.rd('NotifyPointerButton', V('(ib)', ({'left': 0x110, 'right': 0x111, 'middle': 0x112}[which], down)))
+
+    def roll(self, dx, dy, end=False):
+        """화면의 점만큼 부드럽게 굴린다. 앱들이 터치패드로 알고 세 배쯤 더 굴려서, 그만큼 덜 보낸다. 그래야 내용이 손가락을 따라온다."""
+        self.rd('NotifyPointerAxis', V('(ddu)', (dx / 3, dy / 3, 1 if end else 0)))
+
+    def tap(self, name, times=1, *also):
+        codes = [KEYS[k] for k in (*also, name)]
+        for _ in range(times):
+            for code in codes:
+                self.poke(code, True)
+            for code in codes[:0:-1]:
+                self.poke(code, False)
+            self.rd('NotifyKeyboardKeycode', V('(ub)', (codes[0], False)))
+            time.sleep(.004)
+
+    def write(self, text, terminal=False):
+        """폰에서 치는 글자. paste()처럼 붙여넣지만 빠르고, 원래 복사해 둔 것은 챙겨 뒀다가 give_back()이 돌려놓는다."""
+        with self.lock:
+            self.awake()
+            if self.theirs is not None:
+                self.kept, self.theirs = self._read(self.theirs), None
+            self.loan, before = True, self.asked
+            self.offer(dict.fromkeys(TEXT, text.encode()))
+            for _ in range(12):                 # 데스크톱이 제 몫을 읽어 가는 것부터 기다린다. 그래야 앱이 읽었는지 알 수 있다
+                if self.asked > before:
+                    break
+                time.sleep(.005)
+            self.pasted.clear()
+            self.tap('v', 1, *(('ctrl', 'shift') if terminal else ('ctrl',)))
+            if self.pasted.wait(.6):
+                time.sleep(.045)
+            elif all(c in STROKES for c in text):          # 입력창이 아니다. 단축키처럼 그대로 누른다
+                for c in text:
+                    key, shift = STROKES[c]
+                    self.tap(key, 1, *(('shift',) if shift else ()))
+            else:
+                raise ToolError(L('No text box is selected. Tap one first.', '글자를 받을 칸이 없어. 입력창을 먼저 눌러 줘.'))
+
+    def _read(self, kinds):
+        """다른 앱이 복사해 둔 것. 앱이 대답을 안 하거나 너무 크면 거기까지만."""
+        out, end = {}, time.monotonic() + .7
+        for kind in [k for k in KEEP if k in kinds]:
+            try:
+                _, fds = self.bus.call_with_unix_fd_list_sync(RD, self.session, RD + '.Session', 'SelectionRead', V('(s)', (kind,)), None, 0, 700, None, None)
+                fd, data = fds.get(0), b''
+                try:
+                    os.set_blocking(fd, False)
+                    while len(data) <= 24_000_000 and select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
+                        if not (part := os.read(fd, 262144)):
+                            out[kind] = data
+                            break
+                        data += part
+                finally:
+                    os.close(fd)
+            except (GLib.Error, OSError):
+                pass
+        return out
+
+    def give_back(self):
+        """치던 글자를 클립보드에 남기지 않는다. 원래 있던 것을 돌려놓고, 없었으면 비워 둔다."""
+        with self.lock:
+            loan, self.loan = self.loan, False
+            if loan and self.session and self.theirs is None:
+                self.offer(self.kept or dict.fromkeys(TEXT, b''))
 
     # ---------------------------------------------------- 마우스
     def point(self, x, y):
@@ -273,6 +387,45 @@ class Screen(Sight):
                 pipe.set_state(Gst.State.NULL)
             self.size = (w, h)
             return Image.frombytes('RGB', (w, h), data, 'raw', 'RGB', len(data) // h)
+
+
+    def grab(self, wide, wait=.4):
+        """한 장씩 새로 여는 shot()과 달리 이어서 찍는다. 화면이 바뀔 때만 새 장면이 온다."""
+        now = time.monotonic()
+        if now - self.seen > 1:
+            self.seen = now
+            if self.locked():
+                self.seen = 0                # 풀릴 때까지는 매번 다시 본다
+                self.ungrab()
+                raise ToolError(L('The PC is locked.', 'PC가 잠겨 있어.'))
+        self.open()
+        w, h = self.size
+        key = (self.node, min(wide, w) or wide)
+        if self.live and self.live[0] != key:
+            self.ungrab()
+        if not self.live:
+            size = f',width={key[1]},height={round(h * key[1] / w / 2) * 2}' if w and h else ''
+            pipe = Gst.parse_launch(f'pipewiresrc path={self.node} always-copy=true keepalive-time=400 ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! videoscale ! '
+                                    f'video/x-raw,format=RGB{size},pixel-aspect-ratio=1/1 ! appsink name=out max-buffers=1 drop=true sync=false')
+            pipe.set_state(Gst.State.PLAYING)
+            self.live = key, pipe, pipe.get_by_name('out')
+        _, pipe, sink = self.live
+        sample = sink.emit('try-pull-sample', int(wait * Gst.SECOND))
+        if not sample:
+            if pipe.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS):
+                self.ungrab()
+            return None
+        info = sample.get_caps().get_structure(0)
+        w, h = info.get_value('width'), info.get_value('height')
+        ok, m = sample.get_buffer().map(Gst.MapFlags.READ)
+        data = bytes(m.data)
+        sample.get_buffer().unmap(m)
+        return Image.frombytes('RGB', (w, h), data, 'raw', 'RGB', len(data) // h)
+
+    def ungrab(self):
+        live, self.live = self.live, None
+        if live:
+            live[1].set_state(Gst.State.NULL)
 
 
 # ================================================================ 창 정보(접근성 버스, 읽기 전용)
@@ -432,7 +585,7 @@ class Desktop(desktop.Desktop):
     @staticmethod
     def launch(app, uris=()):
         """VOX와 분리해서 실행한다. VOX를 꺼도 켜 둔 앱은 그대로 남는다."""
-        how = ['gio', 'launch', app.get_filename(), *uris] if not isinstance(app, Program) else ['xdg-open', app.open] if '://' in app.open else [app.open]
+        how = [sys.executable, '-I', '-B', str(Path(__file__).with_name('opener.py')), app.get_filename(), *uris] if not isinstance(app, Program) else ['xdg-open', app.open] if '://' in app.open else [app.open]
         proc = subprocess.Popen(how, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True, env=Desktop.clean_env(), cwd=Path.home())
         try:
@@ -441,13 +594,28 @@ class Desktop(desktop.Desktop):
         except subprocess.TimeoutExpired:
             pass
 
+    @staticmethod
+    def owns(app, window):
+        """이 창이 이 앱의 것인지. 접근성 정보에 나오는 이름으로 본다."""
+        ident = flat((app.get_id() or '').removesuffix('.desktop'))
+        return bool(window and ident and (flat(window[0]) in ident or ident.split('.')[-1] in flat(window[0])))
+
+    def forward(self, app, before):
+        """방금 연 것이 앞으로 나왔는지 본다. 이미 떠 있던 앱 중에는 파일만 열고 뒤에 그대로 있는 것이 있다."""
+        end = time.monotonic() + 1.6
+        while time.monotonic() < end:
+            time.sleep(.2)
+            now = self.windows.active()
+            if now != before or self.owns(app, now):
+                return
+        if any(self.owns(app, w) for w in self.windows.list()):
+            self.focus(app)
+
     def focus(self, app):
         """이미 떠 있는 창을 앞으로. GNOME은 외부 앱의 창 활성화를 막아서, 사람처럼 검색해서 전환한다."""
         if isinstance(app, Program):            # 검색해도 안 나온다
             return
-        now = self.windows.active()
-        ident = flat((app.get_id() or '').removesuffix('.desktop'))
-        if now and (flat(now[0]) in ident or ident.split('.')[-1] in flat(now[0])):
+        if self.owns(app, self.windows.active()):
             return
         self.screen.keys('super')
         time.sleep(.55)
@@ -507,7 +675,9 @@ class Desktop(desktop.Desktop):
         app = Gio.File.new_for_path(str(p)).query_default_handler(None) if p.exists() else None
         if not app:
             raise ToolError(L('There\'s no app that can open this file.', '이 파일을 열 앱이 없어.'))
+        before = self.windows.active()
         self.launch(app, [p.as_uri()])
+        self.forward(app, before)
         return app.get_display_name()
 
     def bin(self, p):
@@ -532,6 +702,11 @@ class Desktop(desktop.Desktop):
             raise ToolError(L('I couldn\'t change the sound.', '소리 장치를 조절하지 못했어.')) from e
         level = round(float(re.search(r'[\d.]+', now)[0]) * 100)
         return L('the sound is off', '소리를 껐음') if 'MUTED' in now else L(f'the volume is {level}% now', f'소리 크기 지금 {level}%')
+
+    def level(self):
+        """(소리 크기, 꺼 두었는지)"""
+        now = run(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@']).decode()
+        return round(float(re.search(r'[\d.]+', now)[0]) * 100), 'MUTED' in now
 
     def _player(self, name, method):
         self.screen.bus.call_sync(name, '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player', method, None, None, 0, 2000, None)

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import quote_plus, unquote, urlsplit
 from urllib.request import Request, urlopen
 
-from PIL import ImageChops
+from PIL import Image, ImageChops
 
 from . import find, lang
 from .find import flat
@@ -28,7 +28,11 @@ def this_pc(protect=()):
         from .windows import Desktop as Here
     else:
         from .linux import Desktop as Here
-    return Here(protect)
+    from .trip import Shown, Trip
+    pc = Here(protect)
+    pc.trip = Trip(pc.screen)
+    pc.screen = Shown(pc.screen, pc.trip)
+    return pc
 
 
 class ToolError(Exception):
@@ -114,6 +118,15 @@ class Sight:
     def close(self):
         pass
 
+    def grab(self, wide, wait=.4):
+        """폰에 보여 줄 장면 하나. 폭은 wide를 넘지 않는다. wait초 안에 바뀐 게 없으면 None."""
+        time.sleep(.1)
+        image = self.shot()
+        return image if image.width <= wide else image.resize((wide, round(image.height * wide / image.width / 2) * 2), Image.BILINEAR)
+
+    def ungrab(self):
+        pass
+
     def settle(self, limit=6.0):
         """페이지나 창이 다 그려질 때까지 기다렸다가 화면을 돌려준다."""
         end = time.monotonic() + limit
@@ -195,11 +208,15 @@ class Desktop:
                 time.sleep(.3)
             if not broken:
                 time.sleep(1.2)
+                self.appeared(app)
                 return L(f'{title} opened', f'{title} 켜짐')
             app = self.dig(name) if again else None
             if not app:
                 break
         raise ToolError(L(f'The shortcut for {title} points to a file that\'s gone. It probably needs to be installed again.', f'{title} 바로가기는 있는데 진짜 파일이 없어졌어. 다시 설치해야 할 것 같아.'))
+
+    def appeared(self, app):
+        """방금 켠 앱의 창이 떴다. 뒤에 숨어 있으면 앞으로 가져온다."""
 
     def close_app(self, name):
         app = self.match_app(name)
@@ -444,6 +461,30 @@ class Desktop:
             raise ToolError(L(f'{self.show(p)} already exists, so I didn\'t overwrite it.', f'{self.show(p)}이(가) 이미 있어서 덮어쓰지 않았어.')) from None
         self.last = p, time.monotonic()
         return L(f'Created {self.show(p)}', f'{self.show(p)} 만들었음')
+
+    def keep(self, what, folder, name):
+        """받은 파일(Path)이나 새로 쓴 글을 폴더에 넣는다. 같은 이름이 있으면 덮어쓰지 않고 번호를 붙인다."""
+        base = self.path(folder, must=False)
+        if base.exists() and not base.is_dir():
+            raise ToolError(L(f'{self.show(base)} is a file, not a folder.', f'{self.show(base)}은(는) 폴더가 아니라 파일이야.'))
+        base.mkdir(parents=True, exist_ok=True)
+        name = name.lstrip('.') or L('file', '파일')
+        stem, end = Path(name).stem, Path(name).suffix
+        for n in range(1, 1000):
+            p = base / (name if n == 1 else f'{stem} ({n}){end}')
+            if p.exists() or p.is_symlink():
+                continue
+            if isinstance(what, str):
+                with p.open('x', encoding='utf-8') as f:
+                    f.write(what.rstrip() + '\n')
+            elif what.is_dir():
+                shutil.copytree(what, p, symlinks=True)
+            else:
+                shutil.copyfile(what, p)                         # 내용만. 실행할 수 있다는 표시는 따라오지 않는다
+            p.chmod(0o755 if p.is_dir() else 0o644)
+            self.last = p, time.monotonic()
+            return p
+        raise ToolError(L('There are too many files with that name already.', '같은 이름이 너무 많아.'))
 
     def _target(self, src, target):
         d = self.path(target, must=False)

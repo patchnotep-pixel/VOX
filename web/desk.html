@@ -33,25 +33,30 @@
   <nav id="dock">
     <button id="toqr" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M13.7 13.700h2.600v2.600M20 13.700v.01M20 17v3h-3M13.7 19.900v.01"/></svg><span></span></button>
     <button id="topin" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="3"/><path d="M8.2 10.500V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg><span></span></button>
+    <button id="todesk" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M5.200 6.300 8.100 18.600a1.900 1.900 0 0 0 3.450.6l2.050-3.100a2 2 0 0 1 1.100-.8l3.600-1.100a1.900 1.900 0 0 0 .35-3.450L7.900 4.200A1.900 1.900 0 0 0 5.200 6.300Z"/><path d="M9.300 9.400v1.500M12.300 9.400v1.500"/></svg><span></span></button>
     <button id="more" type="button" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="dot" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
   </nav>
 </section>
-<figure id="qr" aria-hidden="true"><canvas></canvas><figcaption></figcaption></figure>
+<figure id="qr" aria-hidden="true"><canvas></canvas><figcaption></figcaption><p id="code"></p></figure>
 <div id="menu" class="pane" role="menu" aria-hidden="true">
   <div id="tongue" role="radiogroup"><button type="button" role="radio" data-lang="en">English</button><button type="button" role="radio" data-lang="ko">한국어</button></div>
   <div id="ways" role="radiogroup">
     <div><button type="button" role="radio" data-way="ip"><span></span><i></i></button><button type="button" class="tag" data-tip="ip" aria-describedby="tip"></button></div>
     <div><button type="button" role="radio" data-way="cloud"><span></span><i></i></button><button type="button" class="tag" data-tip="cloud" aria-describedby="tip"></button></div>
   </div>
+  <div id="appway"><button id="app" type="button" role="menuitemcheckbox"><span></span><i></i></button><button type="button" class="tag" data-tip="app" aria-describedby="tip"></button></div>
   <button id="login" type="button" role="menuitemcheckbox"><span></span><i></i></button>
   <button id="keep" type="button" role="menuitemcheckbox"><span></span><i></i></button>
   <button id="check" type="button" role="menuitemcheckbox"><span></span><i></i></button>
   <button id="look" type="button" role="menuitem"><span></span></button>
+  <button id="undrive" type="button" role="menuitem" hidden><span></span></button>
   <button id="log" type="button" role="menuitem"><span></span></button>
   <button id="quit" type="button" role="menuitem"><span></span></button>
   <small id="ver"></small>
 </div>
 <div id="tip" role="tooltip"></div>
+<div id="helm" role="status" hidden><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.600"/><path d="M11 17.800h2"/></svg><span></span><button type="button"></button></div>
+<section id="ring" role="alertdialog" aria-modal="true" aria-labelledby="ringline" aria-hidden="true"><p id="ringtime"></p><p id="ringline"></p><div><button id="ringlater" type="button"></button><button id="ringoff" type="button"></button></div></section>
 <script src="wear.js"></script>
 <script src="face.js"></script>
 <script src="desk.js"></script>

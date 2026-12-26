@@ -11,6 +11,7 @@ body{padding:0 0 26px;cursor:default}
 /* 주소가 이 창의 주인공이다 */
 #addr{order:0;display:none;align-items:center;gap:14px;padding:4px 18px;margin:0 -18px;border-radius:22px;font-size:clamp(30px,6.4vw,54px);line-height:1.15;font-weight:620;letter-spacing:-.035em;font-variant-numeric:tabular-nums;transition:background .2s,transform .3s var(--spring)}
 [data-step=open] #addr.far{font-size:clamp(14px,2.5vw,22px);font-weight:550;letter-spacing:-.015em;gap:10px;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+[data-step=open] #addr.app{font-size:clamp(24px,4.3vw,40px)}
 #addr svg{width:26px;height:26px;color:var(--dim);transition:color .2s}
 #addr .done{display:none}
 #addr:hover svg{color:var(--soft)}
@@ -76,12 +77,14 @@ body[data-pin] :is(#addr,#why,#load,#note,#acts,#dock){display:none}
 #dock svg{width:22px;height:22px}
 #dock #more{padding:0 12px}
 body:not([data-step=open]) #toqr{display:none}
-[data-step=busy] #topin{display:none}
+[data-step=busy] :is(#topin,#todesk),#todesk[hidden]{display:none}
 
 /* QR은 흰 바탕이라야 폰이 읽는다 */
 #qr{position:fixed;z-index:4;right:6vw;top:50%;margin:0;display:grid;justify-items:center;gap:12px;opacity:0;visibility:hidden;transform:translateY(-58%) scale(.7);transition:transform .22s ease-in,opacity .16s,visibility 0s .22s}
 #qr canvas{width:min(250px,34vw,46vh);background:#fff;border-radius:24px;image-rendering:pixelated}
 #qr figcaption{font-size:15px;color:var(--dim)}
+#code{margin:0;font:600 15px/1 ui-monospace,monospace;letter-spacing:.06em;color:var(--mute);user-select:text}
+#code:empty{display:none}
 [data-qr] #qr{visibility:visible;opacity:1;transform:translateY(-58%);transition:transform .5s var(--spring),opacity .16s,visibility 0s}
 
 @media (min-width:641px){[data-qr] #foot{width:calc(100% - min(250px,34vw,46vh) - 9vw)}}
@@ -89,7 +92,7 @@ body:not([data-step=open]) #toqr{display:none}
 
 /* 메뉴 */
 body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
-#menu{left:50%;margin-left:-167px;bottom:92px;width:334px;transform-origin:62% 100%}
+#menu{left:50%;margin-left:-167px;bottom:92px;width:334px;max-height:calc(100vh - 104px);overflow-y:auto;scrollbar-width:none;transform-origin:62% 100%}
 #menu button{justify-content:space-between;font-size:16px;height:50px}
 #menu button:hover{background:var(--fill2)}
 #menu button i{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.17);position:relative;flex:none;transition:background .22s}
@@ -111,10 +114,14 @@ body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
 #menu #ways i{width:20px;height:20px;border-radius:10px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3);transition:box-shadow .3s var(--spring)}
 #menu #ways i::after{display:none}
 #menu #ways [aria-checked=true] i{background:#fff;box-shadow:inset 0 0 0 6px var(--ac)}
-#menu .tag{position:absolute;right:44px;top:10px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:600;cursor:help;background:rgba(56,150,255,.2);color:#8cc4ff}
+#menu .tag{position:absolute;right:44px;top:50%;margin-top:-13px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:600;cursor:help;background:rgba(56,150,255,.2);color:#8cc4ff}
+#appway{position:relative}
+#appway #app{width:100%}
+#menu #appway .tag{right:70px}
 #menu .tag:hover,#menu .tag:focus-visible{background:rgba(56,150,255,.34)}
 #menu .tag[data-tip=ip]{background:rgba(255,176,56,.17);color:#ffc266}
 #menu .tag[data-tip=ip]:hover,#menu .tag[data-tip=ip]:focus-visible{background:rgba(255,176,56,.3)}
+@media (max-height:760px){#menu button:not(.tag){height:44px}#menu #ways [role=radio]{height:42px}}
 #tip{position:fixed;z-index:30;left:0;top:0;width:252px;padding:14px 16px;border-radius:20px;background:#232936;color:#fff;font-size:14.5px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 10px 34px rgba(0,0,0,.5);opacity:0;visibility:hidden;pointer-events:none;transform:scale(.86);transition:transform .16s ease-in,opacity .13s,visibility 0s .16s}
 #tip.open{opacity:1;visibility:visible;transform:none;transition:transform .42s var(--spring),opacity .13s,visibility 0s}
 #ver{text-align:center;color:var(--mute);font-size:13px;padding:5px 0 4px}
@@ -134,3 +141,8 @@ body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
 }
 #line small{display:block;margin-top:8px;font-size:16px;font-weight:400;letter-spacing:-.005em;color:var(--dim)}
 textarea.off{position:fixed;left:-99px;width:9px;opacity:0}
+#helm{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;height:46px;padding:0 6px 0 14px;border-radius:23px;background:var(--fill2);font-size:16px;font-weight:600;white-space:nowrap}
+#helm[hidden]{display:none}
+#helm svg{width:20px;height:20px}
+#helm button{height:34px;padding:0 16px;margin-left:5px;border-radius:17px;font-size:15.500px;font-weight:650;background:var(--ac);color:var(--on)}
+[data-ring] :is(#foot,#qr,#tip){opacity:0!important;pointer-events:none!important}

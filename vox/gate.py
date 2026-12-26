@@ -76,23 +76,70 @@ class Gate:
         self.file = home / 'devices.json'
         data = _load(self.file)
         self.known = [x for x in data.get('known', []) if isinstance(x, str)][-30:]
+        self.drivers = [x for x in data.get('drivers', []) if isinstance(x, str)][-10:]      # PC 앞에서 조종해도 된다고 허락받은 기기
         self.fails, self.until = {True: 0, False: int(data.get('fails', 0))}, {True: 0, False: float(data.get('until', 0))}
         self.sessions = {}
+        self.looks = {}                  # PC 화면을 봐도 되는 로그인 표와 그 기한
+        self.proved = '', 0              # 마지막으로 PIN을 다시 누른 로그인 표와 그때
         self.one = threading.Lock()      # 한꺼번에 여러 개를 던져도 하나씩 센다
 
     def _keep(self):
-        _save(self.file, {'known': self.known[-30:], 'fails': self.fails[False], 'until': self.until[False]})
+        _save(self.file, {'known': self.known[-30:], 'drivers': self.drivers[-10:], 'fails': self.fails[False], 'until': self.until[False]})
 
     @staticmethod
     def mark(device):
         return hashlib.sha256((device or '').encode()).hexdigest()
 
     def login(self, pin, device=''):
+        """맞으면 (로그인 표, 기기 표)."""
         with self.one:
-            return self._login(pin, device)
+            mine = self._check(pin, device)
+            if not mine:
+                device = secrets.token_urlsafe(32)
+                self.known.append(self.mark(device))
+            self._keep()
+            token = secrets.token_urlsafe(32)
+            self.sessions[token] = time.monotonic() + self.set['stay'] * 3600
+            return token, device
 
-    def _login(self, pin, device):
-        """맞으면 (로그인 표, 기기 표). 틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다."""
+    LOOK = 3600                          # 마지막으로 본 뒤 이만큼(초) 지나면 PIN을 다시 묻는다
+
+    def look(self, pin, device, token):
+        """이미 로그인한 기기가 PC 화면까지 보려 할 때. 틀린 횟수는 로그인과 같이 센다."""
+        with self.one:
+            self._check(pin, device)
+            self._keep()
+            self.looks = {k: v for k, v in self.looks.items() if k in self.sessions}
+            self.looks[token] = time.monotonic() + self.LOOK
+            self.proved = token, time.monotonic()
+
+    def fresh(self, token):
+        """방금 PIN을 누르고 화면을 연 것이면 조종하려고 또 묻지는 않는다. 한 번만 봐준다."""
+        (mine, at), self.proved = self.proved, ('', 0)
+        return self.valid(token) and token == mine and time.monotonic() - at < 60
+
+    def looking(self, token, renew=False):
+        ok = self.valid(token) and self.looks.get(token, 0) > time.monotonic()
+        if ok and renew:
+            self.looks[token] = time.monotonic() + self.LOOK
+        return ok
+
+    # 폰으로 PC를 조종해도 되는 기기. PIN을 아는 것만으로는 안 되고, PC 앞에서 한 번 허락받아야 한다
+    def driver(self, device):
+        return self.mark(device) in self.drivers
+
+    def let(self, device):
+        with self.one:
+            self.drivers = [x for x in self.drivers if x != self.mark(device)] + [self.mark(device)]
+            self._keep()
+
+    def unlet(self):
+        with self.one:
+            self.drivers = []
+            self._keep()
+
+    def _check(self, pin, device):
+        """틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다. 맞으면 전에 로그인한 적이 있는 기기인지를 돌려준다."""
         now, mine = time.time(), self.mark(device) in self.known
         if not self.pin.size:
             raise PermissionError(L('Choose a PIN in the VOX app on the PC first.', '먼저 PC의 VOX 앱에서 PIN을 정해 줘.'))
@@ -114,13 +161,7 @@ class Gate:
                 self._keep()
             raise ValueError(L(f'Wrong PIN. {5 - n % 5} left.', f'PIN이 달라. {5 - n % 5}번 남았어.'))
         self.fails[mine], self.until[mine] = 0, 0
-        if not mine:
-            device = secrets.token_urlsafe(32)
-            self.known.append(self.mark(device))
-        self._keep()
-        token = secrets.token_urlsafe(32)
-        self.sessions[token] = time.monotonic() + self.set['stay'] * 3600
-        return token, device
+        return mine
 
     @staticmethod
     def long(s):
@@ -141,5 +182,6 @@ class Gate:
 
     def forget(self, keep=None):
         self.sessions = {k: v for k, v in self.sessions.items() if k == keep}
-        self.known = []
+        self.looks = {}
+        self.known, self.drivers = [], []
         self._keep()

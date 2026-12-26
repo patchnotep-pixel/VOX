@@ -7,6 +7,7 @@
 """
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import os
@@ -24,6 +25,7 @@ from . import settings as conf
 from .desktop import SITE_HOSTS, SITES, ToolError, address, flat
 from .find import KNOWN
 from .lang import L, clock, here, now_line, words
+from .trip import LEASH, Moved, begin
 from .terminal import HARMLESS, LOOKS, SHELLS
 
 MIND = os.getenv('VOX_MODEL', 'gemma4:e2b')
@@ -76,6 +78,7 @@ def steps_schema(*skip):
             for k, p in TOOLS.items() if k not in skip]}}}}
 
 
+ASKS = {'talk', 'recall', 'look_screen', 'web_search', 'read_file'}      # 무엇을 바꾸지 않고 알아보기만 하는 일. 조금 전에 준 파일을 두고 묻는 말일 수도 있다
 SAY_SCHEMA = {'type': 'object', 'required': ['emotion', 'say'], 'properties': {'emotion': _e(*EMOTIONS), 'say': _s}}
 
 def name_of(program):
@@ -108,16 +111,23 @@ class Brain:
 
     card = None                      # 그래픽카드 자리를 나눠 쓰는 목소리(speech)
 
-    async def look(self, *a, **k):
-        """화면 보는 모델에게 묻는다. 자리가 모자란 그래픽카드에서는 그동안 목소리가 비켜 준다."""
+    @contextlib.asynccontextmanager
+    async def eyes(self):
+        """화면 보는 모델을 쓰는 동안. 자리가 모자란 그래픽카드에서는 그동안 목소리가 비켜 준다."""
         if not self.card or self.mind == EYES:
-            return await self.ask(EYES, *a, **k)
+            yield
+            return
         lend = asyncio.create_task(asyncio.to_thread(self.card.lend))
         try:
             await asyncio.shield(lend)
-            return await self.ask(EYES, *a, **k)
+            yield
         finally:
             lend.add_done_callback(lambda _: self.card.looked())
+
+    async def look(self, *a, **k):
+        """화면 보는 모델에게 묻는다."""
+        async with self.eyes():
+            return await self.ask(EYES, *a, **k)
 
     def close_eyes(self):
         """화면 보는 모델을 그래픽카드에서 내린다. 목소리 쪽에서 부른다."""
@@ -333,6 +343,14 @@ class Brain:
         self.pc.english[key] = [out] if len(out) > 1 else []
 
     async def do(self, step):
+        while True:
+            begin()
+            try:
+                return await self.once(step)
+            except Moved:                       # 사람이 잠깐 PC를 잡았다 놓았다. 달라진 화면을 보고 이 걸음부터 다시
+                pass
+
+    async def once(self, step):
         do, args = step['do'], {k: v for k, v in step.items() if k != 'do'}
         if do == 'look_screen':
             return await self.see(args['question'])
@@ -544,7 +562,7 @@ class Brain:
     # ------------------------------------------------ 부탁 처리
     async def handle(self, text, ui):
         """ui: step(할 일), confirm(질문)→bool, board(목록), mode('task'|'normal'). 돌려주는 값: (감정, 말, 자세한 내용).
-        메시지 창에서 그냥 대화하는 말이면 None."""
+        메시지 창에서 그냥 대화하는 말이면 None, 조금 전에 준 파일 이야기라서 벌써 대답했으면 False."""
         self.confirm, self.asked, rule = ui.confirm, text, words(text)
         self.waiting, self.found, self.back = False, '', False
         if self.paused and rule.RESUME.match(text.strip()):
@@ -560,6 +578,8 @@ class Brain:
             steps = await self.plan(text) if len(text) <= 600 else [{'do': 'talk'}]
             if any(s['do'] == 'write_file' and not s.get('append') for s in steps) and not rule.KEEP.search(text):
                 steps = [{'do': 'talk'}]                         # "긴 이야기 써줘"는 파일이 아니라 답으로
+            if steps and all(s['do'] in ASKS for s in steps) and await ui.handed(text):
+                return False                                     # 조금 전에 준 파일을 두고 묻는 말이었다
             if all(s['do'] == 'recall' for s in steps):          # 전에 한 이야기는 대화 내용에 찾은 것을 보태서 대답한다
                 self.back, self.found = True, '\n'.join(filter(None, [self.past(s['query']) for s in steps]))
                 steps = [{'do': 'talk'}]
@@ -574,6 +594,8 @@ class Brain:
             steps = [{'do': 'terminal_setup'}]
         else:
             steps = steps or await self.plan(text)
+        if steps and all(s['do'] in ASKS for s in steps) and await ui.handed(text):
+            return False
         if steps == [{'do': 'talk'}]:
             emotion, say = await self.talk(text)
             self.memory.add(text, say)
@@ -619,17 +641,22 @@ class Brain:
     def item(name):
         return {'text': name, 'state': 'todo', 'note': ''}
 
-    async def work(self, text, board, results, ui):
-        """할 일 목록을 위에서부터 하나씩. 막히면 멈춰 두었다가 "계속해"라고 하면 그 자리부터 이어서 한다."""
+    async def work(self, text, board, results, ui, apart=False):
+        """할 일 목록을 위에서부터 하나씩. 막히면 멈춰 두었다가 "계속해"라고 하면 그 자리부터 이어서 한다. apart: 루틴처럼 따로따로인 일들이라 하나가 안 돼도 나머지는 한다."""
         self.paused, self.board, self.whole, self.asked = (text, board, results), board, ' ' + text, text
         await ui.board(board)
         problem = None
         try:
-            while job := next((x for x in board if x['state'] != 'done'), None):       # 하는 도중에 할 일이 더 붙을 수 있다
+            while job := next((x for x in board if x['state'] != 'done' and not (apart and x['state'] == 'fail')), None):       # 하는 도중에 할 일이 더 붙을 수 있다
                 job.update(state='doing', note='')
                 await ui.board(board)
                 before = len(results)
                 try:
+                    if said := await ui.quick(job['text']):          # 알람이나 타이머는 AI 없이 바로 맞춘다
+                        results.append(({'do': 'talk'}, True, said))
+                        job.update(state='done')
+                        await ui.board(board)
+                        continue
                     known = '\n'.join(out[:500] for s, ok, out in results[-3:] if ok and (s['do'] in INFO or s['do'] == 'terminal_run'))
                     setup = words(job['text']).SETUP.search(job['text']) and await asyncio.to_thread(self.pc.terminal.program)
                     steps = [{'do': 'terminal_setup'}] if setup and setup not in SHELLS else await self.plan(job['text'], known=known)
@@ -646,6 +673,9 @@ class Brain:
                     problem = e
                 except ToolError as e:
                     job.update(state='fail', note=str(e).split('\n')[0][:60])
+                    if apart and len(board) > 1:
+                        await ui.board(board)
+                        continue
                     problem = e
                 await ui.board(board)
                 if problem:
@@ -666,7 +696,11 @@ class Brain:
                 say += L(f' I got stuck on "{job["text"]}".', f' "{job["text"]}"에서 막혔어.') + (L(' Say "continue" once it\'s fixed.', ' 해결되면 "계속해"라고 해 줘.') if left else '')
             self.memory.add(text, say)
             return emotion, say, ''
-        self.paused = None
+        bad = [x for x in board if x['state'] == 'fail']
+        if bad and len(bad) == len(board):
+            self.memory.add(text, say := L(f'None of it worked. {bad[0]["note"]}', f'하나도 안 됐어. {bad[0]["note"]}'))
+            return 'error', say, ''
+        self.paused = self.paused if bad else None
         if results and results[-1][0]['do'] in ('terminal_type', 'terminal_choose'):
             emotion, say, detail = 'success', L('All done. ', '다 했어. ') + results[-1][2], ''
         elif any(s['do'] in INFO or s['do'] == 'terminal_run' and L('Output:', '실행 결과') in out for s, _, out in results):
@@ -675,12 +709,14 @@ class Brain:
             emotion, say, detail = 'success', finished(), ''
             if self.waiting:
                 say = L('I did everything you asked. The terminal is still busy with its part, and I\'ll tell you when it\'s done.', '시킨 건 다 했어. 터미널에서 하는 일은 아직 돌아가는 중이라, 끝나면 알려 줄게.')
+        if bad:
+            emotion, say = 'confused', say + L(' Except this: ', ' 그런데 이건 안 됐어. ') + ' '.join(f'“{x["text"]}”: {x["note"]}' for x in bad)
         self.memory.add(text, say)
         return emotion, say, detail
 
     async def act(self, text, steps, ui, known=''):
         """steps를 실행하고 (결과 목록, 사용자가 거절했는지)를 돌려준다. 실패하면 이유를 보고 다른 방법을 찾는다."""
-        results, tried, fails, began = [], set(), 0, time.monotonic()
+        results, tried, fails, began, leash = [], set(), 0, time.monotonic(), LEASH.get()
         for _ in range(MAX_ROUNDS):
             again, before = False, set(tried)
             for n, step in enumerate(steps):
@@ -720,7 +756,7 @@ class Brain:
                         again, fails = True, fails + 1
                 except ToolError:
                     pass
-            if not again or fails and time.monotonic() - began > PATIENCE:
+            if not again or fails and time.monotonic() - began - (leash.slept if leash else 0) > PATIENCE:
                 break
             steps = await self.plan(text, results, known)
             if any(not ok and s['do'] in ('trash_file', 'move_file', 'copy_file', 'read_file', 'open_file') for s, ok, _ in results):

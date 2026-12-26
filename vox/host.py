@@ -17,8 +17,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, lang
+from . import NAME, VERSION, lang
 from .gate import Pin, weak
+from .house import housed
 from .lang import L
 from .prepare import HOME, QUIET, ROOT, WINDOWS, Prepare, Stopped
 from .settings import RULES
@@ -26,8 +27,8 @@ from .signed import number
 from .update import Update
 
 WEB, SITE = ROOT / 'web', 'https://heyvox.pages.dev/#download'
-FILES = {'': 'desk.html', **{n: n for n in ('desk.js', 'desk.css', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
-KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2'}
+FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
+KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2', 'bin': 'application/octet-stream'}
 
 
 LOCAL = ['--local'] if '--local' in sys.argv else []        # 이 PC에서만 시험할 때. 인터넷에 열지 않는다
@@ -84,12 +85,13 @@ class Host:
         self.pin, self.window, self.server, self.leaving = Pin(HOME), None, None, False
         self.key, self.watchers, self.lock = secrets.token_urlsafe(24), [], threading.Lock()
         self.last, self.begun, self.update = [], 0, Update(self)
+        self.child, self.guest, self.needed, self.fell = None, False, False, []         # 화면 구석의 작은 복스(widget.py)와, 그것이 저절로 꺼진 때들
         try:
             self.own = json.loads((HOME / 'host.json').read_text('utf-8'))
         except (OSError, ValueError):
             self.own = {}
         self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'nap': False, 'ready': {}, 'tries': 0, 'pin': self.pin.size,
-                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'version': VERSION, 'windows': WINDOWS}
+                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'home': housed(self.own.get('home')), 'desk': False, 'app': None, 'ring': None, 'ask': None, 'helm': False, 'drivers': 0, 'deskable': WINDOWS or bool(os.getenv('DISPLAY')), 'version': NAME, 'windows': WINDOWS}
 
     def fresh(self):
         """방금 새 버전으로 바뀌었으면 그 버전. 한 번만 알려 준다."""
@@ -97,7 +99,7 @@ class Host:
         if before != VERSION:
             HOME.mkdir(parents=True, exist_ok=True)
             self.save()
-        return VERSION if before and number(before) < number(VERSION) else ''
+        return NAME if before and number(before) < number(VERSION) else ''
 
     # ------------------------------------------------ 상태 알리기
     def tell(self, **new):
@@ -105,8 +107,15 @@ class Host:
             if all(self.state.get(k) == v for k, v in new.items()):
                 return
             self.state.update(new)
-            for q in self.watchers:
+            for q, _ in self.watchers:
                 q.put(new)
+
+    def pass_on(self, m):
+        """대화에서 일어난 일을 작은 복스와 PC 대화 창에만 전한다. 여기에는 남기지 않는다."""
+        with self.lock:
+            for q, near in self.watchers:
+                if near:
+                    q.put({'talk': m})
 
     # ------------------------------------------------ 서버
     def work(self):
@@ -136,6 +145,8 @@ class Host:
             code = self.serve(command + LOCAL + (['--cloud'] if self.own.get('cloud') is True else []), env)
             if self.leaving:
                 return
+            self.tell(ring=None, ask=None, helm=False)      # 서버와 함께 끝난 일들
+            self.visit()
             quick = quick + 1 if time.monotonic() - self.begun < 60 else 0
             print(L(f'· The server stopped ({code}). Starting it again.', f'· 서버가 멈췄어 ({code}). 다시 켤게.'), flush=True)
             if quick >= 3:
@@ -183,6 +194,81 @@ class Host:
             self.tell(pin=m['size'])
         elif ev == 'tries':
             self.tell(tries=m['n'])
+        elif ev == 'desk':
+            self.pass_on(m['m'])
+        elif ev == 'ring':
+            self.toll(m if m['on'] else None)
+        elif ev == 'ask':                       # 미리 허락받은 일을 하기 전에 30초 동안 물어본다
+            self.tell(ask=m if m['on'] else None)
+            self.visit()
+        elif ev == 'helm':                      # 폰에서 이 PC를 조종하는 동안에는 PC 화면에 꼭 보이게 한다
+            self.tell(helm=m['on'])
+            self.visit()
+        elif ev == 'tower':                     # 주소가 안 바뀌는 홈 화면 앱(vox/tower.py)
+            self.tell(app={k: m[k] for k in ('on', 'link', 'code', 'qr')})
+        elif ev == 'drivers':
+            self.tell(drivers=m['n'])
+
+    # ------------------------------------------------ 데스크탑 모드: 화면 구석의 작은 복스
+    def toll(self, m):
+        """알람이 울린다. 데스크탑 모드가 꺼져 있으면 작은 복스가 울리는 동안만 왔다 가고, 그럴 수 없는 PC에서는 이 앱의 창을 연다."""
+        self.tell(ring=m)
+        self.visit()
+
+    def visit(self):
+        """데스크탑 모드가 꺼져 있어도 작은 복스가 꼭 있어야 하는 동안만 부른다."""
+        self.needed = on = any(self.state[k] for k in ('ring', 'ask', 'helm'))
+        if not on and self.guest:
+            threading.Timer(6.2, lambda child=self.child: self.guest and child is self.child and not self.needed and self.desk(False)).start()
+        elif on and not self.child:
+            if self.state['deskable']:
+                self.desk(True, guest=True)
+            elif self.window:
+                self.window.show()
+
+    def desk(self, on, hello=False, guest=False):
+        child, self.child, self.guest = self.child, None, on and guest
+        if child:
+            try:
+                child.stdin.close()              # 입력이 끊기면 스스로 꺼진다
+            except OSError:
+                pass
+        if on:
+            try:
+                self.child = child = subprocess.Popen([sys.executable, '-m', 'vox.widget'], cwd=ROOT, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                child.stdin.write(json.dumps({'url': f'http://127.0.0.1:{self.port}/{self.key}/', 'hello': hello, 'guest': guest, 'spot': self.own.get('spot'), 'house': self.own.get('house')}).encode() + b'\n')      # 주소에 비밀 글자가 있어서 명령줄에는 적지 않는다
+                child.stdin.flush()
+                threading.Thread(target=self.tend, args=(child,), daemon=True).start()
+            except OSError as e:
+                print(f'· desktop: {e}', flush=True)
+                on = False
+        else:
+            self.order(do='desk', m={'t': 'bye'})
+        self.tell(desk=on and not guest)
+
+    def tend(self, child):
+        """작은 복스를 지켜본다. 혼자 꺼지면 다시 부르고, 자꾸 꺼지면 그만둔다."""
+        for n, line in enumerate(child.stdout):
+            if line.startswith(b'\x1e'):         # 끌어다 놓은 파일의 자리. 페이지를 거치지 않고 바로 서버로 간다
+                try:
+                    m = json.loads(line[1:])
+                    if 'spot' in m or 'house' in m:      # 복스나 집을 옮겼다. 다음에도 거기 있는다
+                        self.own.update({k: m[k] for k in ('spot', 'house') if k in m})
+                        self.save()
+                    else:
+                        self.order(do='drop', paths=m['paths'], to=m['to'], mine=m['mine'])
+                except (ValueError, TypeError, KeyError):
+                    pass
+            elif n < 20:
+                print('· desktop:', line.decode('utf-8', 'replace').strip()[:300], flush=True)
+        code = child.wait()
+        if child is not self.child or self.leaving:
+            return
+        if self.guest:
+            self.desk(False)
+            return
+        self.fell = [t for t in self.fell if time.monotonic() - t < 120] + [time.monotonic()]
+        self.desk(code != 3 and len(self.fell) < 3)
 
     def order(self, **what):
         try:
@@ -222,6 +308,19 @@ class Host:
             self.save()
             self.tell(cloud=self.own['cloud'])
             self.order(do='cloud', on=self.own['cloud'])
+        elif what == 'desk':
+            self.own['desk'] = m.get('on') is True
+            self.save()
+            self.fell = []
+            self.desk(self.own['desk'], hello=True)
+        elif what == 'talk' and isinstance(m.get('m'), dict):      # 작은 복스와 PC 대화 창에서 한 말
+            self.order(do='desk', m=m['m'])
+        elif what == 'home':                    # 복스네 집을 꾸몄다
+            if not (home := housed(m.get('home'))):
+                return {'error': 'home'}
+            self.own['home'] = home
+            self.save()
+            self.tell(home=home)
         elif what == 'keep':
             self.own['keep'] = bool(m.get('on'))
             self.save()
@@ -243,6 +342,10 @@ class Host:
             threading.Thread(target=self.takeover, daemon=True).start()
         elif what == 'show' and self.window:
             self.window.show()
+        elif what == 'app':                     # 홈 화면 앱을 켜고 끈다
+            self.order(do='tower', on=m.get('on') is True)
+        elif what == 'undrive':                 # 폰으로 조종해도 된다고 했던 것을 모두 거둔다
+            self.order(do='undrive')
         elif what == 'quit':
             threading.Thread(target=self.quit, daemon=True).start()
         return {}
@@ -347,6 +450,8 @@ class Host:
     def start(self):
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.update.run, daemon=True).start()
+        if self.own.get('desk') is True and self.state['deskable']:
+            self.desk(True)
 
     # ------------------------------------------------ 창 안의 페이지
     def page(self):
@@ -378,11 +483,11 @@ class Host:
                 name = self.path_in()
                 if name is None:
                     return
-                if name == 'events':
-                    self.stream()
+                if name in ('events', 'talks'):
+                    self.stream(name == 'talks')
                 elif name in FILES:
                     body = (WEB / FILES[name]).read_bytes()
-                    if not name:
+                    if FILES[name].endswith('.html'):
                         body = body.replace(b'lang="en"', f'lang="{host.state["lang"]}"'.encode(), 1).replace(b'data-eyes="blue"', f'data-eyes="{host.state["eyes"]}"'.encode(), 1)
                     self.reply(200, body, KINDS[FILES[name].rsplit('.', 1)[-1]])
                 else:
@@ -392,7 +497,7 @@ class Host:
                 name, size = self.path_in(), int(self.headers.get('Content-Length') or 0)
                 if name is None:
                     return
-                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 4096:
+                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 32768:
                     self.close_connection = True
                     self.reply(403)
                     return
@@ -402,11 +507,11 @@ class Host:
                 except ValueError:
                     self.reply(400)
 
-            def stream(self):
+            def stream(self, near):
                 q = queue.Queue()
                 with host.lock:
                     q.put(dict(host.state))
-                    host.watchers.append(q)
+                    host.watchers.append((q, near))
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.send_header('Cache-Control', 'no-store')
@@ -424,7 +529,7 @@ class Host:
                 finally:
                     self.close_connection = True
                     with host.lock:
-                        host.watchers.remove(q)
+                        host.watchers.remove((q, near))
         server = ThreadingHTTPServer(('127.0.0.1', 0), Page)
         server.daemon_threads = True
         self.port = server.server_address[1]
@@ -474,7 +579,7 @@ def main():
             sys.exit('Run VOX as yourself, without sudo.')
     HOME.mkdir(parents=True, exist_ok=True)
     if '--version' in sys.argv:
-        print(VERSION)
+        print(NAME)
         return
     host = Host()
     if '--terminal' in sys.argv and not WINDOWS:
@@ -484,7 +589,7 @@ def main():
     if not first and host.wake_other():
         return
     sys.stdout = sys.stderr = Log(HOME / 'vox.log')
-    print(time.strftime(f'\n—— VOX {VERSION}  %Y-%m-%d %H:%M:%S'), flush=True)
+    print(time.strftime(f'\n—— VOX {NAME}  %Y-%m-%d %H:%M:%S'), flush=True)
     url = host.page()
     if first:
         host.start()

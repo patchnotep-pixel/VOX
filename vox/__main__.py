@@ -202,6 +202,7 @@ class Door:
                  None: [L('· The outside checking service didn\'t answer, so I don\'t know yet whether it can be reached.', '· 외부 접속 확인 서버가 응답하지 않아서, 바깥에서 되는지는 아직 몰라.')]}[seen]
         banner(shown, first + notes)
         tell('door', s='open', url=shown, qr=squares(url), seen=seen, lines=notes, cloud=self.cloud)
+        self.talk.tower.here(url)
 
     # ------------------------------------------------ 지켜보기
     async def nudged(self, seconds):
@@ -314,13 +315,14 @@ async def main():
             await asyncio.sleep(.5)
 
     done = asyncio.Event()
-    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.idle()), asyncio.create_task(talk.mail.run())]
+    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.idle()), asyncio.create_task(talk.mail.run()), asyncio.create_task(talk.alarms.run()), asyncio.create_task(talk.tower.run())]
     door = None
     if LOCAL:
         runner = await serve(App(gate, talk, [f'127.0.0.1:{net.PORT}', f'localhost:{net.PORT}'], 'http').build())
         await web.TCPSite(runner, '127.0.0.1', net.PORT).start()
         banner(L(f'http://localhost:{net.PORT} (this PC only)', f'http://localhost:{net.PORT} (이 PC에서만)'))
         tell('door', s='open', url=f'localhost:{net.PORT}', qr=squares(f'http://localhost:{net.PORT}'), seen=None, lines=[])
+        talk.tower.here(f'http://localhost:{net.PORT}')
     else:
         door = Door(gate, talk, '--cloud' in sys.argv)
         tasks.append(asyncio.create_task(door.run()))
@@ -333,13 +335,30 @@ async def main():
             done.set()
         elif m.get('do') == 'pin':              # 창에서 PIN을 정했다. 다른 기기는 새 PIN으로 다시 들어온다
             gate.renewed()
+            talk.tower.drop()
+            talk.helm.leave('pc')
+            tell('drivers', n=0)
             await talk.shut()
+        elif m.get('do') == 'undrive':          # 폰으로 조종해도 된다고 했던 것을 모두 거둔다
+            gate.unlet()
+            talk.helm.leave('pc')
+            tell('drivers', n=0)
+        elif m.get('do') == 'tower':            # 홈 화면 앱
+            await talk.tower.switch(m.get('on') is True)
+            await talk.send(t='bell', bell=talk.bell_view())
         elif m.get('do') == 'again' and door:
             door.again.set()
         elif m.get('do') == 'cloud' and door:
             await door.use(m.get('on') is True)
         elif m.get('do') == 'set':
             await talk.set_(m)
+        elif m.get('do') == 'desk' and isinstance(m.get('m'), dict):
+            await App.careful(talk.at_desk(m['m']))
+        elif m.get('do') == 'drop':             # PC에서 복스한테 끌어다 준 파일
+            await App.careful(talk.dropped(m.get('paths'), m.get('to'), m.get('mine') is True))
+    tell('drivers', n=len(gate.drivers))
+    talk.tower.tell = lambda **k: tell('tower', qr=squares(k['link']) if k['link'] else [], **k)
+    talk.tower.show()
     listen(lambda m: asyncio.run_coroutine_threadsafe(told(m), loop), lambda: loop.call_soon_threadsafe(done.set))
     if sys.platform != 'win32':
         for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -353,7 +372,7 @@ async def main():
             print(L('✗ Server error:', '✗ 서버 오류:'), repr(t.exception()))
     print(L('\nStopping VOX…', '\nVOX를 끄는 중…'), flush=True)
     await talk.send(t='bye')
-    await asyncio.sleep(.3)
+    await asyncio.gather(asyncio.sleep(.3), talk.tower.bye())
     for t in tasks:
         t.cancel()
     if door:

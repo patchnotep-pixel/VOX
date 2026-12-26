@@ -1,0 +1,4 @@
+/* 손을 잡혀 매달린 복스의 창. 투명하고, 매달려 있을 때만 보인다. */
+html,body{margin:0;background:transparent;overflow:hidden}
+#face{position:fixed;inset:0;width:100%;height:100%;opacity:0}
+.on #face{opacity:1}

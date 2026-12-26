@@ -127,7 +127,7 @@ def admin(pid):
 class Screen(Sight):
     def __init__(self):
         sharp()
-        self.lock = threading.RLock()
+        self.lock, self.rest = threading.RLock(), [0., 0.]
         self.size = (user.GetSystemMetrics(0), user.GetSystemMetrics(1))
 
     def locked(self):
@@ -221,6 +221,45 @@ class Screen(Sight):
                 self.send(self._mouse(flag))
                 time.sleep(.03)
             time.sleep(.05)
+
+    # ---------------------------------------------------- 폰으로 조종할 때. 바로바로 움직인다
+    @staticmethod
+    def known(key):
+        return key in VK
+
+    def wake(self):
+        self.open()
+
+    def at(self, x, y):
+        self.open()
+        user.SetCursorPos(int(x), int(y))
+        self.send(self._mouse(1))
+
+    def press(self, which, down):
+        self.send(self._mouse({'left': (2, 4), 'right': (8, 16), 'middle': (32, 64)}[which][not down]))
+
+    def roll(self, dx, dy, end=False):
+        """화면의 점만큼 굴린다. 휠 한 칸(120)이 100점쯤이다. 모자란 만큼은 모아 둔다."""
+        for n, (d, flag, sign) in enumerate(((dx, 0x1000, 1), (dy, 0x800, -1))):
+            self.rest[n] += d * 1.2
+            if step := int(self.rest[n] / 30) * 30:
+                self.rest[n] -= step
+                self.send(self._mouse(flag, data=sign * step))
+        if end:
+            self.rest = [0., 0.]
+
+    def tap(self, name, times=1, *also):
+        self.typing()
+        with self.lock:
+            for _ in range(times):
+                self.send(*(self._key(VK[n], up, n in FAR) for up in (False, True) for n in ((*also, name) if not up else (name, *also[::-1]))))
+                time.sleep(.004)
+
+    def write(self, text, terminal=False):
+        self.paste(text)
+
+    def give_back(self):
+        pass
 
     def scroll(self, steps):
         for _ in range(abs(steps)):
@@ -462,6 +501,11 @@ class Desktop(desktop.Desktop):
         if wins:
             self.front(wins[0][0])
 
+    def appeared(self, app):
+        wins = self.shown(app)                   # 대화 창이 앞에 있으면 새 창이 그 뒤에 뜨기도 한다
+        if wins and user.GetForegroundWindow() not in [x[0] for x in wins]:
+            self.front(wins[0][0])
+
     def end(self, app, pids):
         for win in self.shown(app):
             user.PostMessageW(win[0], 0x10, 0, 0)         # 닫기 단추를 누른 것과 같다. 저장할지 물을 기회를 준다
@@ -507,10 +551,20 @@ class Desktop(desktop.Desktop):
         return p.suffix.lower() in RUNS or p.suffix.lower() in os.environ.get('PATHEXT', '').lower().split(';')
 
     def show_file(self, p):
+        had, before = {(x[0], x[4]) for x in self.windows.all()}, user.GetForegroundWindow()
         try:
             os.startfile(p)
         except OSError as e:
             raise ToolError(L('There\'s no app that can open this file.', '이 파일을 열 앱이 없어.')) from e
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:             # 새로 뜬 창이나 제목이 바뀐 창(새 탭)이 뒤에 있으면 앞으로
+            time.sleep(.25)
+            if user.GetForegroundWindow() not in (before, 0, None):
+                break
+            new = [x for x in self.windows.all() if (x[0], x[4]) not in had and x[2] != 'vox' and self.windows.main(x[0])]
+            if new:
+                self.front(new[0][0])
+                break
         return ''
 
     def bin(self, p):
@@ -537,6 +591,17 @@ class Desktop(desktop.Desktop):
         except Exception as e:                      # 소리 장치가 없으면 COM이 갖가지 오류를 낸다
             raise ToolError(L('I couldn\'t change the sound.', '소리 장치를 조절하지 못했어.')) from e
         return L('the sound is off', '소리를 껐음') if muted else L(f'the volume is {level}% now', f'소리 크기 지금 {level}%')
+
+    def level(self):
+        """(소리 크기, 꺼 두었는지)"""
+        try:
+            import comtypes
+            comtypes.CoInitialize()
+            from pycaw.pycaw import AudioUtilities
+            sink = AudioUtilities.GetSpeakers().EndpointVolume
+            return round(sink.GetMasterVolumeLevelScalar() * 100), bool(sink.GetMute())
+        except Exception as e:                      # 소리 장치가 없으면 COM이 갖가지 오류를 낸다
+            raise ToolError(L('I couldn\'t change the sound.', '소리 장치를 조절하지 못했어.')) from e
 
     @staticmethod
     def _sessions():

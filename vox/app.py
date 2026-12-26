@@ -1,5 +1,8 @@
 """웹 서버와 대화 진행. 인증된 기기 하나와 웹소켓으로 이어진다."""
 import asyncio
+import base64
+import functools
+import hashlib
 import json
 import re
 import secrets
@@ -8,19 +11,27 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from . import VERSION
+from . import NAME
+from . import music
 from . import settings as conf
 from .builder import GUARD, QUESTION, Studio, lines, plainly, tidy
 from .lang import L, words
 from .brain import EYES, INFO
+from .helm import Helm
+from .trip import HANDS, LEASH, Leash
+from .view import View
 from .desktop import ToolError
 from .link import tell
 from .errands import Errands
 from .mail import Mail
+from .parcel import PIECE, Parcels, finish
+from .rings import LATER, OFF, Rings
 from .speech import RATE, Ear, give_back, split_wake
+from .tower import SITE, Bells, Tower
+from .unpack import Unpack
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
-FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'chat.js': 'chat.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
+FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'tower.js': 'tower.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'alarm.js': 'alarm.js', 'bell.mp3': 'bell.mp3', 'bells.webp': 'bells.webp', 'pc.js': 'pc.js', 'helm.js': 'helm.js', 'chat.js': 'chat.js', 'bag.js': 'bag.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
          'hands.webp': 'hands.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png',
          **{n: n for n in (f'voice-{c}-{v}.mp3' for c in ('en', 'ko') for v in conf.VOICES)},
          **{n: n for n in ('stickers.webp', 'hats.webp', *(f'hat-{h}.webp' for h in conf.RULES['hat'][1] if h != 'none'))}}
@@ -28,7 +39,16 @@ PAUSES = {'short': .42, 'normal': .62, 'long': 1.15}      # 이만큼(초) 조�
 LAUGHING = re.compile(r'[하허호히흐헤크푸ㅋㅎ아\s.,!~?]{2,}|\W*(?:(?:a?(?:ha){2,}h?|(?:he){2,}h?|(?:ho){2,}|ha|heh|lol|lmao)(?:\W+|$))+', re.I)      # 길게 웃어도 금방 끝나게, 낱말 사이는 한 가지로만 읽힌다
 
 
-class Talk(Errands):
+@functools.cache
+def edition():
+    """폰 페이지의 판 번호. 홈 화면 앱이 이 PC와 똑같은 판을 골라서 띄운다."""
+    h = hashlib.sha256()
+    for name in sorted(set(FILES.values())):
+        h.update(name.encode() + b'\0' + hashlib.sha256((WEB / name).read_bytes()).digest())
+    return h.hexdigest()[:16]
+
+
+class Talk(Errands, Unpack, Rings, Bells):
     """한 사용자와의 대화 흐름. 화면(클라이언트)이 바뀌어도 이어진다."""
 
     def __init__(self, speech, brain, library, settings, gate, home=None):
@@ -42,8 +62,17 @@ class Talk(Errands):
         self.building = False        # 코드를 쓰는 중. 다 쓰고 말하는 동안은 아니다
         self.voicing = None          # 목소리를 바꾼 뒤 들려주는 중
         self.mail = Mail(home, settings, self.mail_show, self.mail_came, lambda: self.ws is not None) if home else None
+        self.tower = Tower(home, lambda **k: tell('tower', **k)) if home else None
+        self.earlier = [], False
+        if home:
+            self.rings(home)
+        self.parcels, self.spoke = Parcels(home) if home else None, -9999      # 폰이나 PC에서 받은 파일, 마지막으로 파일 이야기를 한 때
         self.turns = []              # 말로 했든 글로 했든 주고받은 말 전부. 메시지 창에 그대로 보인다
-        self.writing = False         # 폰에서 메시지 창을 열어 두었는지
+        self.paper = False           # 폰에서 메시지 창을 열어 두었는지
+        self.writing = False         # 지금 하는 부탁이 메시지 창에서 온 것인지. 길게 대답해도 된다
+        self.desk, self.spot = False, None      # PC 화면에 작은 복스가 나와 있는지, 그 자리(화면을 1로 본 값)
+        self.groove, self.out = None, True       # PC에서 나오는 노래의 박자를 듣는 귀(music.py), 구석의 복스가 보이는 자리에 나와 있는지
+        self.near = ''               # 지금 하는 부탁이 PC에서 온 것이면 'widget'이나 'chat'
         self.draft = ''              # 지금 쓰고 있는 답. 다시 접속한 화면에 앞부분부터 보여 준다
         self.hushed = False          # 글로 물은 것에는 글로만 대답한다
         self.pull = self.warming = self.dozing = None
@@ -57,6 +86,14 @@ class Talk(Errands):
         self.asleep = False
         self.sound = True
         self.job = None              # 지금 처리 중인 부탁
+        self.leash = Leash()         # 그 일의 줄. 끊으면 더는 누르지 않는다
+        self.away = False            # 폰에서 PC로 건너가 일하는 중인지
+        pc = brain.pc
+        self.helm = Helm(gate, pc.screen.real, pc.trip.hand, pc.terminal_active, pc.screen.known)      # 폰으로 PC를 조종하는 자리
+        self.helm.changed, self.helm.touched, self.loop, self.handy = self.helmed, self.grabbed, None, False
+        self.helm.here = lambda token: self.ws is not None and self.token == token and gate.valid(token)
+        self.view = View(pc.screen)
+        self.view.helm = self.helm
         self.asking = None           # (id, future, 질문)
         self.speaking = 0            # 클라이언트가 재생을 마쳐야 하는 말의 번호
         self.serial = 0
@@ -74,17 +111,22 @@ class Talk(Errands):
         self.laughed = 0
         self.watch = None
 
-    def note(self, role, text):
+    def note(self, role, text, files=()):
         if self.mode == 'code':              # 앱마다 나눈 말은 그 앱과 함께 남는다
             self.studio.note(role, text)
             return
-        self.turns = [*self.turns, {'role': role, 'text': text}][-60:]
+        self.final = text if role == 'assistant' and not self.near_phone() else ''      # 폰 화면에 떠 있을 때 한 말은 이미 봤다
+        self.turns = [*self.turns, {'role': role, 'text': text, **({'files': [p.card() for p in files]} if files else {})}][-60:]
 
     def shown(self):
         return self.studio.turns if self.mode == 'code' else self.turns
 
     # -------------------------------------------- 보내기
+    DESK = {'state', 'heard', 'wait', 'bit', 'say', 'open', 'confirm', 'confirmed', 'quiet', 'turn', 'hint', 'trip', 'chat', 'tasks', 'warming', 'hear', 'models', 'pull', 'picks', 'ring', 'alarms'}      # PC의 작은 복스와 대화 창에도 보이는 것
+
     async def send(self, **msg):
+        if self.desk and msg['t'] in self.DESK and self.mode != 'code':
+            tell('desk', m=msg)
         ws = self.ws
         if ws and not ws.closed:
             try:
@@ -107,17 +149,21 @@ class Talk(Errands):
             await old.send_str('{"t":"replaced"}')
             await old.close()
         self.ear = None
-        self.writing = False
+        self.paper = False
         self.awake_until = 0
         if self.brain.ready and not self.elsewhere() and not self.resting:
             asyncio.create_task(self.brain.open_eyes())
         talking, self.speaking = bool(self.speaking), 0      # 끊긴 기기에 들려주던 말은 더 기다리지 않는다
-        await self.send(t='hello', ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, tasks=self.tasks, chat=self.shown(), draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
-                        app=self.studio.view(), making=self.making, settings=self.set.all(), version=VERSION, repo=conf.repo())
+        await self.send(t='hello', ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, away=self.away, see=self.lock.looking(self.token), helm=self.helm.on(self.token), held=self.paused(), tasks=self.tasks, chat=self.shown(), bag=[p.card() for p in self.parcels.unsent()] if self.parcels else [], draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
+                        app=self.studio.view(), making=self.making, tunes=music.able(), settings=self.set.all(), version=NAME, repo=conf.repo(), bell=self.bell_view())
         if self.mail:
             await self.mail_show()
         if self.asking:
             await self.send(t='confirm', id=self.asking[0], text=self.asking[2])
+        if self.mail:
+            await self.alarms_show()
+            if self.ringing:
+                await self.send(t='ring', **self.ring_view())
         self.stir()
 
     # -------------------------------------------- 듣기
@@ -205,10 +251,13 @@ class Talk(Errands):
             if self.set['laugh'] and not self.speaking and not self.job:
                 await self.laugh()
             return
+        if self.mail and self.ringing and text and len(text) < 40 and (OFF.match(rest if called else text) or LATER.search(rest if called else text)):      # 울리는 중에는 부르지 않아도 알아듣는다
+            await self.clockwork(rest if called else text)
+            return
         if words(text).STOP.match(rest if called else text) and (self.speaking or self.job):
             await self.stop()
             return
-        if going_on and text and not called and len(text) > 2 and (self.job or self.speaking) and not self.writing:
+        if going_on and text and not called and len(text) > 2 and (self.job or self.speaking) and not self.paper:
             self.ended = now
             if self.job and self.acted:
                 self.after = f'{self.after} {text}'.strip()      # 이미 시작했으면 끝나고 나서
@@ -273,33 +322,51 @@ class Talk(Errands):
             await self.send(t='hint', text=L('Say "yes" or "no".', '"응" 아니면 "아니"라고 해 줘.'))
 
     # -------------------------------------------- 처리
-    async def ask(self, text, aloud=False):
-        text = text.strip()[:6000 if self.writing or self.mode == 'code' else 600]
-        if not text:
+    async def ask(self, text, aloud=False, desk='', files=()):
+        text = text.strip()[:6000 if desk == 'chat' or not desk and self.paper or self.mode == 'code' else 600]
+        if not text and not files:
             return
         if self.job:
             await self.send(t='hint', text=L('Let me finish this first.', '하던 거 먼저 끝낼게.'))
             return
         self.stir()
         self.last, self.acted = text, self.mode == 'code'
-        self.job = asyncio.create_task(self._run(text, aloud))
+        self.job = asyncio.create_task(self._run(text, aloud, desk=desk, files=files))
 
-    async def _run(self, text, aloud, fix=False):
+    async def _run(self, text, aloud, fix=False, desk='', files=(), steps=None):
         try:
-            self.asleep, self.hushed = False, self.writing and not aloud
+            self.near, self.writing = desk, desk == 'chat' if desk else self.paper
+            self.asleep, self.hushed = False, bool(desk) or self.writing and not aloud      # PC에서 글로 물으면 폰이 갑자기 말하지 않는다
+            self.leash, self.handy = Leash(), False
+            LEASH.set(self.leash)
             if fix:
                 self.stir()
                 await self.risen()
                 await self._fix(text)
                 return
-            self.note('user', text)
-            await self.send(t='heard', text=text)
+            if steps:
+                files = []
+            elif self.parcels and self.mode != 'code':
+                files = files or ([] if desk else self.parcels.loose())      # 맡겨 둔 채로 말로 물으면 그것 이야기다
+            else:
+                files = []
+            self.note('user', text, files)
+            await self.send(t='heard', text=text, desk=desk, **({'files': [p.card() for p in files]} if files else {}))
             await self.face('thinking')
-            if self.mode == 'code':
+            if self.mode == 'code' and not steps:
                 self.fixes = 1
                 await self.risen()
                 await self.build(text, aloud)
                 return
+            if steps:                           # 때가 되었거나 화면에서 누른 루틴
+                self.trusted = steps['sure']
+                await self.risen()
+                await self.carry(steps['steps'][0], aloud, steps)
+                return
+            if self.mail and not files and (left := await self.clockwork(text)):
+                if left is True:
+                    return
+                text = left                     # 알람은 적어 두었고, 남은 말은 지금 할 일이다
             if words(text).SLEEP.match(text) and not self.writing:
                 await self.say(L('Good night. Call me if you need me.', '응, 잘 자. 필요하면 불러.'), 'tired')
                 self.asleep = True
@@ -309,25 +376,28 @@ class Talk(Errands):
             if words(text).FORGET.search(text):
                 if await self.confirm(L('Erase all our conversations and everything I remember?', '나눈 대화랑 기억해 둔 거 전부 지울까?')):
                     self.brain.memory.forget()
-                    self.turns = []
+                    self.empty()
                     await self.send(t='chat', items=[])
                     await self.say(L('All gone. Nice to meet you!', '다 지웠어. 우리 처음 만난 거야.'), 'surprised')
                 else:
                     await self.say(L('Okay, I\'ll keep it all.', '알았어, 그대로 둘게.'), 'happy')
                 return
             await self.risen()
-            if self.mail and await self.errand(text):
+            if files and not text:
+                await self.received(files)
+                return
+            if self.mail and not files and await self.errand(text):
                 return
             if not self.brain.ready:
                 await self.say(L('I\'m still waking up. My AI model is loading, so give me a moment.', '아직 머리가 덜 깼어. AI 모델을 준비하고 있으니까 조금만 기다려 줘.'), 'tired')
                 return
-            answer = await self.brain.handle(text, self)
-            if not answer:                      # 메시지 창에서 PC에 시킬 일이 아니면 길게 대화한다
-                await self.chat(text, aloud)
-                return
-            emotion, line, detail = answer
-            await self.say(line, emotion, detail)
-            self.follow_up()
+            before = [] if files or not self.parcels else self.parcels.recent()      # 조금 전에 준 파일 이야기일 수도 있다
+            if files or before and self.meant(text):
+                if await self.unpack(text, files or before, bool(files), aloud):
+                    return
+                before = []
+            self.earlier = before if time.monotonic() - self.spoke < 600 else [], aloud
+            await self.carry(text, aloud)
         except asyncio.CancelledError:
             raise
         except ToolError as e:
@@ -336,9 +406,16 @@ class Talk(Errands):
             print(L('Request error:', '처리 오류:'), type(e).__name__, str(e)[:200])
             await self.say(L('Oops, I got tangled up. Say that once more.', '어, 나 지금 뭔가 꼬였어. 한 번만 다시 말해 줘.'), 'error')
         finally:
-            self.used = time.monotonic()
+            self.used, self.trusted = time.monotonic(), False
+            if not self.leash.go.is_set():          # 사람이 잡고 있는 동안 손 쓸 일 없이 끝났다
+                self.leash.loose()
+                asyncio.create_task(self.send(t='helm', on=self.helm.on(self.token), held=False))
+            if self.away and not self.leash.cut:
+                asyncio.create_task(self.home())
             if self.job is asyncio.current_task():
                 self.job, self.building = None, False
+                if not self.leash.cut:
+                    self.report()
                 if self.after:
                     text, self.after = self.after, ''
                     asyncio.create_task(self.ask(text, aloud=True))
@@ -346,13 +423,33 @@ class Talk(Errands):
                     m, self.oops = self.oops, None
                     asyncio.create_task(self.app_error(m))
 
+    def empty(self):
+        """나눈 말과 맡아 둔 파일을 함께 비운다."""
+        self.turns, self.spoke = [], -9999
+        if self.parcels:
+            self.parcels.clear()
+
     # -------------------------------------------- 메시지 창에서 하는 대화
     async def chat(self, text, aloud):
         """고른 모델로 그냥 대화한다. 답은 나오는 대로 보여 주고, 말로 물었을 때만 소리로도 읽어 준다."""
+        try:
+            answer = await self.pour(self.library.stream(self.turns, self.brain.memory.facts(25), self.brain.found), lambda said: self.brain.memory.add(text, said[:300], self.brain.back))
+        except ToolError as e:
+            await self.send(t='turn', role='note', text=str(e))
+            await self.face('error')
+            return
+        if answer.strip() and aloud and self.sound:
+            await self.read_out(answer)
+        await self.face('idle')
+
+    async def pour(self, stream, kept=lambda said: None, shown=True):
+        """모델이 쓰는 답을 나오는 대로 메시지 창에 보여 준다. 멈추라고 해도 그때까지 쓴 것은 남는다. shown이 아니면 다 모으기만 한다."""
+        if not shown:
+            return ''.join([bit async for bit in stream])
         await self.voiced()
         answer, sent, last, self.draft = '', 0, 0, ''
         try:
-            async for bit in self.library.stream(self.turns, self.brain.memory.facts(25), self.brain.found):
+            async for bit in stream:
                 if not answer:
                     await self.face('speaking')
                 answer += bit
@@ -360,22 +457,36 @@ class Talk(Errands):
                     last = time.monotonic()
                     piece, sent, self.draft = answer[sent:], len(answer), answer
                     await self.send(t='bit', text=piece)
-        except ToolError as e:
-            await self.send(t='turn', role='note', text=str(e))
-            await self.face('error')
-            return
         finally:
             self.draft = ''
             await asyncio.shield(self.send(t='bit', text=answer[sent:], end=True))
             if answer.strip():
                 self.note('assistant', answer.strip())
-                self.brain.memory.add(text, answer.strip()[:300], self.brain.back)
+                kept(answer.strip())
         if not answer.strip():
             await self.send(t='turn', role='note', text=L('This model didn\'t say anything. Ask again or switch to another model.', '이 모델이 아무 말도 안 했어. 다시 물어보거나 다른 모델로 바꿔 줘.'))
-        elif aloud and self.sound:
-            plain = re.sub(r'\s+', ' ', re.sub(r'```.*?(```|$)', ' ', answer, flags=re.S))
-            await self.say(' '.join(self.speech.sentences(plain)[:4])[:300], 'speaking', shown=True)
-        await self.face('idle')
+        return answer
+
+    async def read_out(self, answer):
+        """메시지 창에 쓴 답의 앞부분을 소리로."""
+        plain = re.sub(r'\s+', ' ', re.sub(r'```.*?(```|$)', ' ', answer, flags=re.S))
+        await self.say(' '.join(self.speech.sentences(plain)[:4])[:300], 'speaking', shown=True)
+
+    async def handed(self, text):
+        """PC에 시키는 말이 아니라 그냥 묻는 말이었다. 조금 전에 준 파일을 두고 하는 말이면 그 파일을 보고 대답한다."""
+        (files, aloud), self.earlier = self.earlier, ([], False)
+        return bool(files) and await self.unpack(text, files, False, aloud)
+
+    async def received(self, files):
+        """말없이 파일만 줬다. 무엇을 할 수 있는지 보여 주고 물어본다."""
+        self.parcels.use(files)
+        self.spoke, kinds = time.monotonic(), {p.kind for p in files}
+        one = kinds.pop() if len(kinds) == 1 else ''
+        what = {'photo': L('the photo', '사진'), 'paper': L('the document', '문서'), 'film': L('the video', '동영상'), 'sound': L('the sound file', '소리 파일')}.get(one, L('it', '파일'))
+        await self.say(L(f'I got {what}! What should I do with it?', f'{what} 받았어! 뭐 해 줄까?'), 'happy')
+        first = {'photo': [L('What\'s in this photo?', '이 사진 설명해 줘'), L('Copy out the text', '글자 다 적어 줘')], 'paper': [L('Summarize this', '이거 요약해 줘'), L('What matters most here?', '뭐가 제일 중요해?')]}.get(one, [])
+        if self.writing:
+            await self.send(t='picks', items=[*first, L('Save it to the desktop', '바탕화면에 저장해 줘'), L('Open it on the PC', 'PC에서 열어 줘')])
 
     # -------------------------------------------- Code Mode: 말하는 대로 앱 만들기
     async def build(self, text, aloud, fix=False):
@@ -767,10 +878,13 @@ class Talk(Errands):
             self.job = asyncio.create_task(self._tell(news))
 
     async def _tell(self, news):
-        self.hushed = self.writing
+        self.near, self.writing, self.hushed = '', self.paper, self.paper or self.desk and not self.ws
+        LEASH.set(leash := Leash())
+        self.leash = leash
         try:
             emotion, line = await self.brain.tell(news, self)
             await self.say(line, emotion)
+            self.report()
             self.follow_up()
         except ToolError as e:
             await self.say(str(e), 'confused')
@@ -779,24 +893,90 @@ class Talk(Errands):
                 self.job = None
 
     async def step(self, step):
-        self.acted = True
+        self.acted, self.handy = True, step['do'] in HANDS
         label = words().DOING.get(step['do'], '')
+        if step['do'] in HANDS and not self.away and self.set['trip'] and self.mode != 'code':
+            await self.depart()
         await self.face('looking' if step['do'] in INFO else 'working', label=label.format(**step)[:80] if label else '')
 
-    async def confirm(self, question):
+    # -------------------------------------------- 폰으로 PC 조종하기(helm.py). 사람이 만지면 복스는 손을 놓고, "이어서"를 누르면 달라진 화면을 보고 이어서 한다
+    WAIT = 600                           # 이만큼(초) 기다려도 이어서 하라는 말이 없으면 그만둔다
+
+    def helmed(self, **what):
+        """조종석이 알려 온 것. 손을 움직이는 줄에서 올 수도 있다."""
+        if self.loop:
+            self.loop.call_soon_threadsafe(self._helmed, what)
+
+    def _helmed(self, what):
+        if 'ask' in what:
+            ident = what['ask']
+            tell('ask', on=bool(ident), id=ident, text=what.get('text', ''))
+            tell('desk', m={'t': 'confirm', 'id': ident, 'text': what['text'], 'both': True} if ident else {'t': 'confirmed', 'end': not self.job})
+            return
+        if 'on' in what:
+            print(L(f'· The phone is controlling the PC ({self.helm.name})', f'· 폰에서 PC를 조종하기 시작했어 ({self.helm.name})') if what['on'] else L('· The phone let go of the PC', '· 폰이 PC 조종을 끝냈어'), flush=True)
+            tell('helm', on=what['on'])
+            tell('drivers', n=len(self.lock.drivers))
+            tell('desk', m={'t': 'helm', 'on': what['on']})
+            self.stir()
+        asyncio.create_task(self.send(t='helm', **{'on': self.helm.on(self.token), **what}))
+
+    def paused(self):
+        return bool(self.job) and not self.leash.go.is_set()
+
+    def grabbed(self):
+        """폰에서 화면을 만졌다. 복스가 손을 쓰고 있었으면 놓고 기다린다."""
+        leash = self.leash
+        if self.job and (self.away or self.handy) and leash.hold():
+            self.loop.call_later(self.WAIT, lambda: self.leash is leash and self.paused() and asyncio.create_task(self.stop()))
+            asyncio.create_task(self.send(t='helm', on=True, held=True))
+            asyncio.create_task(asyncio.to_thread(self.brain.pc.trip.rest, leash))
+
+    async def go_on(self):
+        if self.paused():
+            await asyncio.to_thread(self.brain.pc.trip.back)
+            self.leash.loose()
+            await self.send(t='helm', on=self.helm.on(self.token), held=False)
+
+    # -------------------------------------------- PC에 다녀오기
+    async def depart(self):
+        self.away, trip = True, self.brain.pc.trip
+        spot = self.spot if self.desk else None      # 구석에 작은 복스가 있으면 폰에서 시킨 일도 그 복스가 커서가 되어 한다. 화면에 둘이 보이지 않게
+        after = .7 if self.ws and not self.near else .16 if spot else 0
+        await self.send(t='trip', on=True, see=self.lock.looking(self.token), out=bool(spot) and trip.able(), after=after)
+        await asyncio.to_thread(trip.come, self.set['eyes'], after, spot)
+
+    async def home(self):
+        if not self.away:
+            return
+        self.away = False
+        await asyncio.shield(asyncio.create_task(self._back()))        # 말을 끊어도 폰에는 꼭 돌아온다
+
+    async def _back(self):
+        gone = await asyncio.to_thread(self.brain.pc.trip.leave)
+        await self.send(t='trip', on=False, gone=gone)
+        if gone and (self.ws or self.desk):
+            await asyncio.sleep(.5)
+
+    async def confirm(self, question, wait=90, silent=False):
+        """silent: 대답이 없을 때 어떻게 할지."""
+        if self.mail and self.trusted:
+            self.trusted = False
+            return await self.countdown(question)
         ident = secrets.token_hex(8)
         future = asyncio.get_running_loop().create_future()
         self.asking, voice = (ident, future, question), None
         try:
             await self.face('confirmation')
-            await self.send(t='confirm', id=ident, text=question)
+            await self.send(t='confirm', id=ident, text=question, both=silent)
+            self.ding('ask', question, keep=int(wait))
             voice = asyncio.create_task(self.say(question, 'confirmation', hold=True))      # 다 말하기 전에 대답해도 바로 움직인다
-            ok = await asyncio.wait_for(future, 90)
+            ok = await asyncio.wait_for(future, wait)
             self.note('user', L('Yes', '응') if ok else L('No', '아니'))
             await self.send(t='turn', role='user', text=self.turns[-1]['text'])
             return ok
         except asyncio.TimeoutError:
-            return False
+            return silent
         finally:
             if voice:
                 voice.cancel()
@@ -812,6 +992,8 @@ class Talk(Errands):
     async def say(self, line, emotion='idle', detail='', hold=False, shown=False, aside=False):
         """말을 문장별로 합성해 보내고, 다 들려줄 때까지 기다린다."""
         line = line[:1].upper() + line[1:]
+        if not hold and not aside:
+            await self.home()               # 돌아와서 말한다
         await self.voiced()
         self.serial += 1
         ident = self.serial
@@ -858,9 +1040,11 @@ class Talk(Errands):
         self.serial += 1
         if self.asking:
             self.resolve(False)
+        self.leash.snap()
         if self.job:
             self.job.cancel()
             self.job, self.building = None, False
+        await self.home()
         if busy:
             await self.send(t='quiet')
             if not quiet:
@@ -871,7 +1055,7 @@ class Talk(Errands):
     SETTINGS = {'set', 'defaults', 'facts', 'learn', 'unlearn', 'forget-all', 'status', 'new-pin', 'leave-all', 'repo'}
 
     async def share(self):
-        await self.send(t='settings', settings=self.set.all(), repo=conf.repo())
+        await self.send(t='settings', settings=self.set.all(), repo=conf.repo(), tunes=music.able())
 
     async def set_(self, m):
         key, before = m.get('key'), self.set.all()
@@ -890,6 +1074,8 @@ class Talk(Errands):
         new = self.set.all()
         self.brain.memory.keep = new['remember']
         await self.share()
+        if any(new[k] != before[k] for k in ('groove', 'snap')):
+            self.tune()
         if new['lang'] != before['lang']:
             self.held = ''
             if self.brain.ready and not self.elsewhere() and not self.job:
@@ -936,7 +1122,7 @@ class Talk(Errands):
 
     async def forget_all(self, _):
         self.brain.memory.forget()
-        self.turns = []
+        self.empty()
         if self.mode != 'code':
             await self.send(t='chat', items=[])
         await self.facts()
@@ -962,13 +1148,25 @@ class Talk(Errands):
             await self.send(t='pin', ok=False, why=str(e))
             return
         self.lock.renewed(self.token)
+        if self.tower:
+            self.tower.drop(but=self.phone)
         print(L('· The PIN was changed from the phone.', '· 폰에서 PIN을 바꿨어.'), flush=True)
         tell('pin', size=self.lock.pin.size)
         await self.send(t='pin', ok=True)
 
     async def leave_all(self, _=None):
         self.lock.forget()
+        if self.tower:
+            self.tower.drop()
         await self.shut()
+
+    def tune(self):
+        """노래를 들을 때인지 다시 본다. 작은 복스가 구석에 나와 있을 때만 듣는다."""
+        want = self.desk and self.out and self.set['groove'] and music.able()
+        if want and not self.groove:
+            self.groove = music.Groove(lambda m: tell('desk', m={**m, 'snap': self.set['snap']}), lambda sound: self.speech.laugh.music(sound) if self.speech.laugh else 1)
+        if self.groove:
+            self.groove.hear(want)
 
     async def shut(self):
         """지금 연결된 기기를 내보낸다."""
@@ -983,9 +1181,9 @@ class Talk(Errands):
         await self.share()
 
     # -------------------------------------------- 클라이언트가 보낸 것
-    PASSING = {'ping', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
+    PASSING = {'ping', 'seen', 'bell', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail', 'alarms', 'ring-off', 'ring-later'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
 
-    async def message(self, m):
+    async def message(self, m, desk=''):
         t = m.get('t')
         if t not in self.PASSING:
             self.stir()
@@ -993,19 +1191,34 @@ class Talk(Errands):
             await self.send(t='pong', ready=self.ready())
         elif t == 'gate':
             await self.gate()
+        elif t == 'tap' and self.mail and self.ringing:      # 자명종처럼 머리를 톡 치면 조금 뒤에 다시
+            await self.ring_end('later')
         elif t == 'tap':
             if self.job or self.speaking:
                 await self.stop()
             else:
                 await self.wake()
+        elif t == 'halt':
+            await self.stop()
+        elif t == 'helm-off':
+            self.helm.leave()
+        elif t == 'helm-go':
+            await self.go_on()
         elif t == 'text' and isinstance(m.get('text'), str):
-            if self.asking:
+            files = self.parcels.pick(m.get('files')) if self.parcels and self.mode != 'code' else []
+            if files:
+                await self.stop(quiet=True)
+                await self.ask(m['text'], desk=desk, files=files)
+            elif self.asking:
                 await self._answer(m['text'])
             elif self.job and self.mode == 'task' and not words(m['text']).STOP.match(m['text']):
                 await self.more(m['text'].strip()[:600])
             else:
                 await self.stop(quiet=True)
-                await self.ask(m['text'])
+                await self.ask(m['text'], desk=desk)
+        elif t == 'take-back' and isinstance(m.get('id'), str):      # 고른 파일을 도로 뺐다
+            if self.parcels and (p := self.parcels.all.get(m['id'])) and not p.sent:
+                await asyncio.to_thread(self.parcels.drop, p.id)
         elif t == 'confirm':
             self.resolve(m.get('ok') is True, m.get('id'))
         elif t == 'played' and m.get('id') == self.speaking:
@@ -1013,7 +1226,7 @@ class Talk(Errands):
         elif t == 'sound':
             self.sound = m.get('on') is True
         elif t == 'writing':
-            self.writing = m.get('on') is True
+            self.paper = m.get('on') is True
         elif t == 'mode' and m.get('mode') in ('task', 'normal', 'code'):
             await self.set_mode(m['mode'])
         elif t == 'models':
@@ -1038,7 +1251,7 @@ class Talk(Errands):
                 self.studio.new()
                 await self.app_show()
                 return
-            self.turns = []
+            self.empty()
             await self.send(t='chat', items=[])
         elif t in self.APP:
             if self.mode == 'code':
@@ -1050,6 +1263,10 @@ class Talk(Errands):
             self.errs = {x for x in getattr(self, 'errs', ()) if not x.done()}
             if len(self.errs) < 8:
                 self.errs.add(asyncio.create_task(self.mailbox(m)))
+        elif t in self.RINGS and self.mail:
+            await self.ring_message(m)
+        elif t in self.BELLS and not desk:
+            await self.bell_message(m)
         elif t in self.SETTINGS:
             await getattr(self, 'set_' if t == 'set' else t.replace('-', '_'))(m)
         elif t == 'sleep':
@@ -1057,6 +1274,51 @@ class Talk(Errands):
             self.state = 'sleeping'
         elif t == 'mic' and not m.get('on'):
             self.ear, self.awake_until = None, 0
+
+    # -------------------------------------------- 데스크탑 모드: PC 화면의 작은 복스와 대화 창(vox/widget.py)이 보낸 것. 앱 창을 거쳐서만 온다
+    AT_DESK = {'text', 'halt', 'confirm', 'new', 'models', 'model', 'pull', 'pull-stop', 'here', 'take-back', 'ring-off', 'ring-later', 'alarm-drop'}
+
+    async def at_desk(self, m):
+        t, spot = m.get('t'), m.get('spot')
+        if t == 'hi':
+            if isinstance(spot, list) and len(spot) == 2 and all(type(v) in (int, float) and 0 <= v <= 1 for v in spot):
+                self.spot = spot
+            self.desk, self.brain.pc.trip.veil = True, lambda on: tell('desk', m={'t': 'veil', 'on': on})
+            self.tune()
+            tell('desk', m={'t': 'hello', 'ready': self.ready(), 'busy': bool(self.job), 'state': self.state if self.job else 'idle', 'away': self.away, 'tasks': self.tasks, 'chat': self.turns, 'draft': self.draft, 'model': self.library.current,
+                            'ask': {'id': self.asking[0], 'text': self.asking[2]} if self.asking else self.helm.question(), 'helm': bool(self.helm.token)})
+            if self.mail:
+                tell('desk', m={'t': 'alarms', **self.alarms.view()})
+                if self.ringing:
+                    tell('desk', m={'t': 'ring', **self.ring_view()})
+        elif t == 'bye':
+            self.desk, self.brain.pc.trip.veil = False, None
+            self.tune()
+        elif t == 'out':                         # 구석에 있는지, 집에 갔거나 비켜 있는지
+            self.out = m.get('on') is True
+            self.tune()
+        elif t == 'snap' and self.set['snap'] and self.groove and type(m.get('at')) in (int, float):
+            self.groove.click(m['at'] / 1000)
+        elif t == 'peek' and self.parcels and isinstance(m.get('id'), str):      # 대화 창에 그릴 작은 그림
+            if (p := self.parcels.all.get(m['id'])) and p.pic:
+                tell('desk', m={'t': 'peek', 'id': p.id, 'src': 'data:image/jpeg;base64,' + base64.b64encode(p.pic).decode()})
+        elif t == 'helm-cut':                    # PC에서 끊었다
+            self.helm.leave('pc')
+        elif t == 'confirm' and self.helm.answer(m.get('id'), m.get('ok')):      # 폰이 조종해도 되는지. PC에서만 대답할 수 있다
+            pass
+        elif t in self.AT_DESK:
+            if self.mode == 'code' and t in ('text', 'new', 'models', 'model'):      # 앱 만들기는 폰에서 본다. 여기서는 평소처럼
+                await self.set_mode('normal')
+            await self.message(m, 'chat' if m.get('long') is True else 'widget')
+
+    async def dropped(self, paths, to, mine=False):
+        """PC에서 끌어다 놓았거나 고른 파일. 화면에는 이름과 작은 그림만 보내고, 어디에 있는지는 여기서만 안다."""
+        if not self.parcels or not isinstance(paths, list) or to not in ('widget', 'chat'):
+            return
+        near = [x for x in paths if isinstance(x, str) and (x.startswith(('/', '\\\\')) or x[1:3] in (':\\', ':/'))]
+        got = await asyncio.to_thread(self.parcels.adopt, near, mine)
+        self.stir()
+        tell('desk', m={'t': 'bag', 'to': to, 'items': [p.card() for p in got], 'left': 'far' if len(near) < len(paths) else 'many' if len(near) > len(got) else ''})
 
 
 class App:
@@ -1070,8 +1332,15 @@ class App:
     def build(self):
         app = web.Application(middlewares=[self.guard], client_max_size=4096)
         app.router.add_post('/pair', self.pair)
+        app.router.add_get('/hi', self.hi)
         app.router.add_post('/leave', self.leave)
         app.router.add_get('/ws', self.socket)
+        app.router.add_post('/look', self.look)
+        app.router.add_get('/see', self.see)
+        app.router.add_post('/give', self.give)
+        app.router.add_post('/give/{id}', self.piece)
+        app.router.add_get('/peek/{id}', self.peek)
+        app.router.add_get('/ring', self.chime)
         app.router.add_get('/app/{key}', self.made)
         app.router.add_get('/{name}', self.static)
         app.router.add_get('/', self.static)
@@ -1081,18 +1350,52 @@ class App:
     async def guard(self, req, handler):
         if req.headers.get('Host') not in self.hosts:
             raise web.HTTPNotFound()
-        if (req.method == 'POST' or req.path == '/ws') and req.headers.get('Origin') != f'{self.scheme}://{req.host}':
+        far = self.far(req)
+        if far and req.method == 'OPTIONS':      # 브라우저가 미리 물어보는 것
+            return web.Response(status=204, headers={**self.CORS, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-At, X-Device', 'Access-Control-Max-Age': '7200'})
+        if (req.method == 'POST' or req.path in ('/ws', '/see')) and not far and req.headers.get('Origin') != f'{self.scheme}://{req.host}':
             raise web.HTTPForbidden()
-        res = await handler(req)
+        try:
+            res = await handler(req)
+        except web.HTTPException as e:
+            if far:                              # 왜 안 되는지는 앱도 읽을 수 있게
+                e.headers.update(self.CORS)
+            raise
+        if far and not res.prepared:
+            res.headers.update(self.CORS)
         if not res.prepared and 'Content-Security-Policy' not in res.headers:
             res.headers.update({
-                'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
+                'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; "
                                            f"connect-src 'self' {'wss' if self.scheme == 'https' else 'ws'}://{req.host}; worker-src 'self'; "
                                            "media-src 'self' blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
                 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
                 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()'})
         return res
+
+    # 홈 화면 앱(종탑)은 heyvox.pages.dev에서 열려서 이 PC로 말을 건다. 켜 두었을 때 그 출처 하나만 들인다
+    CORS = {'Access-Control-Allow-Origin': SITE, 'Vary': 'Origin'}
+
+    def far(self, req):
+        tower = self.talk.tower
+        return bool(tower and tower.on and req.headers.get('Origin') == SITE)
+
+    def ticket(self, req):
+        """(로그인 표, 기기 표). PC가 준 페이지는 쿠키로, 홈 화면 앱은 머리말로 낸다."""
+        if not self.far(req):
+            return req.cookies.get(self.COOKIE), req.cookies.get(self.DEVICE, '')
+        given = [x.strip() for x in req.headers.get('Sec-WebSocket-Protocol', '').split(',')]
+        if len(given) == 3 and given[0] == 'vox':
+            return given[1], given[2]
+        kind, _, token = req.headers.get('Authorization', '').partition(' ')
+        return token if kind == 'Bearer' else None, req.headers.get('X-Device', '')[:64]
+
+    async def hi(self, req):
+        """홈 화면 앱이 이 PC가 맞는지, 어떤 판을 띄우면 되는지 묻는다. 로그인 화면에 어차피 보이는 것만 알려 준다."""
+        seal = self.talk.tower.sealed(req.query.get('n')) if self.far(req) else None
+        if not seal:
+            raise web.HTTPNotFound()
+        return web.json_response({'v': 1, 's': seal, 'w': edition(), 'pin': self.gate.pin.size or 4, 'lang': self.talk.set['lang'], 'eyes': self.talk.set['eyes']})
 
     def who(self, req):
         """어디서 왔나. 기록에만 쓴다."""
@@ -1115,7 +1418,7 @@ class App:
         if page is None:
             raise web.HTTPNotFound()
         return web.Response(text=page, content_type='text/html', headers={
-            'Content-Security-Policy': GUARD, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
+            'Content-Security-Policy': GUARD + (f' {SITE}' if self.talk.tower and self.talk.tower.on else ''), 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
             'Permissions-Policy': 'microphone=(), camera=(), geolocation=()'})
 
     async def pair(self, req):
@@ -1126,19 +1429,139 @@ class App:
                 raise
             except Exception:                    # 모르는 사람이 보낸 엉터리 글. 기록에 남기지 않는다
                 raise ValueError from None
-            token, device = await asyncio.to_thread(self.gate.login, pin, req.cookies.get(self.DEVICE, ''))
+            token, device = await asyncio.to_thread(self.gate.login, pin, self.ticket(req)[1])
         except PermissionError as e:
             return web.json_response({'error': str(e)}, status=429)
         except ValueError as e:
             return web.json_response({'error': str(e) if 'PIN' in str(e) else L('Try again.', '다시 입력해 줘.')}, status=403)
         print(L(f'✓ Correct PIN, device connected ({self.who(req)})', f'✓ PIN 확인, 기기가 연결됐어 ({self.who(req)})'))
+        if self.far(req):                        # 다른 출처에서는 쿠키가 안 간다. 앱이 직접 갖고 있는다
+            return web.json_response({'ok': True, 'token': token, 'device': device})
         res = web.json_response({'ok': True})
         res.set_cookie(self.COOKIE, token, max_age=self.gate.set['stay'] * 3600, secure=True, httponly=True, samesite='Strict', path='/')
         res.set_cookie(self.DEVICE, device, max_age=400 * 86400, secure=True, httponly=True, samesite='Strict', path='/')
         return res
 
+    async def look(self, req):
+        """PC 화면을 보거나 조종하기 전에 PIN을 한 번 더 확인한다. 로그인한 기기만 물어볼 수 있다."""
+        (token, device), talk = self.ticket(req), self.talk
+        if not self.gate.valid(token):
+            raise web.HTTPUnauthorized()
+        try:
+            try:
+                m = await req.json()
+                pin, drive = str(m.get('pin', ''))[:16], m.get('drive') is True
+            except web.HTTPException:
+                raise
+            except Exception:
+                raise ValueError from None
+            if not (drive and not pin and self.gate.fresh(token)):
+                await asyncio.to_thread(self.gate.look, pin, device, token)
+        except PermissionError as e:
+            return web.json_response({'error': str(e)}, status=429)
+        except ValueError as e:
+            return web.json_response({'error': str(e) if 'PIN' in str(e) else L('Try again.', '다시 입력해 줘.')}, status=403)
+        if not drive:
+            return web.json_response({'ok': True})
+        if talk.ws is None or talk.token != token:
+            raise web.HTTPConflict()
+        try:
+            talk.loop = asyncio.get_running_loop()
+            if await asyncio.to_thread(talk.brain.pc.screen.locked):
+                raise ToolError(L('The PC is locked.', 'PC가 잠겨 있어.'))
+            return web.json_response({'ok': True, 'helm': talk.helm.sit(token, device, self.kind(req))})
+        except ToolError as e:
+            return web.json_response({'ok': True, 'helm': 'no', 'why': str(e)})
+
+    @staticmethod
+    def kind(req):
+        """무슨 기기인지. PC에서 물어볼 때 보여 준다."""
+        agent = req.headers.get('User-Agent', '')
+        return next((name for sign, name in (('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', L('Android phone', '안드로이드 폰')), ('Macintosh', 'Mac'), ('Windows', L('Windows PC', '윈도우 PC'))) if sign in agent), L('device', '다른 기기'))
+
+    async def see(self, req):
+        """PC 화면을 보여 주는 길. 복스와 이야기하고 있는 바로 그 폰에만, PIN을 다시 확인한 동안만 연다."""
+        token, talk = self.ticket(req)[0], self.talk
+
+        def allowed():
+            return self.gate.looking(token, True) and talk.ws is not None and talk.token == token
+        if not allowed():
+            raise web.HTTPUnauthorized()
+        self.trust(req.protocol)
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=16384, compress=False, protocols=('vox',))
+        await ws.prepare(req)
+        print(L(f'· The phone is watching the PC screen ({self.who(req)})', f'· 폰에서 PC 화면을 보고 있어 ({self.who(req)})'), flush=True)
+        try:
+            await talk.view.serve(ws, allowed, token)
+        finally:
+            print(L('· The phone stopped watching the PC screen', '· 폰이 PC 화면 보기를 끝냈어'), flush=True)
+            if not ws.closed:
+                await ws.close()
+        return ws
+
+    # -------------------------------------------- 파일 맡기기
+    def mine(self, req):
+        """복스와 이야기하고 있는 바로 그 폰인지. 맞으면 연결의 자리를 지켜 준다."""
+        token, talk = self.ticket(req)[0], self.talk
+        if not self.gate.valid(token) or talk.token != token or not talk.parcels:
+            raise web.HTTPUnauthorized()
+        self.trust(req.protocol)
+        return talk.parcels
+
+    async def give(self, req):
+        """이름과 크기를 먼저 듣고, 받을 수 있으면 번호를 준다."""
+        parcels = self.mine(req)
+        try:
+            m = await req.json()
+            p = await asyncio.to_thread(parcels.begin, m.get('name'), m.get('size'))
+        except ToolError as e:
+            return web.json_response({'error': str(e)}, status=400)
+        except (ValueError, AttributeError):
+            raise web.HTTPBadRequest from None
+        return web.json_response({'id': p.id})
+
+    async def piece(self, req):
+        """파일의 한 조각. 끊기면 폰이 어디까지 왔는지 듣고 그 자리부터 다시 보낸다. 마지막 조각까지 오면 무엇을 받았는지 알려 준다."""
+        parcels = self.mine(req)
+        p, size = parcels.all.get(req.match_info['id']), req.content_length
+        if not p or not p.mine:
+            raise web.HTTPNotFound()
+        if p.busy or req.headers.get('X-At') != str(p.got) or p.got == p.size:
+            return web.json_response({'at': p.got, **({'item': p.card()} if p.got == p.size and not p.busy else {})}, status=409)
+        if not size or size > min(PIECE, p.size - p.got):
+            raise web.HTTPRequestEntityTooLarge(max_size=PIECE, actual_size=size or 0)
+        p.busy, p.at = True, time.monotonic()
+        try:
+            data = await asyncio.wait_for(req.content.readexactly(size), 180)
+            await asyncio.to_thread(parcels.write, p, data)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError):      # 오다가 끊겼다. 이 조각은 없던 것으로 한다
+            raise web.HTTPBadRequest from None
+        except OSError as e:
+            parcels.drop(p.id)
+            return web.json_response({'error': L(f'I couldn\'t save that file on the PC. ({e.strerror})', f'PC에 파일을 저장하지 못했어. ({e.strerror})')}, status=400)
+        finally:
+            p.busy = False
+        return web.json_response({'at': p.got, **({'item': await finish(parcels, p)} if p.got == p.size else {})})
+
+    async def peek(self, req):
+        """맡긴 사진의 작은 그림."""
+        p = self.mine(req).all.get(req.match_info['id'])
+        if not p or not p.pic:
+            raise web.HTTPNotFound()
+        return web.Response(body=p.pic, content_type='image/jpeg')
+
+    async def chime(self, req):
+        """지금 울리는 알람이 할 말. 폰이 종소리 사이사이에 튼다."""
+        self.mine(req)
+        file = self.talk.ringing and self.talk._voice(self.talk.ringing)
+        if not file or not file.exists():
+            return web.Response(status=204)
+        return web.Response(body=await asyncio.to_thread(file.read_bytes), content_type='audio/mpeg')
+
     async def leave(self, req):
-        self.gate.sessions.pop(req.cookies.get(self.COOKIE), None)
+        token, device = self.ticket(req)
+        if self.gate.sessions.pop(token, None) and device and self.talk.tower:      # 로그아웃한 폰에는 알림도 안 보낸다
+            self.talk.tower.drop(self.gate.mark(device))
         res = web.json_response({'ok': True})
         res.del_cookie(self.COOKIE, path='/', secure=True, httponly=True, samesite='Strict')
         return res
@@ -1152,13 +1575,13 @@ class App:
             print(L('Message error:', '메시지 처리 오류:'), type(e).__name__, str(e)[:200], flush=True)
 
     async def socket(self, req):
-        token = req.cookies.get(self.COOKIE)
+        token, device = self.ticket(req)
         if not self.gate.valid(token):
             raise web.HTTPUnauthorized()
         self.trust(req.protocol)
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024, compress=False)
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024, compress=False, protocols=('vox',))
         await ws.prepare(req)
-        self.talk.token = token
+        self.talk.token, self.talk.phone, self.talk.hidden = token, self.gate.mark(device) if device else '', False
         await self.talk.attach(ws)
         tell('phone', on=True)
         try:
@@ -1179,6 +1602,7 @@ class App:
             if self.talk.ws is ws:
                 tell('phone', on=False)
                 self.talk.ws = None
+                self.talk.unseen()
                 self.talk.ear = None
                 self.talk.speaking = 0
         return ws

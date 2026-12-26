@@ -171,17 +171,24 @@ class Library:
             system += L('\n[What you remember about your friend]\n', '\n[친구에 대해 기억하는 것]\n') + '\n'.join('- ' + f for f in facts)
         if found:
             system += L('\n[Older conversations that may help. Use them only if they fit]\n', '\n[도움이 될 수도 있는 예전 대화. 맞을 때만 써]\n') + found[:2000]
-        kept, room = [], 9000
+        kept, room, gave = [], 9000, L('(I gave you a file.)', '(파일을 줬어.)')
         for m in reversed(history):                      # 문맥에 들어갈 만큼만 최근 대화부터
-            room -= len(m['text'])
+            room -= len(m['text']) + 20
             if room < 0 and kept:
                 break
             if kept and kept[0]['role'] == m['role']:        # 같은 쪽이 이어서 한 말은 하나로
-                kept[0]['content'] = m['text'] + '\n' + kept[0]['content']
+                kept[0]['content'] = (m['text'] or gave) + '\n' + kept[0]['content']
             else:
-                kept.insert(0, {'role': m['role'], 'content': m['text']})
+                kept.insert(0, {'role': m['role'], 'content': m['text'] or gave})
         body = {'model': self.current, 'messages': [{'role': 'system', 'content': system}, *kept], 'stream': True, 'think': False,
                 'keep_alive': -1, 'options': {'num_ctx': 8192 if self.current != MIND else 6144, 'temperature': HEAT[s['mood']], 'num_predict': 2400, **LOAD}}
+        async for bit in self._talk(body):
+            yield bit
+
+    async def read(self, messages, eyes=False, most=900):
+        """파일을 보고 대답하기. 사진은 눈으로 쓰는 모델이, 글은 대화하는 모델이 본다."""
+        body = {'model': EYES if eyes else self.current, 'messages': messages, 'stream': True, 'think': False, 'keep_alive': '30m' if eyes and self.current != EYES else -1,
+                'options': {'num_ctx': 8192 if self.current == EYES or not eyes and self.current != MIND else 4096 if eyes else 6144, 'temperature': .2, 'num_predict': most, **LOAD}}
         async for bit in self._talk(body):
             yield bit
 

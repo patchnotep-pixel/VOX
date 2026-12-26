@@ -56,15 +56,15 @@ const chat = (() => {
   const down = () => { box.scrollTop = box.scrollHeight; };
   const far = () => document.body.classList.toggle('far', box.scrollHeight - box.scrollTop - box.clientHeight > 260);
   // 아직 아무 말도 없을 때 눌러 볼 수 있는 말
-  const coding = () => document.body.dataset.side === 'code', hint = () => T.t(!coding() ? 'message' : studio.app ? 'change' : 'build');
+  const coding = () => document.body.dataset.side === 'code', hint = () => T.t(bag.any() && !coding() ? 'give' : !coding() ? 'message' : studio.app ? 'change' : 'build');
   function ideas() { field.placeholder = hint(); $('ideas').replaceChildren(...(coding() ? T.builds() : T.examples()).slice(0, 6).map(x => { const b = el('button', '', x); b.type = 'button'; return b; })); }
   function turn(role, text, more) {
-    const stick = near(), d = role === 'app' ? studio.card(more) : el('div', role); if (role === 'assistant') paint(d, text); else if (role !== 'app') d.append(text);
+    const stick = near(), d = role === 'app' ? studio.card(more) : el('div', role); if (role === 'assistant') paint(d, text); else if (role === 'user' && more?.files?.length) { d.classList.add('has'); d.append(bag.cards(more.files)); if (text) d.append(el('span', 'said', text)); } else if (role !== 'app') d.append(text);
     live && live !== d && role !== 'assistant' ? box.insertBefore(d, live) : box.append(d); if (stick || role === 'user') down(); return d;
   }
   // 일하는 중에는 멈추기 버튼이 되고, Task Mode에서 글을 쓰면 할 일을 더 시키는 보내기 버튼으로 돌아온다
-  const halting = () => busy && !(document.body.dataset.side !== 'normal' && field.value.trim());
-  function working(on) { busy = on; const h = halting(); $('send').classList.toggle('stop', h); $('send').classList.toggle('full', !!field.value.trim()); $('send').setAttribute('aria-label', T.t(h ? 'halt' : 'send')); }
+  const full = () => !!field.value.trim() || bag.any() && !coding(), halting = () => busy && !(document.body.dataset.side !== 'normal' && full());
+  function working(on) { busy = on; const h = halting(); $('send').classList.toggle('stop', h); $('send').classList.toggle('full', full()); $('send').classList.toggle('soon', bag.soon); $('send').setAttribute('aria-label', T.t(h ? 'halt' : 'send')); }
   // 할 일 목록. 옆 패널과 대화 안에서 같이 쓴다
   function todo(list, items) {
     if (items.length < list.children.length || items.some((x, i) => list.children[i] && list.children[i].dataset.text !== x.text)) list.replaceChildren();
@@ -84,6 +84,11 @@ const chat = (() => {
   function waiting() { if (!live) { live = turn('assistant', ''); live.classList.add('wait'); live.raw = ''; } working(true); }
   function rest() { working(false); if (live && live.classList.contains('wait')) { live.remove(); live = null; } }
   function label(text) { if (live && live.classList.contains('wait')) live.textContent = text || ''; }
+  function picks(items) {                  // 바로 눌러서 대답할 수 있는 말
+    const d = el('div', 'picks'); d.append(...items.map(x => { const b = el('button', '', x); b.type = 'button'; return b; })); d.onmousedown = e => e.preventDefault();      // 키보드가 내려가면서 단추가 손가락 밑에서 달아나지 않게
+    d.onclick = e => { const b = e.target.closest('button'); if (b) { tools.audio(); d.remove(); send({t: 'text', text: b.textContent}); } };
+    box.append(d); down();
+  }
   function grow() { field.style.height = 'auto'; field.style.height = Math.min(field.scrollHeight, 130) + 'px'; }
 
   // ---------------------------------------------- 모델
@@ -108,16 +113,20 @@ const chat = (() => {
   }
 
   function init(t) {
-    tools = t; send = tools.send; ideas();
+    tools = t; send = tools.send; bag.init({audio() {}, ...t, note: text => turn('note', text), changed: () => { field.placeholder = hint(); working(busy); }}); ideas();
     new MutationObserver(() => { if (document.body.toggleAttribute('data-empty', !box.children.length) !== init.empty) { init.empty = !box.children.length; tools.layout(); } far(); }).observe(box, {childList: true}); document.body.toggleAttribute('data-empty', init.empty = true);
-    box.addEventListener('scroll', far, {passive: true});
+    let low = true, tall = 0;                 // 맨 아래를 보고 있었으면, 키보드나 단추 줄이 오르내려도 맨 아래를 지킨다
+    box.addEventListener('scroll', () => { if (box.clientHeight === tall) low = near(); far(); }, {passive: true});
+    new ResizeObserver(() => { tall = box.clientHeight; if (low) down(); far(); }).observe(box);
     $('down').onclick = () => box.scrollTo({top: box.scrollHeight, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); $('down').addEventListener('pointerdown', e => e.preventDefault());
     $('ideas').onclick = e => { const b = e.target.closest('button'); if (b) { tools.audio(); send({t: 'text', text: b.textContent}); } }; $('ideas').addEventListener('pointerdown', e => e.preventDefault());
-    field.addEventListener('input', () => { grow(); working(busy); });
+    field.addEventListener('input', () => { bag.cancel(); grow(); working(busy); });
     field.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); $('compose').requestSubmit(); } });
     $('compose').onsubmit = e => {
       e.preventDefault(); tools.audio(); if (halting()) { send({t: 'tap'}); return; }
-      const text = field.value.trim(); if (!text) return; field.value = ''; grow(); working(busy); send({t: 'text', text});
+      const text = field.value.trim(), files = coding() ? [] : bag.ids(); if (!text && !files.length && !bag.any()) return;
+      if (!coding() && bag.busy()) { bag.soon ? bag.cancel() : bag.when(() => $('compose').requestSubmit()); working(busy); return; }       // 다 올라가면 저절로 보낸다
+      field.value = ''; grow(); working(busy); send({t: 'text', text, ...(files.length ? {files} : {})});
     };
     box.addEventListener('click', () => { if (!String(getSelection())) field.blur(); });       // 대화를 톡 누르면 키보드를 내린다
     $('send').addEventListener('pointerdown', e => e.preventDefault());        // 보내도 키보드가 내려가지 않게
@@ -135,8 +144,11 @@ const chat = (() => {
   }
   // PC가 보낸 것. 창이 닫혀 있어도 받아 두어서, 언제 열어도 하던 이야기가 그대로 있다
   function told(m) {
+    bag.told(m);
+    if (m.t === 'heard') for (const d of box.querySelectorAll('.picks')) d.remove();
     if (m.t === 'hello' || m.t === 'chat') { asking = false; box.replaceChildren(); live = board = null; for (const x of m.chat || m.items || []) turn(x.role, x.text, x); if ((m.tasks || []).some(x => x.state !== 'done')) tasks(m.tasks); if (m.busy) { waiting(); if (m.draft) { live.raw = m.draft; live.classList.remove('wait'); paint(live, m.draft); } } else working(false); down(); if (m.model !== undefined) name(m.model); ideas(); }
-    else if (m.t === 'heard') { asking = false; live?.remove(); live = null; turn('user', m.text); waiting(); field.placeholder = hint(); }
+    else if (m.t === 'heard') { asking = false; live?.remove(); live = null; turn('user', m.text, m); waiting(); field.placeholder = hint(); }
+    else if (m.t === 'picks') picks(m.items);
     else if (m.t === 'wait') waiting();
     else if (m.t === 'app') field.placeholder = hint();
     else if (m.t === 'bit') {
