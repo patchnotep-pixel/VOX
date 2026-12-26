@@ -1,0 +1,21 @@
+/* 복스의 컴퓨터(rig.js) */
+#comp{position:absolute;left:18px;top:16px;display:flex;align-items:center;gap:8px;height:42px;padding:0 17px 0 13px;border:0;border-radius:21px;background:rgba(24,30,44,.88);color:#e8edf5;font:inherit;font-size:15.5px;font-weight:560;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);cursor:pointer;transition:background .15s,opacity .2s,scale .3s var(--spring)}
+#comp:hover{background:rgba(44,53,74,.95)}#comp:active{scale:.95}.none #comp,.deco #comp{opacity:0;pointer-events:none}
+:is(#comp,#rigbar) svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#rig{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:#0b0d14;opacity:0;visibility:hidden;scale:.12;border-radius:60px;overflow:hidden;transition:scale .3s cubic-bezier(.5,0,.8,.4),opacity .12s .18s,border-radius .3s,visibility 0s .32s}
+#rig.on{opacity:1;visibility:visible;scale:1;border-radius:0;transition:scale .46s cubic-bezier(.2,.9,.25,1),opacity .1s,border-radius .4s}
+#rigbar{flex:none;display:flex;align-items:center;justify-content:center;position:relative;height:44px;color:#e8edf5}
+#rigask{display:flex;align-items:center;width:min(360px,calc(100% - 340px));height:34px;padding:0 4px 0 14px;border-radius:17px;background:rgba(255,255,255,.09);transition:background .2s,box-shadow .2s}
+#rigask:focus-within{background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 2px var(--ac)}
+#rigsay{flex:1;min-width:0;border:0;outline:0;background:none;color:#fff;font:inherit;font-size:15px}#rigsay::placeholder{color:#97a2b4}
+#rigbar #rigask button{position:static;justify-content:center;width:28px;height:28px;padding:0;border-radius:50%;background:var(--ac);color:var(--on)}#rigask svg{width:17px;height:17px;stroke-width:2.4}
+#rigask .halt{display:none;fill:currentColor;stroke:none}.vox #rigask .halt{display:block}.vox #rigask .go{display:none}
+#rigline{position:absolute;left:50%;bottom:22px;z-index:2;margin:0;max-width:calc(100% - 60px);padding:9px 18px 10px;border-radius:21px;background:rgba(15,19,29,.94);color:#fff;font-size:16px;line-height:1.35;text-align:center;opacity:0;translate:-50% 12px;pointer-events:none;transition:opacity .16s,translate .34s var(--spring);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 26px #0008}#rigline.on{opacity:1;translate:-50% 0}
+.vox iframe{box-shadow:inset 0 0 0 2px var(--ac)}
+#rigbar button{position:absolute;left:8px;display:flex;align-items:center;gap:4px;height:34px;padding:0 14px 0 6px;border:0;border-radius:17px;background:none;color:inherit;font:inherit;font-size:15px;cursor:pointer;transition:background .15s,scale .3s var(--spring)}
+#rigbar button:hover{background:rgba(255,255,255,.1)}#rigbar button:active{scale:.95}
+#rig iframe{flex:1;width:100%;min-height:0;border:0;background:#000;opacity:0;transition:opacity .25s}#rig iframe.up{opacity:1}
+#rig iframe{position:relative;z-index:1}
+#rigwait{position:absolute;left:0;right:0;top:50%;margin:0;text-align:center;color:#97a2b4;font-size:16px}
+@media(max-width:560px){#comp span,#rigbar span{display:none}#comp{padding:0 11px}}
+@media(prefers-reduced-motion:reduce){#rig,#rig.on{transition-duration:.01s}}

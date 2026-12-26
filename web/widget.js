@@ -10,7 +10,7 @@ const W = {
   steered: ['Your phone has the wheel', '폰에서 조종하는 중'], cut: ['Stop', '끊기'],
   fivemore: ['5 more minutes', '5분만 더'], fivelater: ['Again in 5 min', '5분 뒤에 다시'], imup: ['I\'m up', '일어났어'], ok: ['Got it', '알았어'], morning: ['Good morning!', '좋은 아침!'], soon: ['Okay, {} more minutes!', '알았어, 딱 {}분이야!'], timesup: ['Time\'s up', '시간 다 됐어'], timer: ['Timer', '타이머'], again: ['I\'ll ring again', '조금 뒤에 다시 울릴게'], left: ['{} left', '{} 남았어'], stopit: ['Cancel the timer', '타이머 취소'], stopalarm: ['Don\'t ring again', '다시 안 울려도 돼'],
   nice: ['I like it here!', '여기 좋다!'], house: ['That\'s my little house over there! When it\'s quiet for 5 minutes I go home and nap. Knock on the door and I\'ll come out.', '저기 저 작은 집이 내 집이야! 5분 동안 조용하면 집에 가서 잘게. 문을 똑똑 두드리면 나올게.'],
-  bye: ['I\'m heading home for a bit!', '나 집에 갔다 올게!'], back: ['Here I am!', '나왔어!'], slept: ['Yaaawn… that was a good nap!', '으아암… 잘 잤다!'], woke: ['I was SLEEPING!!', '자고 있었단 말이야!!'], here: ['I\'m over here!', '나 여기 있어!'], dizzy: ['Whoa… everything\'s spinning…', '으어… 어질어질해…'], pet: [['Hehe', 'That feels nice~', 'More, please!', 'That tickles~', 'You\'re the best!'], ['헤헤', '기분 좋다~', '더 해 줘!', '간지러워~', '네가 최고야!']], notyet: ['I\'m still getting ready. Give me a moment.', '아직 준비하는 중이야. 조금만 기다려 줘.'],
+  bored: ['I\'m bored… I\'ll go play on my computer!', '심심해… 집에 가서 컴퓨터 할래!'], onway: ['Coming!', '응, 갈게!'], busyhere: ['Give me a second, I\'m busy!', '잠깐만, 지금 바빠!'], bye: ['I\'m heading home for a bit!', '나 집에 갔다 올게!'], back: ['Here I am!', '나왔어!'], slept: ['Yaaawn… that was a good nap!', '으아암… 잘 잤다!'], woke: ['I was SLEEPING!!', '자고 있었단 말이야!!'], here: ['I\'m over here!', '나 여기 있어!'], dizzy: ['Whoa… everything\'s spinning…', '으어… 어질어질해…'], pet: [['Hehe', 'That feels nice~', 'More, please!', 'That tickles~', 'You\'re the best!'], ['헤헤', '기분 좋다~', '더 해 줘!', '간지러워~', '네가 최고야!']], notyet: ['I\'m still getting ready. Give me a moment.', '아직 준비하는 중이야. 조금만 기다려 줘.'],
 };
 let s = {step: 'boot', ready: {}}, ko = document.documentElement.lang === 'ko', spot = null;
 let open = false, inside = false, typing = false, busy = false, away = false, mine = false, asking = null, mood = 'idle', roamed = false, steer = false;      // steer: 폰에서 이 PC를 조종하는 중. 끊는 단추를 늘 보여 준다
@@ -44,7 +44,7 @@ let leaving = 0;
 function show(on) {
   if (on === open || on && (bell || steer || asking || away || aside || held || living === 'home' || living === 'coming')) return;
   open = on; body.classList.toggle('open', on); clearTimeout(leaving);
-  if (on) { face.set(busy ? face.state : 'curious'); setTimeout(rest, 900); if (s.nap) send({t: 'here'}); } else { $('say').blur(); tell({type: false}); typing = false; }
+  if (on) { if (performance.now() > woozy) { face.set(busy ? face.state : 'curious'); setTimeout(rest, 900); } if (s.nap) send({t: 'here'}); } else { $('say').blur(); tell({type: false}); typing = false; }
   mark();
 }
 function drift() {                       // 마우스가 떠나면 조금 있다가 닫는다. 쓰던 글이 있으면 그대로 둔다
@@ -75,7 +75,7 @@ $('halt').onclick = halt;
 $('vox').onclick = () => { $('vox').blur(); if (body.classList.contains('touched')) return; if (bell) { send({t: 'ring-later', minutes: 5}); return; } face.set('happy'); setTimeout(rest, 900); tell({open: true}); };
 
 // ------------------------------------------------ 손을 잡고 끌면 옮기고, 머리를 문지르면 쓰다듬는다. 그냥 누르면 대화 창이 열린다
-let feel = '', rubbed = 0, calm = 0;
+let feel = '', rubbed = 0, calm = 0, woozy = 0;       // woozy: 이때까지는 어지러워서 다른 표정을 짓지 않는다
 const spotOf = e => { const r = $('vox').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, dress = () => ({eyes: s.eyes, hat: s.hat, stickers: s.stickers});
 $('vox').addEventListener('mousedown', e => { if (e.button || away) return; const part = face.part(...spotOf(e)); hold = {part, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, far: 0, moved: false}; if (part !== 'head') { tell({near: dress()}); face.set('surprised'); } });
 addEventListener('mousemove', e => {
@@ -100,7 +100,7 @@ function stroke(e, far) {
 }
 window.lifted = () => { stir(); held = true; show(false); quiet(); body.classList.add('lifted'); };
 window.landed = dizzy => {               // 놓은 자리에 앉았다
-  held = false; hold = null; body.classList.remove('lifted'); face.set(dizzy ? 'dizzy' : 'happy'); if (!dizzy) face.trick('land'); mark(); if (!busy && !asking) { speak(t(dizzy ? 'dizzy' : 'nice')); hush(dizzy ? 3000 : 2300); } clearTimeout(calm); calm = setTimeout(rest, dizzy ? 3000 : 1500);
+  held = false; hold = null; body.classList.remove('lifted'); woozy = dizzy ? performance.now() + 2950 : 0; face.set(dizzy ? 'dizzy' : 'happy'); if (!dizzy) face.trick('land'); mark(); if (!busy && !asking) { speak(t(dizzy ? 'dizzy' : 'nice')); hush(dizzy ? 3000 : 2300); } clearTimeout(calm); calm = setTimeout(rest, dizzy ? 3000 : 1500);
 };
 window.aside = on => { aside = on; body.classList.toggle('aside', on && !bell && !steer); if (on) show(false); mark(); };      // 대화 창이 앞에 와서 겹치면 비켜 준다. 복스가 둘이 되고, 보내기 단추도 가리니까
 
@@ -156,7 +156,7 @@ function ask(m) { if (!m && asking && inside) setTimeout(() => inside && show(tr
 
 // ------------------------------------------------ 표정과 PC 나들이
 function work(on) { busy = on; fill(); if (!on) drift(); }
-function rest() { if (bell || away || held || hold?.moved || living !== 'out') return; if (sway()) return; face.set(hoping ? 'catching' : busy ? (mood === 'idle' ? 'thinking' : mood) : s.nap ? 'sleeping' : ['setup', 'opening'].includes(s.step) || s.ready?.mind === 'loading' ? 'working' : 'idle'); }
+function rest() { if (performance.now() < woozy || bell || away || held || hold?.moved || living !== 'out') return; if (sway()) return; face.set(hoping ? 'catching' : busy ? (mood === 'idle' ? 'thinking' : mood) : s.nap ? 'sleeping' : ['setup', 'opening'].includes(s.step) || s.ready?.mind === 'loading' ? 'working' : 'idle'); }
 let setting = 0;
 
 // ------------------------------------------------ 알람. 울리면 집에 있다가도 나와서 자명종이 되고, 타이머가 돌면 머리 위에 남은 시간을 적어 둔다
@@ -195,8 +195,8 @@ let tune = null, dancing = false, fading = 0, clicked = -1, seen = null;
 const groovy = () => tune && !bell && !busy && !asking && !away && !held && !hold && !aside && !hoping && !open && living === 'out' && !body.classList.contains('talking') && !['setup', 'opening', 'bye'].includes(s.step);
 function sway() { dancing = !!groovy(); if (dancing) face.set('groove'); return dancing; }
 function beat(m) {
-  clearTimeout(fading); tune = m.on ? {at: m.at, every: m.every, snap: m.snap} : null; if (tune) { face.groove(tune); fading = setTimeout(() => beat({on: false}), 9000); }
-  if (!tune) { if (dancing) { dancing = false; rest(); } } else if (!dancing) sway();
+  clearTimeout(fading); tune = m.on ? {at: m.at, every: m.every, n: m.n, snap: m.snap} : null; if (tune) { face.groove(tune); fading = setTimeout(() => beat({on: false}), 9000); }
+  if (!tune) { clicked = -1; if (dancing) { dancing = false; rest(); } } else if (!dancing) sway();
 }
 setInterval(() => {
   const now = living === 'out' && !aside && !away; if (now !== seen) { seen = now; send({t: 'out', on: now}); }
@@ -204,7 +204,7 @@ setInterval(() => {
   if (dancing) idle = Math.max(idle, performance.now() - QUIET + 20000);      // 노래가 나오는 동안에는 집에 가지 않는다. 끝나고 조금 있다가 간다
 }, 400);
 setInterval(() => {                      // 딱 소리는 서버가 낸다. 나갈 때까지 걸리는 만큼 미리 알려 준다
-  if (!dancing || !tune.snap) return; const n = Math.ceil((Date.now() + 40 - tune.at) / tune.every), at = tune.at + n * tune.every; if (n !== clicked && at - Date.now() < 260 && face.clicks(n)) { clicked = n; send({t: 'snap', at}); }
+  if (!dancing || !tune.snap) return; const k = Math.ceil((Date.now() + 40 - tune.at) / tune.every), n = k + (tune.n || 0), at = tune.at + k * tune.every; if (n > clicked && at - Date.now() < 260 && face.clicks(n)) { clicked = n; send({t: 'snap', at}); }
 }, 60);
 async function trip(on, gone = 0) {
   if (on) { away = true; inside = false; show(false); quiet(); body.classList.add('roam'); mark(); return; }
@@ -221,8 +221,8 @@ function stir(now = false) {             // 누가 불렀거나 일이 생겼다
   idle = performance.now(); if (living === 'going') stay(); else if (living === 'home') come(''); if (now && living !== 'out') appear();
 }
 setInterval(() => { if (living === 'out' && performance.now() - idle > QUIET && free()) go(); }, 3000);
-async function go() {
-  const n = ++leg, on = () => n === leg; living = 'going'; tell({near: dress(), cart: true}); face.set('happy'); face.trick('wave'); speak(t('bye')); await wait(2200); if (!on()) return;
+async function go(called = false) {     // called: 집에서 불렀다
+  const n = ++leg, on = () => n === leg; living = 'going'; tell({near: dress(), cart: true}); face.set('happy'); face.trick('wave'); speak(t(called ? 'onway' : Math.floor(Date.now() / 420000) % 2 && (s.home?.things ? s.home.things.some(x => x[0] === 'pc') : true) ? 'bored' : 'bye')); await wait(called ? 900 : 2200); if (!on()) return;
   quiet(); face.set('idle'); await wait(180); if (on()) tell({walk: 'home', eyes: face.eyes, look: dress(), time: 2.7, quiet: aside});
 }
 function stay() {                        // 가려다가 부르는 소리를 들었다. 벌써 나섰으면 돌아온다
@@ -244,7 +244,7 @@ window.slip = async home => {            // 영화나 게임이 화면을 다 �
   if (home) { body.classList.add('slip'); await wait(420); if (living === 'going') came('home'); return; }
   face.pause(false); body.classList.remove('homed'); void body.offsetWidth; came('out');
 };
-window.knocked = () => { if (living === 'home') come('knock'); else if (living === 'out') { tell({yard: 'away'}); if (!busy && !asking && !away && !held && !aside) { idle = performance.now(); face.set('happy'); face.trick('wave'); speak(t('here')); hush(1900); setTimeout(rest, 1900); } } };
+window.knocked = () => { if (living === 'home') come('knock'); else if (living === 'out') { if (guest || held || hold || bell || steer || away) { tell({yard: 'away'}); return; } tell({yard: 'call'}); if (busy || asking || gifts.length) { speak(t('busyhere')); hush(1900); return; } show(false); clicked = -1; setTimeout(() => living === 'out' && !busy && !asking && !held && go(true), 700); } };      // 밖에 있을 때 문을 누르면 집으로 부른다
 window.woken = mad => { if (living === 'home') come(mad ? 'mad' : 'woke'); };
 
 // ------------------------------------------------ VOX가 알려 주는 것

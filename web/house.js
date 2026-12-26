@@ -18,7 +18,9 @@ const house = (() => {
     lamp: {size: [1, 1], small: true}, floorlamp: {size: [2, 2]}, mushroom: {size: [1, 1], small: true}, fish: {size: [1, 1], small: true}, plant: {size: [2, 2]}, cactus: {size: [1, 1], small: true}, teddy: {size: [1, 1], small: true}, berry: {size: [2, 2]}, rocket: {size: [2, 2]}, tree: {size: [4, 4]}, gift: {size: [1, 1], small: true},
     rug: {size: [7, 7], flat: true}, mat: {size: [8, 5], flat: true}, frame: {wall: [2.4, 2.4]}, clock: {wall: [1.8, 1.8]}, garland: {wall: [8, 1.2]},
   }, MOST = 40;
-  const START = {wall: 'eyes', paper: 'star', floor: 'oak', quilt: 'eyes', patch: 'none', roof: 'eyes', things: [['bed', 1, 0, 0], ['stand', 9, 0, 0], ['lamp', 9.5, .5, 0], ['rug', 8, 8, 0], ['plant', 0, 13, 0], ['frame', 12.3, 5.1, 0, 40]]};
+  const START = {wall: 'eyes', paper: 'star', floor: 'oak', quilt: 'eyes', patch: 'none', roof: 'eyes', things: [['bed', 1, 0, 0], ['stand', 9, 0, 0], ['lamp', 9.5, .5, 0], ['rug', 7, 7, 0], ['desk', 0, 11, 3], ['pc', .5, 12.5, 3], ['chair', 3, 12, 1], ['plant', 14, 0, 0], ['frame', 12.3, 5.1, 0, 40]]};
+  // 집에 있는 동안 컴퓨터를 하는 시간인지. 7분씩 번갈아 자고 논다. 시계만 보고 정해서 집 밖과 집 안이 늘 같다
+  const fun = h => Math.floor(Date.now() / 420000) % 2 === 1 && read(h).things.some(t => t[0] === 'pc');
   // 한 번에 바꾸는 방들
   const SETS = {
     start: START,
@@ -33,6 +35,6 @@ const house = (() => {
   const {exp, max, min} = Math, soft = p => { p = max(0, min(1, p)); return p * p * (3 - 2 * p); };
   const hour = () => { const d = new Date(), q = /[?&]at=([\d.]+)/.exec(location.search); return q ? +q[1] : d.getHours() + d.getMinutes() / 60; };
   const sun = h => ({day: soft((h - 6.6) / 1.5) * (1 - soft((h - 17.2) / 1.7)), dusk: .95 * max(exp(-(((h - 7) / .75) ** 2)), exp(-(((h - 18.1) / .95) ** 2)))});
-  return {hour, sun, DYES, WALLS, PAPERS, FLOORS, QUILTS, PATCH, ROOFS, THINGS, MOST, SETS, START, read, light,
+  return {fun, hour, sun, DYES, WALLS, PAPERS, FLOORS, QUILTS, PATCH, ROOFS, THINGS, MOST, SETS, START, read, light,
     wall: (h, eyes) => WALLS[h.wall] || EYEWALL[eyes] || EYEWALL.blue, quilt: (h, eyes) => QUILTS[h.quilt] || (DYES[eyes] || DYES.blue)[1], roof: (h, eyes) => ROOFS[h.roof] || (DYES[eyes] || DYES.blue)[1]};
 })();

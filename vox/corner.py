@@ -92,8 +92,10 @@ class Pane:
         if least:
             form.MinimumSize = Size(round(least[0] * k), round(least[1] * k))
         how = CoreWebView2CreationProperties()
-        how.UserDataFolder = str(DATA / 'corner')
-        how.AdditionalBrowserArguments = '--autoplay-policy=no-user-gesture-required --disable-features=ElasticOverscroll,CalculateNativeWinOcclusion'      # 알람은 누르지 않아도 울려야 한다
+        # 비치는 작은 창은 그래픽카드 없이 그린다. 그래픽카드로 그리면 창을 옮길 때 그림이 잘린 채 화면에 남는 PC가 있다. 3D 방만 따로 그래픽카드를 쓴다
+        solid = name.startswith('room')
+        how.UserDataFolder = str(DATA / ('corner3d' if solid else 'corner'))
+        how.AdditionalBrowserArguments = '--autoplay-policy=no-user-gesture-required --disable-features=ElasticOverscroll,CalculateNativeWinOcclusion' + ('' if solid else ' --disable-gpu')      # 알람은 누르지 않아도 울려야 한다
         view.CreationProperties, view.Dock, view.AllowExternalDrop = how, F.DockStyle.Fill, bool(to)
         view.DefaultBackgroundColor = Color.Transparent if clear else form.BackColor
         form.Controls.Add(view)
@@ -296,6 +298,11 @@ class Desk(Nook):
 
     def front(self, pane):
         pane.level()
+
+    def reveal(self, pane, on):
+        """쓰지 않는 동안에는 창째로 숨긴다. 그림이 덜 지워진 채로 화면에 남은 적이 있다."""
+        if pane and pane.get_visible() != on:
+            pane.show() if on else pane.hide()
 
     def showing(self):
         """영화나 게임이 화면을 가득 쓰고 있는지."""

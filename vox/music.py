@@ -192,7 +192,7 @@ class Groove:
 
     def __init__(self, tell, music=None):
         self.tell, self.music = tell, music      # tell(딕셔너리): 다른 실에서 불러도 되는 함수. music(16kHz 소리): 노래일 가능성 0~1
-        self.off, self.snap, self.level = threading.Event(), None, .1
+        self.off, self.snap, self.level, self.clicked = threading.Event(), None, .1, 0
         self.off.set()
 
     def hear(self, on):
@@ -207,6 +207,9 @@ class Groove:
     def click(self, at):
         """화면에서 at(1970년부터의 초)에 튕긴다. 그때 들리게 딱 소리를 낸다."""
         at += LEAD
+        if abs(at - self.clicked) < .16:          # 자리를 조금 고친 같은 박자다
+            return
+        self.clicked = at
         if not self.off.is_set() and time.time() < at < time.time() + 1.5:
             if not (self.snap and self.snap.live()):
                 self.snap = Snap()
@@ -230,7 +233,7 @@ class Groove:
             off.wait(5)                          # 소리 프로그램이 다시 켜지는 중일 수 있다
 
     def _follow(self, ear, off):
-        beat, heard, zero, seen, dance, good, bad, song, next_song, next_think, ref, every, last, odd, told = Beat(), 0, None, 0, False, 0, 0, 0., 0, 0, 0, 0, 0, 0, (0, 0, 0)
+        beat, heard, zero, seen, dance, good, bad, song, next_song, next_think, ref, every, last, odd, told, turn = Beat(), 0, None, 0, False, 0, 0, 0., 0, 0, 0, 0, 0, 0, (0, 0, 0), 0       # turn: 지금 ref가 몇 번째 박자인지. 자리를 고쳐도 번호는 이어진다
         near = np.zeros(int(RATE * .976), np.float32)
 
         def stop():
@@ -285,7 +288,7 @@ class Groove:
             last = due
             good, bad = (good + 1 if same else 1) if beat.sure > self.SURE and song > .4 else 0, bad + 1 if beat.sure < self.LOST or song < .15 else 0
             if not dance and good >= 4:
-                dance, ref, every = True, due, gap
+                dance, ref, every, turn = True, due, gap, 0
             elif dance and bad >= 10:
                 stop()
             if not dance or not beat.sure:
@@ -295,21 +298,24 @@ class Groove:
                 odd += 1
                 if odd < 4:
                     continue
+                turn += max(1, round((due - ref) / every))
                 ref, every = due, gap
             else:
-                ref, every = ref + round((due - ref) / gap) * gap + off_by * .4, every + (gap - every) * .3
+                step = round((due - ref) / gap)
+                turn += step
+                ref, every = ref + step * gap + off_by * .4, every + (gap - every) * .3
             odd = 0
             old, long, when = told
             drift = abs((ref - old + every / 2) % every - every / 2) if old else 1
             if drift > .008 or abs(long / every - 1) > .004 or now - when > 3:
                 told = (ref, every, now)
-                self.tell({'t': 'beat', 'on': True, 'at': round(ref * 1000, 1), 'every': round(every * 1000, 2)})
+                self.tell({'t': 'beat', 'on': True, 'at': round(ref * 1000, 1), 'every': round(every * 1000, 2), 'n': turn, 'now': round(now * 1000)})
         stop()
 
 
 class Snap:
     """손가락 튕기는 소리. 녹음한 것이 아니라 그 자리에서 만든다. 소리 길을 열어 두고, 나갈 때가 된 만큼만 적어 준다."""
-    RATE, AHEAD, SLOW = 48000, 2880, 0 if sys.platform == 'win32' else .072        # AHEAD: 미리 적어 두는 칸 수. SLOW: 적은 소리가 스피커 쪽에 닿기까지(초)
+    RATE, AHEAD, SLOW = 48000, 5280 if sys.platform == 'win32' else 2880, 0 if sys.platform == 'win32' else .072        # AHEAD: 미리 적어 두는 칸 수. SLOW: 적은 소리가 스피커 쪽에 닿기까지(초)
 
     def __init__(self):
         n = int(self.RATE * .07)

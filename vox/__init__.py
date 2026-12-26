@@ -1,7 +1,7 @@
 import os
 import sys
 
-VERSION = '6.0.0'
+VERSION = '6.1.0'
 STAGE = ''
 NAME = f'{VERSION} {STAGE}'.strip()
 

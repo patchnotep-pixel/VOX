@@ -1,0 +1,18 @@
+/* PC에서 여는 내 앱(apps.js) */
+.apps{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:#05070c;color:#f1f4f9;opacity:0;visibility:hidden;translate:0 14px;transition:opacity .16s,translate .34s var(--spring),visibility 0s .16s}
+.apps.on{opacity:1;visibility:visible;translate:0 0;transition:opacity .16s,translate .34s var(--spring)}
+.apps header{display:flex;align-items:center;gap:8px;flex:none;padding:12px 12px 10px 20px}
+.apps h1{flex:1;min-width:0;margin:0;font-size:19px;font-weight:680;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apps header button{display:grid;place-items:center;width:38px;height:38px;flex:none;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;transition:background .2s,scale .3s var(--spring)}
+.apps header button:hover{background:rgba(255,255,255,.1)}.apps header button:active{scale:.9}
+.apps header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.apps .back{display:none!important}.apps.run .back{display:grid!important;margin-left:-10px}
+.apps .list{flex:1;overflow:auto;padding:4px 14px 18px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;align-content:start}
+.apps .list button{display:flex;align-items:center;gap:14px;padding:10px;border:0;border-radius:18px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .2s,scale .3s var(--spring)}
+.apps .list button:hover{background:rgba(255,255,255,.07)}.apps .list button:active{scale:.97}
+.apps .list i{display:grid;place-items:center;width:50px;height:50px;flex:none;border-radius:16px;background:linear-gradient(hsl(var(--hue) 72% 62%),hsl(var(--hue) 70% 40%));color:#fff;font-size:23px;font-weight:760;font-style:normal}
+.apps .list span{min-width:0}.apps .list b{display:block;font-size:16px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.apps .list small{color:#97a2b4;font-size:13px}
+.apps .list p{grid-column:1/-1;margin:30vh auto 0;max-width:20em;text-align:center;color:#97a2b4;font-size:16px;line-height:1.5;word-break:keep-all;text-wrap:balance}
+.apps .stage{display:none;flex:1;padding:0 12px 12px}.apps.run .stage{display:block}.apps.run .list{display:none}
+.apps iframe{display:block;width:100%;height:100%;border:0;border-radius:18px;background:#fff}
+.apps .oops{position:absolute;left:50%;bottom:26px;translate:-50% 0;margin:0;max-width:calc(100% - 60px);padding:9px 16px;border-radius:16px;background:rgba(20,24,34,.95);font-size:14px;line-height:1.4}.apps .oops:empty{display:none}

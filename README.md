@@ -15,13 +15,14 @@ Speech recognition, conversation, screen analysis and speech synthesis all run o
 
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
-## New in 6.0
+## New in 6
 
 ![Vox in the corner of the desktop, Vox's cursor at work, the PC on the phone, and Vox's room](docs/six.webp)
 
 - **Desktop Mode**: Vox moves onto your PC's desktop. It sits in the corner, has a house with a 3D room you can decorate, and snaps its fingers to your music.
 - **Vox at work**: when Vox does something on the PC, it leaves the phone and turns into a cursor there, so you can see every click.
 - **Your PC on your phone**: watch the PC's screen, and control it with your finger.
+- **Vox's computer** (6.1): a pretend desktop called VoxOS in Vox's room. You can use it, and Vox uses it by itself.
 - **Photos and files**: send them from the phone, or drop them on Vox.
 - **Alarms, timers and routines**, and a **home screen app** with an address that stays the same.
 
@@ -72,8 +73,8 @@ Press **Desktop** in the VOX window, and Vox comes to sit in the corner of your 
 - Point at Vox and type, or click it to open the conversation in its own window. It is the same conversation as on the phone.
 - Take Vox by the hand to move it somewhere else, or stroke its head.
 - Drop files on Vox, or paste a picture with Ctrl+V.
-- When music plays on the PC, Vox snaps its fingers to the beat. VOX listens to the sound going to the speakers, not to the microphone, and doesn't save it. You can turn the snapping and its sound off in Settings.
-- After 5 minutes without a word from you, Vox walks to its little house and sleeps. Knock on the door to call it back, or click the window to look into its room. There you can move the furniture and pick the wallpaper, blanket and roof.
+- When music plays on the PC, Vox snaps its fingers to the beat. Vox on your phone dances along. VOX listens to the sound going to the speakers, not to the microphone, and doesn't save it. You can turn the snapping and its sound off in Settings.
+- After 5 minutes without a word from you, Vox walks to its little house and sleeps. Knock on the door to call it back, or knock while it is out to call it home. Click the window to look into its room. Vox takes turns sleeping and playing on its computer there, and you can use that computer too: it runs VoxOS, a pretend desktop with Vox's own photos and films, sealed off from your real PC. Leave it alone for a moment, and Vox decides by itself what it feels like doing there: the AI model on your PC reads what is on that screen and picks each click. Or tell it what to do in the box at the top. In the room you can move the furniture and pick the wallpaper, blanket and roof.
 
 ## Vox at work on the PC
 
@@ -81,7 +82,7 @@ When you ask for something on the PC, Vox jumps out of the phone and appears on 
 
 ## Your PC on your phone
 
-Tap the PC button on the phone to see the PC's screen. It asks for your PIN each time. To control the PC, allow the phone once on the PC itself.
+Tap the PC button on the phone to see the PC's screen. It asks for your PIN each time. To control the PC, allow the phone once on the PC itself. Or choose a **Control PIN** in the `···` menu of the VOX window: with this second PIN you can take control from anywhere, without anyone at the PC.
 
 - Tap to click, hold for a right click, hold and move to drag, use two fingers to scroll, and spread them to zoom. The keyboard button types on the PC.
 - While a phone is in control, the PC shows a sign with a button that ends it at once. Control also ends after 3 minutes without a touch, and when the phone is locked.
@@ -144,6 +145,7 @@ Open `…` → **Code Mode** and say or type what you want, such as "a to-do lis
 - For 21 common requests, VOX starts from an app that is already made and tested, and fits it to what you asked. Games: Tetris, 2048, snake, brick breaker, space shooter, flappy bird, maze, memory cards, tic-tac-toe and quiz. Tools: to-do list, habit tracker, Pomodoro timer, stopwatch, calculator, bill splitter, unit converter, money diary, drawing pad, dice and random picker. Anything else it writes from scratch.
 - Ask for changes in your own words. VOX rewrites only the part that needs it, so the rest of the app stays as it was. Every change becomes a new version, and you can step back and forward between versions.
 - Before VOX hands you an app, it tries it out: it fills in the boxes, presses the buttons and looks for errors. If something is wrong, it tries to fix it, up to twice. If that doesn't work, it tells you what is still wrong and shows a **Fix it** button.
+- On the PC, **My apps** is in the `···` menu of the VOX window and in the conversation window.
 - The grid button at the top right opens **My apps**. The files are in the `VOX Apps` folder in your home folder, one HTML file per app, and also open in any browser on the PC.
 - The model list only shows models that are good at coding. Code Mode works right away with `qwen3.5:4b`, which VOX already has. For better apps, download `qwen3.5:9b` (6.6 GB) from the list.
 
@@ -179,12 +181,12 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-6.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-6.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_6.0.0_amd64.deb
+sudo apt install ./vox_6.1.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -220,7 +222,7 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - You choose the PIN (6 to 8 digits), and it stays the same until you change it. VOX doesn't open to the internet before you have chosen one. Only a scrambled copy is stored, so VOX can't show it to you later. If you forget it, set a new one in the VOX window.
 - A fixed PIN gives strangers more time to guess than one that changes at every start. That is why it needs at least 6 digits, and why common ones such as 123456 or 121212 are refused. A shorter PIN from an older version keeps working, but change it soon.
 - Five wrong attempts lock login for 1 minute, then 5 minutes, and up to 24 hours. Restarting VOX doesn't reset this. Phones that have signed in before are counted separately, so strangers can't lock you out.
-- Nobody can control the PC without logging in. Seeing the screen or taking control from the phone asks for the PIN again, and a phone may take control only after someone at the PC has allowed it.
+- Nobody can control the PC without logging in. Seeing the screen or taking control from the phone asks for the PIN again, and a phone may take control only after someone at the PC has allowed it, or with the separate Control PIN if you have set one. Anyone who knows that PIN and can sign in can use your PC from far away, so keep it to yourself.
 - Someone who opens many connections can't keep you out. VOX limits them and always keeps the place of a phone that has signed in.
 - When you turn VOX off, it also closes the ports it opened on your router.
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
@@ -351,6 +353,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_6.0.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-6.0.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_6.1.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-6.1.0.exe, built on Linux with NSIS and Zig
 ```

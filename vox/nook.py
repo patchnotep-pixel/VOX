@@ -1,7 +1,7 @@
 """구석의 작은 복스와 집이 화면 어디에 있고 어떻게 움직이는지. 리눅스(widget.py)와 윈도우(corner.py)가 함께 쓴다.
 
 창을 만들고 그리는 일은 두 쪽이 따로 한다. 여기서 부르는 창은 move, get_position, get_size, show, hide, destroy, get_visible, is_active를 알고,
-두 쪽은 later, cancel, say, screens, drift, front, cut, showing, look_in, leave_den, type, open, pick을 채워 넣는다.
+두 쪽은 later, cancel, say, screens, drift, front, reveal, cut, showing, look_in, leave_den, type, open, pick을 채워 넣는다.
 """
 import json
 import os
@@ -28,6 +28,7 @@ class Nook:
         self.spot = spot if self.fair(spot) else [*HOME, None]      # 복스가 앉은 자리: 가까운 끝에서 얼마나 떨어졌는지, 몇 번째 모니터인지
         self.sling = self.slung = None          # 매달린 복스의 창과 페이지
         self.side, self.last, self.eyes, self.gone, self.aside = 0, (0, 0), (108, 86), 0, False
+        self.grab, self.loose = 0, False         # 몇 번째로 잡은 것인지, 마우스를 벌써 놓았는지
         self.lot = house if self.fair(house) else [*LOT, None]        # 집이 놓인 자리. spot과 같은 식으로 적는다
         self.den = self.inner = None              # 집 안이 보이는 창과 페이지
         self.at, self.step, self.route, self.parked, self.ahead, self.ajar = 'out', None, None, None, False, False
@@ -60,8 +61,11 @@ class Nook:
             self.near(m['near'])
         if 'lift' in m:
             self.lift(*m['lift'])
-        if 'hung' in m:
-            self.js('lifted()' if self.side else 'gone()')
+        if m.get('hung') == 'hand':              # 매달린 복스가 보인다. 벌써 놓았으면 구석의 복스를 숨기지 않는다
+            if self.side and not self.loose:
+                self.js('lifted()')
+        elif m.get('hung') == 'walk' and self.route:
+            self.js('gone()')
         if 'dropped' in m:
             self.land(*m['dropped'], m['dizzy'] is True)
         self.at_home(m)
@@ -166,7 +170,9 @@ class Nook:
 
     def hang_on(self):
         self.hang(f'dress({self.look})')
-        if self.side:
+        if self.side and self.loose:             # 창이 뜨기도 전에 놓았다
+            self.land(0, 0, False)
+        elif self.side:
             x, y = self.last
             self.hang(f'hang({self.side},{x},{y},{self.start[0]},{self.start[1]})')
         elif self.route:
@@ -174,9 +180,13 @@ class Nook:
 
     def lift(self, side, x, y, ex, ey, u, v):
         """손을 잡고 끌기 시작했다. ex, ey는 두 눈 가운데가 있던 화면의 자리, u, v는 복스의 칸 안에서의 자리."""
+        if self.route:
+            return
+        self.grab, self.loose = self.grab + 1, False
         self.side, self.last, self.start, self.eyes = -1 if side < 0 else 1, (x, y), (ex, ey), (u, v)
         self.near(json.loads(self.look))
         self.sling.move(int(x) - HAND[0], int(y) - HAND[1])
+        self.reveal(self.sling, True)
         self.hang_on()
 
     def pull(self, x, y, held):
@@ -190,21 +200,30 @@ class Nook:
         return False
 
     def let_go(self, *a):
-        if self.side:
+        if self.side and not self.loose:
+            self.loose, n = True, self.grab
             self.hang('drop()')
+            self.later(500, lambda: self.side and self.grab == n and self.land(0, 0, False))       # 답이 없어도 복스는 꼭 다시 앉는다
         return False
 
     def land(self, dx, dy, dizzy):
         """놓은 자리에 앉는다. 몸이 매달려 있던 곳이 새 자리다."""
         if not self.side:
             return
-        self.side, (x, y) = 0, self.last
-        self.spot = self.edges(x + dx - self.eyes[0], y + dy - self.eyes[1] + 12, VOX, HOME)
+        n, (x, y) = self.grab, self.last
+        self.side = 0
+        if dx or dy:
+            self.spot = self.edges(x + dx - self.eyes[0], y + dy - self.eyes[1] + 12, VOX, HOME)
         self.send_up({'spot': self.spot})
         self.place()
-        self.later(70, lambda: self.js(f'landed({str(dizzy).lower()})'))
-        self.later(120, lambda: self.hang('hang(0)'))
+        self.later(70, lambda: n == self.grab and not self.side and self.js(f'landed({str(dizzy).lower()})'))
+        self.later(120, lambda: n == self.grab and not self.route and self.put_away())
         self.rest_sling()
+
+    def put_away(self):
+        """매달린 복스를 치운다. 창까지 숨겨서, 그림이 조금이라도 화면에 남지 않게 한다."""
+        self.hang('hang(0)')
+        self.reveal(self.sling, False)
 
     # ------------------------------------------------ 작은 집. 바탕화면에 놓여 있고, 다른 창들보다 뒤에 있다
     def park(self):
@@ -320,7 +339,7 @@ class Nook:
                 self.js(f'came({json.dumps(m["came"])})')
             self.door(False)
             self.later(1150 if m.get('came') == 'home' else 420, lambda: self.route or self.stage(False))
-            self.later(90, lambda: self.side or self.route or self.hang('hang(0)'))
+            self.later(90, lambda: self.side or self.route or self.put_away())
             self.rest_sling()
 
     def walk(self, m):
@@ -335,6 +354,7 @@ class Nook:
         here, door = [sx + m['eyes'][0], sy + m['eyes'][1]], [x + self.step[0], y + self.step[1] - 20]
         self.route = f'walk({json.dumps(here)},{json.dumps(door)},{str(home).lower()},{float(m["time"])})'
         self.sling.move(*(round(a - b) for a, b in zip(here if home else door, (192, 156))))
+        self.reveal(self.sling, True)
         self.door(not home)
         self.stage(True)
         self.later(0 if home else 170, lambda: self.slung.is_loading() or self.hang(self.route))

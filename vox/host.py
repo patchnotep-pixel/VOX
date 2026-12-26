@@ -17,6 +17,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .builder import GUARD, Studio
 from . import NAME, VERSION, lang
 from .gate import Pin, weak
 from .house import housed
@@ -27,7 +28,7 @@ from .signed import number
 from .update import Update
 
 WEB, SITE = ROOT / 'web', 'https://heyvox.pages.dev/#download'
-FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
+FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'apps.js', 'apps.css', 'rig.js', 'rig.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
 KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2', 'bin': 'application/octet-stream'}
 
 
@@ -82,6 +83,8 @@ class Host:
     def __init__(self):
         own = settings()
         lang.use(own.get('lang', 'en'))
+        self.wheel = Pin(HOME, 'helm.json')
+        self.studio, self.apps = Studio(), {}     # Code Mode에서 만든 앱을 PC에서 열어 볼 때 쓴다. apps: 주소의 비밀 글자 → 앱 폴더
         self.pin, self.window, self.server, self.leaving = Pin(HOME), None, None, False
         self.key, self.watchers, self.lock = secrets.token_urlsafe(24), [], threading.Lock()
         self.last, self.begun, self.update = [], 0, Update(self)
@@ -90,7 +93,7 @@ class Host:
             self.own = json.loads((HOME / 'host.json').read_text('utf-8'))
         except (OSError, ValueError):
             self.own = {}
-        self.state = {'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'nap': False, 'ready': {}, 'tries': 0, 'pin': self.pin.size,
+        self.state = {'wheel': self.wheel.size, 'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'nap': False, 'ready': {}, 'tries': 0, 'pin': self.pin.size,
                       'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'home': housed(self.own.get('home')), 'desk': False, 'app': None, 'ring': None, 'ask': None, 'helm': False, 'drivers': 0, 'deskable': WINDOWS or bool(os.getenv('DISPLAY')), 'version': NAME, 'windows': WINDOWS}
 
     def fresh(self):
@@ -287,6 +290,38 @@ class Host:
                 return {'error': str(e)}
             self.order(do='pin')
             self.tell(pin=self.pin.size, tries=0)
+        elif what == 'apps':
+            return {'items': [{k: x[k] for k in ('id', 'title', 'when')} for x in self.studio.list()][:200]}
+        elif what == 'app-run':
+            d = self.studio.find(str(m.get('id')))
+            if not d:
+                return {}
+            token = secrets.token_urlsafe(24)
+            self.apps = dict([*self.apps.items()][-20:]) | {token: d}
+            return {'url': f'/made/{token}', 'token': token}
+        elif what == 'rig':                      # 복스의 컴퓨터. 앱처럼 떼어 놓고 띄운다
+            token = secrets.token_urlsafe(24)
+            self.apps = dict([*self.apps.items()][-20:]) | {token: 'rig'}
+            return {'url': f'/made/{token}', 'token': token}
+        elif what == 'app-keep' and self.apps.get(str(m.get('token'))) == 'rig':
+            self.studio.store(m.get('data'), file=HOME / 'rig.json')
+        elif what == 'app-keep':                 # 앱이 저장해 달라고 한 것
+            if d := self.apps.get(str(m.get('token'))):
+                self.studio.store(m.get('data'), d)
+        elif what == 'wheel':                    # 조종 PIN. 빈칸이면 지운다
+            pin = str(m.get('pin', ''))[:16]
+            try:
+                if not pin:
+                    self.wheel.file.unlink(missing_ok=True)
+                    self.wheel.load()
+                elif self.pin.right(pin):
+                    return {'error': L('Use a different number from your sign-in PIN.', '로그인 PIN이랑 다른 번호로 해 줘.')}
+                else:
+                    self.wheel.set(pin)
+            except ValueError as e:
+                return {'error': str(e)}
+            self.order(do='wheel')
+            self.tell(wheel=self.wheel.size)
         elif what == 'check':
             return {'error': why} if (why := weak(str(m.get('pin', '')))) else {}
         elif what == 'again':
@@ -474,12 +509,30 @@ class Host:
             def reply(self, code, body=b'', kind='application/json'):
                 self.send_response(code)
                 for k, v in (('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'),
-                             ('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")):
+                             ('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'")):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def made(self):
+                """만든 앱 하나. AI가 쓴 코드라서 이 창의 비밀 주소를 모르게 따로 된 주소로 주고, 다른 출처로 떼어 놓고, 인터넷도 막는다."""
+                d = host.apps.get(self.path[6:].partition('?')[0]) if self.headers.get('Host') == f'127.0.0.1:{host.port}' else None
+                rig = d == 'rig'
+                page = d and (host.studio.wrap((WEB / 'rig.html').read_text('utf-8') + '<script>' + (WEB / 'hand.js').read_text('utf-8') + '</script>', HOME / 'rig.json') if rig else host.studio.look(d))
+                if not page:
+                    self.reply(404)
+                    return
+                body = page.encode()
+                self.send_response(200)
+                for k, v in (('Content-Type', KINDS['html']), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('Content-Security-Policy', GUARD.replace("connect-src 'none'", 'connect-src data: blob:').replace('font-src data:', 'font-src data: blob:') if rig else GUARD), ('Permissions-Policy', 'microphone=(), camera=(), geolocation=()')):
                     self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
 
             def do_GET(self):
+                if self.path.startswith('/made/'):
+                    self.made()
+                    return
                 name = self.path_in()
                 if name is None:
                     return
@@ -497,7 +550,7 @@ class Host:
                 name, size = self.path_in(), int(self.headers.get('Content-Length') or 0)
                 if name is None:
                     return
-                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 32768:
+                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 260_000:
                     self.close_connection = True
                     self.reply(403)
                     return

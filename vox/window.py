@@ -57,7 +57,7 @@ class Gtk3:
         """창 안에서 다른 곳으로 나가지 않게."""
         if kind == webkit.PolicyDecisionType.RESPONSE:
             return False
-        if not decision.get_navigation_action().get_request().get_uri().startswith(url):
+        if not decision.get_navigation_action().get_request().get_uri().startswith((url, '/'.join(url.split('/')[:3]) + '/made/')):
             decision.ignore()
             return True
         return False

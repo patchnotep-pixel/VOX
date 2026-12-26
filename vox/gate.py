@@ -41,8 +41,8 @@ def _load(file):
 
 
 class Pin:
-    def __init__(self, home):
-        self.file = home / 'pin.json'
+    def __init__(self, home, name='pin.json'):
+        self.file = home / name
         self.load()
 
     def load(self):
@@ -73,6 +73,7 @@ class Gate:
 
     def __init__(self, settings, home, tell=lambda *a, **k: None):
         self.set, self.pin, self.tell = settings, Pin(home), tell
+        self.wheel = Pin(home, 'helm.json')      # PC를 조종할 때만 쓰는 PIN. 정해 두면 PC 앞에 아무도 없어도 이것으로 조종한다
         self.file = home / 'devices.json'
         data = _load(self.file)
         self.known = [x for x in data.get('known', []) if isinstance(x, str)][-30:]
@@ -113,6 +114,13 @@ class Gate:
             self.looks[token] = time.monotonic() + self.LOOK
             self.proved = token, time.monotonic()
 
+    def steer(self, pin, device, token):
+        """조종 PIN을 눌렀다. 틀린 횟수는 로그인과 같이 센다."""
+        with self.one:
+            self._check(pin, device, self.wheel)
+            self._keep()
+            self.looks[token] = time.monotonic() + self.LOOK
+
     def fresh(self, token):
         """방금 PIN을 누르고 화면을 연 것이면 조종하려고 또 묻지는 않는다. 한 번만 봐준다."""
         (mine, at), self.proved = self.proved, ('', 0)
@@ -138,7 +146,7 @@ class Gate:
             self.drivers = []
             self._keep()
 
-    def _check(self, pin, device):
+    def _check(self, pin, device, lock=None):
         """틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다. 맞으면 전에 로그인한 적이 있는 기기인지를 돌려준다."""
         now, mine = time.time(), self.mark(device) in self.known
         if not self.pin.size:
@@ -147,7 +155,7 @@ class Gate:
             left = int(self.until[mine] - now)
             raise PermissionError(L(f'Too many wrong tries, so login is locked. Try again in {self.long(left)}, or choose a new PIN in the VOX app on the PC.',
                                     f'너무 많이 틀려서 잠겼어. {self.long(left)} 뒤에 다시 하거나, PC의 VOX 앱에서 PIN을 새로 정해 줘.'))
-        if not self.pin.right(pin):
+        if not (lock or self.pin).right(pin):
             self.fails[mine] += 1
             n = self.fails[mine]
             if n % 5 == 0:

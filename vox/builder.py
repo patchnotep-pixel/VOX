@@ -199,7 +199,7 @@ BASE = ('<style id="vox-base">:where(*,*::before,*::after){box-sizing:border-box
         ':where(input[type=checkbox],input[type=radio],input[type=range],input[type=color]){min-height:0;padding:0;border:0}:where(canvas,img,svg){max-width:100%}</style>')
 VIEW = '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
 # 화면에 보여 줄 때만 앞에 붙는다. 떨어진 칸에서는 localStorage를 못 쓰므로 저장한 것을 PC에 맡기고, 오류가 나면 알린다
-BRIDGE = r'''<script>(()=>{const say=m=>parent!==window&&parent.postMessage(m,'*');let kept=__DATA__,timer=0;
+BRIDGE = r'''<script>(()=>{const up=window.__up=parent,say=m=>up!==window&&up.postMessage(m,'*');let kept=__DATA__,timer=0;
 const shelf=(box,save)=>{const f={getItem:k=>Object.hasOwn(box,k=String(k))?box[k]:null,setItem:(k,v)=>{box[k]=String(v);save()},removeItem:k=>{delete box[k];save()},clear:()=>{for(const k in box)delete box[k];save()},key:i=>Object.keys(box)[i]??null};
 return new Proxy(box,{get:(t,k)=>k==='length'?Object.keys(t).length:Object.hasOwn(f,k)?f[k]:t[k],set:(t,k,v)=>{f.setItem(k,v);return true},deleteProperty:(t,k)=>{f.removeItem(k);return true}})};
 const save=()=>{if(window.__bad)return;clearTimeout(timer);timer=setTimeout(()=>say({vox:'data',data:{...kept}}),250)};
@@ -538,12 +538,13 @@ class Studio:
         except (OSError, UnicodeDecodeError) as e:
             raise ToolError(L('I can\'t open this app\'s file.', '이 앱의 파일을 못 열겠어.')) from e
 
-    def store(self, data):
+    def store(self, data, d=None, file=None):
         """앱이 localStorage에 넣은 것. 글자만, 200KB까지."""
-        if self.dir and self.dir.is_dir() and isinstance(data, dict) and all(isinstance(v, str) for v in data.values()):
+        d = d or self.dir
+        if (file or d and d.is_dir()) and isinstance(data, dict) and all(isinstance(v, str) for v in data.values()):
             text = json.dumps(data, ensure_ascii=False)
             if len(text) < 200_000:
-                (self.dir / '.vox/data.json').write_text(text)
+                (file or d / '.vox/data.json').write_text(text)
 
     # -------------------------------------------- 보여 주기
     def view(self):
@@ -561,8 +562,23 @@ class Studio:
             code = (d / ('index.html' if now else f'.vox/{v}.html')).read_text()
         except (OSError, TypeError, UnicodeDecodeError):
             return None
+        return self._bridged(d, code, trying)
+
+    def look(self, d):
+        """PC에서 열어 보는 앱. 지금 버전 그대로."""
         try:
-            data = json.loads((d / '.vox/data.json').read_text())
+            return self._bridged(d, (d / 'index.html').read_text())
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _bridged(self, d, code, trying=False):
+        return self.wrap(code, d / '.vox/data.json', trying)
+
+    @staticmethod
+    def wrap(code, kept, trying=False):
+        """코드에 VOX와 이어 주는 다리를 끼운다. kept는 앱이 저장해 둔 것이 있는 파일."""
+        try:
+            data = json.loads(kept.read_text())
         except (OSError, ValueError):
             data = {}
         bridge = BRIDGE.replace('__DATA__', json.dumps(data).replace('<', '\\u003c').replace('\u2028', '').replace('\u2029', ''))

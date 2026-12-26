@@ -9,6 +9,7 @@ body{position:fixed;inset:0;height:auto;display:block;padding:0;overflow:hidden;
 #say.mad{background:#c81e36;color:#fff;font-size:27px;font-weight:800;box-shadow:0 8px 30px rgba(200,30,54,.45)}
 #hint{position:absolute;left:50%;bottom:20px;margin:0;translate:-50% 0;padding:9px 17px 10px;border-radius:20px;background:rgba(17,22,33,.86);color:#c3cbd8;font-size:15px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .35s}
 .hint #hint,.out #hint,.none #hint{opacity:1}
+.out #hint{pointer-events:auto;cursor:pointer;color:#fff;background:var(--ac)}.out #hint:active{transform:scale(.96)}
 
 /* 꾸미기: 오른쪽(좁은 창에서는 아래)에 뜨는 판 */
 #brush{position:absolute;right:18px;top:16px;display:flex;align-items:center;gap:8px;height:42px;padding:0 17px 0 13px;border-radius:21px;background:rgba(24,30,44,.88);color:#e8edf5;font-size:15.5px;font-weight:560;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:background .15s,opacity .2s,scale .25s var(--spring)}

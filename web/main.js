@@ -229,6 +229,9 @@ function told(m) {
   if (m.t === 'hello' || m.t === 'bell') bells.told(m);
   if (m.t.startsWith('mail')) { mail.told(m); return; }
   if (m.t.startsWith('alarm') || m.t === 'ring') { alarm.told(m); return; }
+  if (m.t === 'beat') { beat(m); return; }
+  if (m.t === 'wheel') { wheelPin = m.size; return; }
+  if (m.t === 'hello') wheelPin = m.wheel || 0;
   if (m.t === 'app' || m.t === 'hello' || m.t === 'chat') studio.told(m), chat.told(m); else chat.told(m), studio.told(m);
   if (m.t === 'hello') {
     const first = !linked; linked = true; body.classList.add('on'); tries = 0; ready = m.ready; server = m.state; asleep = false; send({t: 'sound', on: !quietVoice}); if (document.hidden) send({t: 'seen', on: false}); if (chatting) send({t: 'writing', on: true});
@@ -283,14 +286,28 @@ function rest() {
   if (!linked || speech || asking || now() - giggling < 1900 || alarm.ringing) return;
   if (dress.isOpen()) { restAt = now(); face.set('idle'); return; }
   server = 'idle';
+  if (tune && groovy()) { face.set('groove'); return; }
   face.set(asleep ? 'sleeping' : openUntil > now() && stream ? 'listening' : stream ? 'idle' : 'muted');
 }
+
+// PC에서 노래가 나오면 폰의 복스도 같은 박자에 손가락을 튕긴다. 소리는 PC만 낸다
+let tune = null, fading = 0, partner = null, skews = [];
+const groovy = () => linked && !speech && !asking && !asleep && openUntil < now() && body.dataset.mode === 'home' && !body.hasAttribute('data-chat') && !dress.isOpen() && !mail.isOpen() && !alarm.isOpen() && !alarm.ringing;
+function beat(m) {
+  clearTimeout(fading); if (!m.on) { tune = null; face.groove(null); if (face.state === 'groove') rest(); return; }
+  skews = [...skews.slice(-7), m.now - Date.now()]; const skew = Math.max(...skews);      // PC 시계와의 차이. 가장 빨리 온 소식이 가장 정확하다
+  tune = {at: m.at - skew, every: m.every, n: m.n}; face.groove(tune); fading = setTimeout(() => beat({on: false}), 9000); if (server === 'idle' && groovy()) face.set('groove');
+}
+setInterval(() => {
+  const on = linked && !document.hidden && body.dataset.mode === 'home'; if (on !== partner && linked) { partner = on; send({t: 'dance', on}); } if (!linked) partner = null;
+}, 1000);
 
 // 혼자 있을 때: 두리번 → 심심 → 졸림 → 잠
 let glance = 0;
 setInterval(() => {
   if (now() - calmAt > 7000) body.classList.add('calm');
   if (!linked || server !== 'idle' || speech || asking || asleep || document.hidden || body.dataset.mode !== 'home' || dress.isOpen() || mail.isOpen() || alarm.isOpen() || alarm.ringing) return;
+  if (tune && groovy()) { restAt = now(); if (face.state !== 'groove') face.set('groove'); return; }
   const idle = now() - restAt, s = face.state;
   if (openUntil && openUntil < now()) { openUntil = 0; rest(); return; }
   if (openUntil > now()) return;
@@ -305,9 +322,10 @@ setInterval(() => {
 // ------------------------------------------------ PIN
 /* look: 로그인이 아니라 PC 화면을 보려고 PIN을 다시 묻는 중 */
 let digits = '', checking = false, look = false, SIZE = 0;
-function sized() { if (SIZE === (+body.dataset.pin || 4)) return; SIZE = +body.dataset.pin || 4; $('dots').replaceChildren(...Array.from({length: SIZE}, () => document.createElement('i'))); }
+let wheelPin = 0;                        // 조종 PIN의 자릿수. 없으면 0
+function sized() { const want = look === 'drive' && wheelPin || +body.dataset.pin || 4; if (SIZE === want) return; SIZE = want; $('dots').replaceChildren(...Array.from({length: SIZE}, () => document.createElement('i'))); }
 sized();
-function pinLook(drive) { look = drive ? 'drive' : true; body.setAttribute('data-look', ''); mode('pin'); digits = ''; dots(); if (!pc.away()) face.set('curious'); say(T.t(drive ? 'pindrive' : 'pinagain'), {dim: true}); }
+function pinLook(drive) { look = drive ? 'drive' : true; body.setAttribute('data-look', ''); mode('pin'); digits = ''; dots(); if (!pc.away()) face.set('curious'); say(T.t(drive ? wheelPin ? 'pinwheel' : 'pindrive' : 'pinagain'), {dim: true}); }
 function lookDone() { look = false; mode('home'); say(); rest(); }
 function pin(message = '') { look = false; body.removeAttribute('data-look'); pc.reset(); settings.close(); dress.close(); mail.close(); alarm.close(); alarm.quiet(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
 function dots() { sized(); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
@@ -375,7 +393,7 @@ settings.init({send, layout, tapes, demo: play, shield: () => { shield = now(); 
   face.style(v); dress.draw(); body.dataset.text = v.text; body.dataset.eyes = v.eyes; if (out) out.input.gain.value = 1.5 * v.volume / 100; keepOn(); pc.paint(); layout();
 }});
 bells.init({send, draw: settings.redraw});
-pc.init({send, layout, rest, say: text => say(text), hushed: text => { if (caption.textContent.replace(/\s+/g, ' ') === text) say(); }, linked: () => linked, busy: () => checking, pin: pinLook, audio: () => { audio(); keepOn(); stir(); }});
+pc.init({wheel: () => wheelPin > 0, send, layout, rest, say: text => say(text), hushed: text => { if (caption.textContent.replace(/\s+/g, ' ') === text) say(); }, linked: () => linked, busy: () => checking, pin: pinLook, audio: () => { audio(); keepOn(); stir(); }});
 mail.init({send, layout, rest, shield: () => { shield = now(); }});
 alarm.init({send, layout, rest, audio: () => { stir(); return audio(); }, out: () => out.input, clear: () => { hush(); menu(false); settings.close(); dress.close(); mail.close(); studio.sheet(false); }, shield: () => { shield = now(); }});
 dress.init({layout, rest, stir, shield: () => { shield = now(); }});

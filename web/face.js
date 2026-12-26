@@ -125,7 +125,7 @@ const face = (() => {
     waiting = true;
     if (now < lively) { requestAnimationFrame(frame); return; }
     if (moving()) {
-      const gap = 1000 / few - 9; if (!few) requestAnimationFrame(frame); else later(tune && state === 'groove' ? min(gap, max(1, tune.every * (1 - count()[1]) - 9)) : gap); return;      // 박자에는 꼭 한 장을 그린다
+      const gap = 1000 / few - 9; if (!few || tune && state === 'groove') requestAnimationFrame(frame); else later(gap); return;      // 손가락을 튕길 때는 화면이 따라 주는 만큼 다 그린다. 빠르고 짧은 움직임이라 띄엄띄엄 그리면 걸려 보인다
     }
     // 작게 보일수록 한 번에 움직이는 거리도 짧아서, 더 드물게 그려도 똑같아 보인다
     const gap = min(120, (state === 'sleeping' ? 84 : 42) / clip(seat.s * 1.6, .35, 1)); later(state === 'sleeping' ? gap : max(0, min(gap, blinkAt - now)));
@@ -185,7 +185,8 @@ const face = (() => {
   }
 
   // ------------------------------------------------ 박자. 32박자마다 24번 튕기고 8번은 눈을 감고 고개만 끄덕인다
-  const count = () => { const q = (Date.now() - tune.at) / tune.every, n = Math.floor(q); return [n, q - n, q]; }, clicks = n => (n % 32 + 32) % 32 < 24;
+  let slid = 0, slidAt = 0;                      // 박자의 자리를 고치면 그 차이를 0.8초에 걸쳐 스르르 따라간다. 안 그러면 움직임이 툭 걸린다
+  const beatAt = t => (Date.now() - t.at) / t.every + (t.n || 0), count = () => { const u = (now - slidAt) / 800, q = beatAt(tune) + (u < 1 ? slid * (1 - u * u * (3 - 2 * u)) : 0), n = Math.floor(q); return [n, q - n, q]; }, clicks = n => (n % 32 + 32) % 32 < 24;
   const nod = p => p > .76 ? soft((p - .76) / .24) : 1 - soft(clip(p / .6));      // 박자에 딱 맞춰 가장 낮아진다
   function snapper(side, x, y, turn, ms, half, light) {     // ms: 이 손이 튕긴 뒤로 지난 시간, half: 두 박자 가운데 어디쯤인지(0~1)
     if (!snaps?.naturalWidth || light < .01) return;
@@ -328,7 +329,7 @@ const face = (() => {
       const a = sin(u * 5.4); press *= Math.exp(-dt * 7); rub += (rubTo - rub) * (1 - Math.exp(-dt * 11)); f.roll = rub * .15 + a * .035 * m; to.x += rub * 34; bob = -abs(a) * 8 * m + press * 16; f.l.h = f.r.h = 1 - press * .22; f.l.w = f.r.w = 1 + press * .08; f.hl += max(0, a) * 40 * m; f.hr += max(0, -a) * 40 * m;
     }
     else if (state === 'hanging' && grip) {              // 잡힌 손에서 몸이 흔들린다. 각도는 hang.js가 정한다
-      f.roll = grip.r; f.l.h = f.r.h = 1 + grip.v * .16; f.l.w = f.r.w = 1 - grip.v * .1; to.x += grip.x * 34; to.Y += grip.y * 26;
+      f.roll = grip.r; f.l.h = f.r.h = 1 + grip.v * .16; f.l.w = f.r.w = 1 - grip.v * .1; to.x += grip.x * 34; to.Y += grip.y * 26; if (grip.ill > .02) orbit(f, now / 1000 * 8.5, grip.ill);
     }
     else if (state === 'walking' && grip) {              // 어디쯤 갔는지는 hang.js가 정한다. 걸음마다 한 번 뛰고 손을 번갈아 든다. go는 구석에 다 와서 자세를 바로 할 때 0이 된다
       const a = grip.step * PI, n = grip.step % 1, go = grip.go, hit = Math.exp(-((min(n, 1 - n) / .13) ** 2)) * go; bob = -abs(sin(a)) * 92 * grip.jump; to.x += grip.way * 66 * go; f.roll = (grip.way * .05 + cos(a) * .055) * go; f.l.h = f.r.h = 1 - hit * .17; f.l.w = f.r.w = 1 + hit * .13; f.hl += max(0, cos(a)) * 66 * go; f.hr += max(0, -cos(a)) * 66 * go; f.in = grip.in;
@@ -443,7 +444,7 @@ const face = (() => {
     look(x, y) { hurry(); gx = x * 70; gy = y * 46; hold = now + 1400; lookAt = hold; },
     pinch() { hurry(); pinched = now; },
     toll(c) { hurry(); chime = c ? {...c, since: performance.now()} : null; wear.toll(!!c); if (c) set('ringing'); }, get tolling() { return !!chime; },
-    groove(b) { tune = b; if (b && !snaps) { snaps = new Image(); snaps.onload = dip; snaps.src = 'snap.webp'; } }, clicks,
+    groove(b) { const was = tune ? count()[2] : null; tune = b; slidAt = performance.now(); slid = b && was !== null && abs(was - beatAt(b)) < .45 ? was - beatAt(b) : 0; if (b && !snaps) { snaps = new Image(); snaps.onload = dip; snaps.src = 'snap.webp'; } }, clicks,
     trick: perform, tricks: Object.keys(TRICKS),
     blink() { hurry(); blinkAt = now; blinkLen = 150; },
     // 화면의 한 점이 어디인지: 왼손 a, 오른손 b, 머리 head

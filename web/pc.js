@@ -152,7 +152,7 @@ const pc = (() => {
   let proved = -1e9;      // 방금 PIN을 눌렀으면 곧바로 이어서 묻지 않는다
   async function drive() {
     io.audio(); if (helm.on || hoping) return; mine = true; size(false); show();
-    if (can && now() - proved < 50000) { proved = -1e9; hoping = true; show(); const r = await wire.http('/look', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"drive":true}'}).catch(() => null), got = r?.ok && await r.json().catch(() => null); hoping = false; if (got) { allow(got); return; } show(); }
+    if (can && !io.wheel() && now() - proved < 50000) { proved = -1e9; hoping = true; show(); const r = await wire.http('/look', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"drive":true}'}).catch(() => null), got = r?.ok && await r.json().catch(() => null); hoping = false; if (got) { allow(got); return; } show(); }
     io.pin(true);
   }
   function allow(r = {}) { can = true; fails = 0; proved = r.helm ? -1e9 : now(); hoping = r.helm === 'wait'; show(); if (r.helm === 'on') { if (!helm.on) take(); } else if (r.why) io.say(r.why); }

@@ -16,12 +16,12 @@ function swing(dt) {                     // 화면의 자리로 계산한다. at
 }
 function tick(ms) {
   if (!on) return; if (on.walk) { stroll(ms); return; }
-  const dt = min(.05, (ms - last) / 1000); last = ms; swing(dt); on.age += dt;
+  const dt = min(.05, (ms - last) / 1000); last = ms; swing(dt); on.age += dt; on.ill += ((giddy() ? 1 : 0) - on.ill) * (1 - exp(-dt * 5));
   const a = atan2(on.b[0] - on.at[0], on.b[1] - on.at[1]), k = min(1, on.age / .2), in_ = k * k * (3 - 2 * k), l = face.HANG * on.s, v = hypot(...on.v) / FAST;
   let d = a - on.late; if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; on.late += d * (1 - exp(-dt * 6.5));
   const ox = on.from[0] + (sin(a) * l - on.from[0]) * in_, oy = on.from[1] + (cos(a) * l - on.from[1]) * in_; on.o = [ox, oy];
-  face.hang({side: on.side, s: on.s, px: AT[0], py: AT[1], ox, oy, r: (-a - on.side * .42) * in_, late: on.late * in_, v, x: max(-1, min(1, on.v[0] / 900)), y: max(-1, min(1, on.v[1] / 900))});
-  if (++on.n === 2) { document.body.classList.add('on'); tell({hung: true}); }
+  face.hang({side: on.side, s: on.s, px: AT[0], py: AT[1], ox, oy, r: (-a - on.side * .42) * in_, late: on.late * in_, v, ill: on.ill, x: max(-1, min(1, on.v[0] / 900)), y: max(-1, min(1, on.v[1] / 900))});
+  if (++on.n === 2) { document.body.classList.add('on'); if (!on.done) tell({hung: 'hand'}); }
   requestAnimationFrame(tick);
 }
 
@@ -32,7 +32,7 @@ function stroll(ms) {
   on.step += abs(e - old) * on.far / (128 * (s / on.s) ** .7 + 14); const edge = soft(min(on.q, 1 - on.q) / .07), move = on.way * Math.sign(on.b[0] - on.a[0]) || 1, ends = on.q === 0 && on.way < 0 || on.q === 1 && on.way > 0;
   face.walk({x: EYES[0], y: EYES[1], s, step: on.step, way: move, jump: edge, go: soft((on.q - .1) / .15), in: near * 96}); $('face').style.opacity = on.n && on.q > .93 ? max(0, (1 - on.q) / .07) ** .6 : ''; tell({to: [x - EYES[0], y - EYES[1]]});
   if (on.q > .74 !== on.gate) { on.gate = !on.gate; tell({gate: on.gate}); }
-  if (++on.n === 2) { document.body.classList.add('on'); tell({hung: true}); }
+  if (++on.n === 2) { document.body.classList.add('on'); tell({hung: 'walk'}); }
   if (ends) { tell({came: on.way > 0 ? 'home' : 'out'}); on = null; return; } requestAnimationFrame(tick);
 }
 const $ = id => document.getElementById(id);
@@ -42,12 +42,16 @@ const sit = () => face.sit({left: 0, top: 6, width: 216, height: 166});       //
 window.dress = s => { face.style({...s, hands: true, motion: 'normal'}); sit(); };
 window.hang = (side, x, y, fx, fy) => {  // fx, fy: 잡기 직전에 몸이 있던 자리. 거기서부터 이어진다
   if (!side) { on = null; document.body.classList.remove('on'); face.hang(null); $('face').style.opacity = ''; return; }
-  const s = face.scale, l = face.HANG * s; on = {side, s, at: [x, y], to: [x, y], b: [x, y + l], v: [0, 0], from: [fx - x, fy - y], o: [0, l], late: 0, age: 0, n: 0, turns: [], way: 0}; last = performance.now(); requestAnimationFrame(tick);
+  const s = face.scale, l = face.HANG * s; on = {side, s, at: [x, y], to: [x, y], b: [x, y + l], v: [0, 0], from: [fx - x, fy - y], o: [0, l], late: 0, age: 0, n: 0, turns: [], far: [x, y], way: [0, 0], ill: 0}; last = performance.now(); requestAnimationFrame(tick);
 };
 window.pull = (x, y) => {
-  if (!on) return; const now = performance.now(), dx = x - on.to[0], way = Math.sign(dx); on.to = [x, y];
-  if (abs(dx) > 7 && way !== on.way) { on.way = way; on.turns = [...on.turns.filter(t => now - t < 2200), now]; }      // 방향이 자꾸 바뀌면 어지럽다
+  if (!on || on.walk) return; const now = performance.now(); on.to = [x, y];
+  [x, y].forEach((v, i) => {             // 옆이나 위아래로 45px 넘게 되돌아온 것이 자꾸 이어지면 어지럽다
+    const way = Math.sign(v - on.far[i]); if (!on.way[i]) { if (abs(v - on.far[i]) > 45) { on.way[i] = way; on.far[i] = v; } return; }
+    if ((v - on.far[i]) * on.way[i] > 0) on.far[i] = v; else if (abs(v - on.far[i]) > 45) { on.way[i] = -on.way[i]; on.far[i] = v; on.turns = [...on.turns.filter(t => now - t < 2000), now]; }
+  });
 };
-window.drop = () => { if (on) tell({dropped: on.o, dizzy: on.turns.length >= 7}); };
+const giddy = () => on.turns.filter(t => performance.now() - t < 2000).length >= 5;
+window.drop = () => { if (on && !on.walk && !on.done) { on.done = true; tell({dropped: on.n > 1 ? on.o : [0, 0], dizzy: giddy()}); } };
 sit();
 })();

@@ -2,7 +2,7 @@
 /* 바탕화면에 놓인 복스의 작은 집. 문을 누르면 노크하고, 창문을 누르면 안이 보이고, 끌면 옮겨진다. 창의 자리와 복스가 어디 있는지는 widget.py가 알려 준다. */
 (() => {
 const $ = id => document.getElementById(id), body = document.body, wait = ms => new Promise(r => setTimeout(r, ms)), {sin, min, max, PI} = Math;
-const W = {knock: ['Knock on the door', '똑똑 두드리기'], peek: ['Look inside', '안을 들여다보기'], tap: ['Knock knock!', '똑똑!'], who: [['Who is it~?', 'Coming!'], ['누구세요~?', '나갈게!']], away: ['Nobody\'s home right now!', '지금 집에 아무도 없어!']};
+const W = {knock: ['Knock on the door', '똑똑 두드리기'], peek: ['Look inside', '안을 들여다보기'], tap: ['Knock knock!', '똑똑!'], who: [['Who is it~?', 'Coming!'], ['누구세요~?', '나갈게!']], away: ['Nobody\'s home right now!', '지금 집에 아무도 없어!'], call: ['Vox, come home!', '복스야, 집에 와!'], called: ['Call Vox home', '복스 집으로 부르기']};
 const SHEET = [400, 380], SIZE = [200, 190], DOOR = [90, 111, 40, 60], STEP = [110, 166], PANE = [46.5, 104, 32, 32.5], TOP = [141, 4];      // 그림 한 칸, 화면에서의 크기, 문과 문턱과 창과 굴뚝의 자리
 let ko = document.documentElement.lang === 'ko', eyes = body.dataset.eyes || 'blue', home = house.read(null), at = 'out', off = [60, 142];
 let lit = 0, bright = 0, gate = 0, open = 0, shake = 0, peep = 0, peeping = 0, night = false, looks = {}, going = 0, last = 0, ready = false;      // ready: 그림이 다 떴는지. 그전에 그리면 빈 집이 남는다
@@ -25,6 +25,7 @@ function draw(ms) {
   if (bright < 1) g.drawImage(look(0), 0, 0, ...SIZE); if (bright > 0) { g.globalAlpha = bright; g.drawImage(look(1), 0, 0, ...SIZE); g.globalAlpha = 1; }
   const n = Math.ceil(clip(open) * 4), [x, y, w, h] = DOOR; if (n) g.drawImage(sheet, 2 * SHEET[0] + (night ? 4 : 0) * w * 2 + (n - 1) * w * 2, 2 * SHEET[1] + winter() * h * 2, w * 2, h * 2, x, y, w, h);
   else if (shake > 0) { const k = sin(shake * 90) * 1.1 * min(1, shake * 5); g.drawImage(look(bright > .5 ? 1 : 0), (x + 4) * 2, (y + 4) * 2, (w - 7) * 2, (h - 8) * 2, x + 4 + k, y + 4, w - 7, h - 8); }
+  if (flick >= 0 && bright > .5) { const [a, b, c, d] = PANE; g.save(); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = .34 + flick * .34; g.fillStyle = flick > .72 ? '#8fe3ff' : flick > .4 ? '#4c8dff' : '#7a5cff'; g.fillRect(a, b, c, d); g.restore(); }      // 컴퓨터 화면 빛
   if (peep > 0) {                        // 누가 왔나 창문으로 내다보는 두 눈
     const [a, b, c, d] = PANE, dye = house.DYES[eyes] || house.DYES.blue, up = soft(clip(peep)), blink = sin(ms / 1000 * 5.2) > .96 ? .2 : 1; g.save(); g.beginPath(); g.rect(a, b, c, d - 4); g.clip();
     for (const q of [-1, 1]) { const ex = a + c / 2 + q * 7.6 + 1.5, ey = b + d - 13 + (1 - up) * 18, eh = 12.5 * blink, paint = g.createLinearGradient(0, ey - 6, 0, ey + 6); dye.forEach((v, i) => paint.addColorStop(i / 2, v)); g.fillStyle = paint; g.beginPath(); g.roundRect(ex - 3.2, ey - eh / 2, 6.4, eh, min(3.2, eh / 2)); g.fill(); } g.restore();
@@ -34,7 +35,7 @@ function draw(ms) {
 const stir = () => { if (!going) going = requestAnimationFrame(draw); };
 
 // ------------------------------------------------ 자고 있으면 굴뚝에서 쿨쿨이 나온다. 천천히 움직이니 1초에 아홉 번만 그린다
-let dozing = 0, dozed = 0; const zz = [...$('zzz').children];
+let flick = -1, dozing = 0, dozed = 0; const zz = [...$('zzz').children];
 function doze(on) {
   clearInterval(dozing); dozing = 0; if (!on) { zz.forEach(z => { z.style.opacity = 0; }); return; } dozed = performance.now();
   dozing = setInterval(() => { const s = (performance.now() - dozed) / 1000; zz.forEach((z, i) => { const u = s - 1.2 - i * 1.5, p = u % 4.5 / 4.5; if (u < 0) return; z.style.opacity = (soft(clip(p / .15)) * (1 - soft(clip((p - .62) / .38)))).toFixed(2); z.style.transform = `translate(${(TOP[0] - 8 + p * 26 + sin(p * 8 + i) * 6).toFixed(1)}px,${(TOP[1] - 26 - p * 62).toFixed(1)}px) scale(${(.45 + p * .6).toFixed(2)})`; }); }, 110);
@@ -42,7 +43,7 @@ function doze(on) {
 
 // ------------------------------------------------ 말과 이름표
 let hushing = 0; function speak(text, ms = 1500) { $('say').textContent = text; $('say').classList.add('on'); body.classList.add('talk'); clearTimeout(hushing); hushing = setTimeout(() => { $('say').classList.remove('on'); body.classList.remove('talk'); }, ms); }
-function tip(k) { $('tip').classList.toggle('on', !!k); if (k) $('tip').textContent = t(k); }
+function tip(k) { if (k === 'knock' && at === 'out') k = 'called'; $('tip').classList.toggle('on', !!k); if (k) $('tip').textContent = t(k); }
 for (const [id, k] of [['door', 'knock'], ['pane', 'peek']]) { $(id).addEventListener('mouseenter', () => tip(k)); $(id).addEventListener('mouseleave', () => tip('')); }
 
 // ------------------------------------------------ 누르기와 끌기. 끄는 동안에는 widget.py가 띄운 다른 창에서 이 페이지(?cart)가 들어 올린 집을 그린다
@@ -65,10 +66,11 @@ window.carried = on => body.classList.toggle('gone', on);
 
 // ------------------------------------------------ widget.py가 부르는 것
 const light = on => { lit = on ? 1 : 0; stir(); };
-window.where = now => { at = now; if (at === 'home') { light(true); doze(!CART); } else { doze(false); if (!gate) setTimeout(() => { if (at === 'out' && !gate) light(false); }, 2600); } };
+window.where = now => { at = now; if (at === 'home') { light(true); doze(!CART && !house.fun(home)); } else { doze(false); if (!gate) setTimeout(() => { if (at === 'out' && !gate) light(false); }, 2600); } };
 window.gate = on => { gate = on ? 1 : 0; if (on) light(true); else if (at === 'out') setTimeout(() => { if (at === 'out' && !gate) light(false); }, 420); stir(); };
 window.play = async what => {
   if (what === 'away') speak(t('away'), 1700);
+  if (what === 'call') speak(t('call'), 1700);
   if (what === 'who') { const [a, b] = t('who'); doze(false); await wait(330); peeping = 1; stir(); speak(a, 900); await wait(560); speak(b, 1200); await wait(260); peeping = 0; stir(); }
 };
 window.put = (x, y, flip) => { off = [x, y]; body.style.setProperty('--x', x + 'px'); body.style.setProperty('--y', y + 'px'); body.classList.toggle('flip', flip); shape(); };
@@ -81,6 +83,6 @@ function clock() { const now = house.sun(house.hour()).day < .5; if (now !== nig
 function told(m) {
   if (m.talk) return; if (m.eyes) { eyes = m.eyes; body.dataset.eyes = eyes; } if ('lang' in m) { ko = m.lang === 'ko'; document.documentElement.lang = m.lang; $('door').setAttribute('aria-label', t('knock')); $('pane').setAttribute('aria-label', t('peek')); } if ('home' in m) home = house.read(m.home); if (m.eyes || 'home' in m) { looks = {}; stir(); }
 }
-clock(); setInterval(clock, 60000); sheet.decode().then(() => { ready = true; stir(); shape(); if (CART) { body.classList.add('cart'); tell({aboard: true}); } else setTimeout(() => body.classList.add('here'), 80); });
+clock(); setInterval(clock, 60000); setInterval(() => { if (at === 'home' && !CART) { const f = house.fun(home); if (f === !!dozing) doze(!f); if (f) { flick = Math.random(); stir(); } else if (flick >= 0) { flick = -1; stir(); } } else if (flick >= 0) { flick = -1; stir(); } }, 420); sheet.decode().then(() => { ready = true; stir(); shape(); if (CART) { body.classList.add('cart'); tell({aboard: true}); } else setTimeout(() => body.classList.add('here'), 80); });
 const feed = new EventSource('talks'); feed.onmessage = e => told(JSON.parse(e.data));
 })();

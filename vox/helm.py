@@ -51,10 +51,10 @@ class Helm:
     def on(self, token):
         return token is not None and token == self.token
 
-    def sit(self, token, device, name):
-        """PIN까지 맞은 다음. 허락받은 기기면 바로 앉고('on'), 처음이면 PC 앞에 물어본다('wait')."""
+    def sit(self, token, device, name, sure=False):
+        """PIN까지 맞은 다음. 조종 PIN을 알거나(sure) 허락받은 기기면 바로 앉고('on'), 처음이면 PC 앞에 물어본다('wait')."""
         mark = self.gate.mark(device)
-        if self.gate.driver(device):
+        if sure or self.gate.driver(device):
             self.take(token, name)
             return 'on'
         if self.no.get(mark, 0) > time.monotonic():

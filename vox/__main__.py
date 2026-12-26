@@ -339,6 +339,10 @@ async def main():
             talk.helm.leave('pc')
             tell('drivers', n=0)
             await talk.shut()
+        elif m.get('do') == 'wheel':            # 조종 PIN을 정했거나 지웠다
+            gate.wheel.load()
+            talk.helm.leave('pc')
+            await talk.send(t='wheel', size=gate.wheel.size)
         elif m.get('do') == 'undrive':          # 폰으로 조종해도 된다고 했던 것을 모두 거둔다
             gate.unlet()
             talk.helm.leave('pc')

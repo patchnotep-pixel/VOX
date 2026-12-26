@@ -91,7 +91,7 @@ class Desk(Nook):
             return False
         action = decision.get_navigation_action()
         to = action.get_request().get_uri()
-        if kind == web.PolicyDecisionType.NAVIGATION_ACTION and to.startswith(self.url):
+        if kind == web.PolicyDecisionType.NAVIGATION_ACTION and to.startswith((self.url, '/'.join(self.url.split('/')[:3]) + '/made/')):
             return False
         decision.ignore()
         if action.is_user_gesture() and to.startswith(('https://', 'http://')) and not to.startswith(self.url):
@@ -145,6 +145,9 @@ class Desk(Nook):
         """나중에 뜬 창이 앞에 온다. 순서만 바꿔 달라고 하면 데스크톱이 듣지 않는다."""
         win.hide()
         win.show()
+
+    def reveal(self, win, on):
+        """여기서는 안 보일 때 그림이 완전히 비쳐서, 창을 숨길 필요가 없다."""
 
     def dragged(self, view, e, do):
         self.now = e.time

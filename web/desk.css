@@ -115,13 +115,13 @@ body.veil :is(#face,#foot,#qr){filter:blur(16px) brightness(.55)}
 #menu #ways i::after{display:none}
 #menu #ways [aria-checked=true] i{background:#fff;box-shadow:inset 0 0 0 6px var(--ac)}
 #menu .tag{position:absolute;right:44px;top:50%;margin-top:-13px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:600;cursor:help;background:rgba(56,150,255,.2);color:#8cc4ff}
-#appway{position:relative}
-#appway #app{width:100%}
-#menu #appway .tag{right:70px}
+#appway,#wheelway{position:relative}
+#appway #app,#wheelway #wheelpin{width:100%}
+#menu :is(#appway,#wheelway) .tag{right:70px}
 #menu .tag:hover,#menu .tag:focus-visible{background:rgba(56,150,255,.34)}
 #menu .tag[data-tip=ip]{background:rgba(255,176,56,.17);color:#ffc266}
 #menu .tag[data-tip=ip]:hover,#menu .tag[data-tip=ip]:focus-visible{background:rgba(255,176,56,.3)}
-@media (max-height:760px){#menu button:not(.tag){height:44px}#menu #ways [role=radio]{height:42px}}
+@media (max-height:760px){#menu button:not(.tag){height:36px;font-size:15px}#menu #ways [role=radio]{height:34px}#menu #tongue button{height:34px}#menu button i{scale:.86}#menu{gap:2px}}
 #tip{position:fixed;z-index:30;left:0;top:0;width:252px;padding:14px 16px;border-radius:20px;background:#232936;color:#fff;font-size:14.5px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 10px 34px rgba(0,0,0,.5);opacity:0;visibility:hidden;pointer-events:none;transform:scale(.86);transition:transform .16s ease-in,opacity .13s,visibility 0s .16s}
 #tip.open{opacity:1;visibility:visible;transform:none;transition:transform .42s var(--spring),opacity .13s,visibility 0s}
 #ver{text-align:center;color:var(--mute);font-size:13px;padding:5px 0 4px}

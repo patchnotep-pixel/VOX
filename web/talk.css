@@ -4,7 +4,7 @@ body{height:var(--h,100vh);padding-bottom:16px;cursor:default}
 #panel{padding:0 16px}
 #thread{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
 #ideas{flex-wrap:wrap;justify-content:center;padding-bottom:16px}
-:is(#model,#fresh):hover,#ideas button:hover{background:rgba(var(--p),.3)}
+:is(#model,#fresh,#myapps):hover,#ideas button:hover{background:rgba(var(--p),.3)}
 #thread .copy:hover{color:#fff}
 [data-mode=ask] #ask{pointer-events:auto}
 #ask button:hover{filter:brightness(1.2)}
@@ -16,3 +16,7 @@ body{height:var(--h,100vh);padding-bottom:16px;cursor:default}
 .picks button:hover{background:rgba(var(--p),.3)}
 .chip .off:hover svg{background:#fff}
 body.offered #compose{box-shadow:inset 0 0 0 2px var(--soft)!important;background:rgba(var(--p),.3)!important}
+
+/* 내 앱 단추. 새 대화 단추 옆에 같은 모양으로 */
+#myapps{--r:22px;opacity:1!important;visibility:visible!important;transform:none!important;pointer-events:auto;position:absolute;z-index:2;top:calc(var(--st,0px) + 10px);right:calc(var(--sr,0px) + 64px);width:44px;height:44px;display:flex;align-items:center;justify-content:center;transition:opacity .25s,background .2s}
+#myapps svg{width:21px;height:21px}body.deep #myapps{opacity:0;pointer-events:none}

@@ -26,7 +26,7 @@ function heard(m) {
 function told(m) {
   if (m.talk) { heard(m.talk); return; }
   const before = s; s = {...s, ...m};
-  if ('lang' in m) { T.use(m.lang); chat.ideas(); }
+  if ('lang' in m) { T.use(m.lang); chat.ideas(); $('myapps').title = apps.name(); $('myapps').setAttribute('aria-label', apps.name()); }
   body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal', hat: s.hat, stickers: s.stickers});
   if (before.step !== s.step) send({t: 'hi'});
   if (!busy) rest();
@@ -35,7 +35,8 @@ const app = m => (window.chrome?.webview ?? window.webkit?.messageHandlers?.vox)
 chat.init({send, layout, audio() {}, shield() {}, pick: () => app({pick: true}), hold: face.carry, peek: id => send({t: 'peek', id})});
 addEventListener('mousemove', e => { if (!busy) face.look(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - .6); }, {passive: true});
 let fast = 0; $('face').onclick = () => { const n = performance.now(); if (n - fast < 500) { face.set('laughing'); setTimeout(rest, 2000); } else face.blink(); fast = n; };
-addEventListener('focus', () => { if (!asking) $('say').focus(); });
+$('myapps').onclick = () => { $('myapps').blur(); apps.show(); };
+addEventListener('focus', () => { if (!asking && !apps.isOpen) $('say').focus(); });
 const feed = new EventSource('talks'); feed.onmessage = e => told(JSON.parse(e.data));
 layout(); $('say').focus();
 })();
