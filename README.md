@@ -22,7 +22,7 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 - **Desktop Mode**: Vox moves onto your PC's desktop. It sits in the corner, has a house with a 3D room you can decorate, and snaps its fingers to your music.
 - **Vox at work**: when Vox does something on the PC, it leaves the phone and turns into a cursor there, so you can see every click.
 - **Your PC on your phone**: watch the PC's screen, and control it with your finger.
-- **Vox's computer** (6.1): a pretend desktop called VoxOS in Vox's room. You can use it, and Vox uses it by itself. Since 6.1.1 it has games, wallpapers and desktop widgets, opens your Code Mode apps and web pages, and stays on when you go back to the room.
+- **Vox's computer** (6.1): a pretend desktop called VoxOS in Vox's room. You can use it, and Vox uses it by itself. Since 6.1.1 it has games, wallpapers and desktop widgets, opens your Code Mode apps and web pages, and stays on when you go back to the room. 6.2.0 adds VOX Radio with songs Vox made, Vox Dash levels, Blocks, a Little Vox on the desktop and a screen saver.
 - **Photos and files**: send them from the phone, or drop them on Vox.
 - **Alarms, timers and routines**, and a **home screen app** with an address that stays the same.
 

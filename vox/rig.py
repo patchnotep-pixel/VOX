@@ -37,8 +37,8 @@ DO = {
     'run a command in the Terminal': ('one exact command such as neofetch, ls, date, whoami or echo with funny words', 'click Terminal (터미널), type the command into the text box with enter true, done'),
     'do sums in the Calculator': ('the numbers', 'click Show Apps (프로그램 표시), click Calculator (계산기), press its buttons or type into its text box, press =, done'),
     'decorate the desktop': ('which wallpaper, color or desktop widget fits your mood', 'click Show Apps (프로그램 표시), click Decorate (꾸미기), click one wallpaper, color or widget, done'),
-    'listen to music in VOXmusic': ('what you hope to hear', 'click VOXmusic, look at the list, press Play (재생) if there is one, done'),
-    'play a game': ('which of: Memory Match (짝 맞추기), Mines (지뢰 찾기), Number Merge (숫자 합치기)', 'click App Center (앱 센터), click the game, click Install (설치) if it is there, click Open (열기), press a few of its buttons to play, done'),
+    'listen to VOX Radio': ('which of your own songs: Sleepy Vox (잠꾸러기 복스), Starlight Walk (별빛 산책), Neon Dash (네온 대시), Rainy Afternoon (비 오는 오후), Party Time (파티 타임)', 'click Show Apps (프로그램 표시), click VOX Radio (VOX 라디오), click the song, wait a little to listen, done'),
+    'play a game': ('which of: Memory Match (짝 맞추기), Mines (지뢰 찾기), Number Merge (숫자 합치기), Blocks (블록 쌓기)', 'click App Center (앱 센터), click the game, click Install (설치) if it is there, click Open (열기), press a few of its buttons to play, done'),
     'play the piano': ('what tune you feel like', 'click App Center (앱 센터), click Piano (피아노), click Install (설치) if it is there, click Open (열기), press some keys, done'),
     'check the clock': ('why', 'click Show Apps (프로그램 표시), click Clocks (시계), look at one tab, done'),
 }
