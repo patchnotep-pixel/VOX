@@ -2,8 +2,10 @@
 
 창 안의 화면은 이 프로그램이 127.0.0.1에 여는 작은 페이지(web/desk.html)다. 주소에 비밀 글자가 들어 있어서 다른 프로그램은 열 수 없다.
 """
+import ipaddress
 import json
 import os
+import socket
 import queue
 import secrets
 import signal
@@ -12,6 +14,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.parse
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +33,39 @@ from .update import Update
 WEB, SITE = ROOT / 'web', 'https://heyvox.pages.dev/#download'
 FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'apps.js', 'apps.css', 'rig.js', 'rig.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
 KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2', 'bin': 'application/octet-stream'}
+
+
+def public(url):
+    """웹 주소가 http(s)이고 인터넷에 있는 곳(집 안 기기나 이 PC가 아닌 곳)이면 그 주소를, 아니면 None을 돌려준다."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        if u.scheme not in ('http', 'https') or not u.hostname or u.username or u.password:
+            return None
+        ips = {x[4][0] for x in socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == 'https' else 80), type=socket.SOCK_STREAM)}
+        return url if ips and all(ipaddress.ip_address(ip.split('%')[0]).is_global for ip in ips) else None
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+class Hop(urllib.request.HTTPRedirectHandler):
+    """옮겨 가는 곳도 인터넷에 있는 곳이어야 따라간다."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, newurl) if public(newurl) else None
+
+
+def peek(url):
+    """VOXbrowser 안에 띄워도 되는 사이트인지 본다. 사이트가 다른 화면 안에 넣는 걸 막아 뒀으면(X-Frame-Options, frame-ancestors) 진짜 브라우저로 열게 한다."""
+    if not public(url):
+        return {'ok': False}
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', 'Accept': 'text/html,*/*'})
+        with urllib.request.build_opener(Hop).open(req, timeout=8) as r:
+            final, xfo, csp = r.geturl(), r.headers.get('X-Frame-Options', ''), ' '.join(r.headers.get_all('Content-Security-Policy') or [])
+    except Exception:
+        return {'ok': False}
+    ancestors = next((p.split()[1:] for p in csp.split(';') if p.split()[:1] == ['frame-ancestors']), None)
+    framed = final.startswith('https://') and not xfo.strip() and (ancestors is None or '*' in ancestors)
+    return {'ok': True, 'frame': framed, 'url': final}
 
 
 LOCAL = ['--local'] if '--local' in sys.argv else []        # 이 PC에서만 시험할 때. 인터넷에 열지 않는다
@@ -84,7 +120,7 @@ class Host:
         own = settings()
         lang.use(own.get('lang', 'en'))
         self.wheel = Pin(HOME, 'helm.json')
-        self.studio, self.apps = Studio(), {}     # Code Mode에서 만든 앱을 PC에서 열어 볼 때 쓴다. apps: 주소의 비밀 글자 → 앱 폴더
+        self.studio, self.apps, self.inside = Studio(), {}, set()     # Code Mode에서 만든 앱을 PC에서 열어 볼 때 쓴다. apps: 주소의 비밀 글자 → 앱 폴더
         self.pin, self.window, self.server, self.leaving = Pin(HOME), None, None, False
         self.key, self.watchers, self.lock = secrets.token_urlsafe(24), [], threading.Lock()
         self.last, self.begun, self.update = [], 0, Update(self)
@@ -285,6 +321,8 @@ class Host:
         what = m.get('do')
         if what == 'pin':
             try:
+                if self.wheel.right(str(m.get('pin', ''))[:16]):        # 조종 PIN과 같으면 안 된다
+                    return {'error': L('Use a different number from your control PIN.', '조종 PIN이랑 다른 번호로 해 줘.')}
                 self.pin.set(str(m.get('pin', ''))[:16])
             except ValueError as e:
                 return {'error': str(e)}
@@ -298,16 +336,27 @@ class Host:
                 return {}
             token = secrets.token_urlsafe(24)
             self.apps = dict([*self.apps.items()][-20:]) | {token: d}
+            if m.get('inside') is True:          # 복스 컴퓨터 안에서 연다. 그 칸은 출처가 없어서(sandbox) frame-ancestors로는 늘 막히므로 이 주소만 뺀다. 주소는 비밀 글자라 다른 곳은 모른다
+                self.inside = {*list(self.inside)[-19:], token}
             return {'url': f'/made/{token}', 'token': token}
         elif what == 'rig':                      # 복스의 컴퓨터. 앱처럼 떼어 놓고 띄운다
             token = secrets.token_urlsafe(24)
             self.apps = dict([*self.apps.items()][-20:]) | {token: 'rig'}
             return {'url': f'/made/{token}', 'token': token}
         elif what == 'app-keep' and self.apps.get(str(m.get('token'))) == 'rig':
-            self.studio.store(m.get('data'), file=HOME / 'rig.json')
+            return {'ok': self.studio.store(m.get('data'), file=HOME / 'rig.json')}
         elif what == 'app-keep':                 # 앱이 저장해 달라고 한 것
             if d := self.apps.get(str(m.get('token'))):
-                self.studio.store(m.get('data'), d)
+                return {'ok': self.studio.store(m.get('data'), d)}
+        elif what == 'web-peek':                 # 복스 컴퓨터의 VOXbrowser가 열려는 사이트
+            return peek(str(m.get('url', ''))[:2000])
+        elif what == 'open-web':                 # 막아 둔 사이트는 사람이 누르면 진짜 브라우저로 연다
+            url = str(m.get('url', ''))[:2000]
+            u = urllib.parse.urlsplit(url)
+            if u.scheme in ('http', 'https') and u.hostname and not (u.username or u.password):
+                threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+                return {'ok': True}
+            return {'ok': False}
         elif what == 'wheel':                    # 조종 PIN. 빈칸이면 지운다
             pin = str(m.get('pin', ''))[:16]
             try:
@@ -516,7 +565,8 @@ class Host:
 
             def made(self):
                 """만든 앱 하나. AI가 쓴 코드라서 이 창의 비밀 주소를 모르게 따로 된 주소로 주고, 다른 출처로 떼어 놓고, 인터넷도 막는다."""
-                d = host.apps.get(self.path[6:].partition('?')[0]) if self.headers.get('Host') == f'127.0.0.1:{host.port}' else None
+                token = self.path[6:].partition('?')[0]
+                d = host.apps.get(token) if self.headers.get('Host') == f'127.0.0.1:{host.port}' else None
                 rig = d == 'rig'
                 page = d and (host.studio.wrap((WEB / 'rig.html').read_text('utf-8') + '<script>' + (WEB / 'hand.js').read_text('utf-8') + '</script>', HOME / 'rig.json') if rig else host.studio.look(d))
                 if not page:
@@ -524,7 +574,7 @@ class Host:
                     return
                 body = page.encode()
                 self.send_response(200)
-                for k, v in (('Content-Type', KINDS['html']), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('Content-Security-Policy', GUARD.replace("connect-src 'none'", 'connect-src data: blob:').replace('font-src data:', 'font-src data: blob:') if rig else GUARD), ('Permissions-Policy', 'microphone=(), camera=(), geolocation=()')):
+                for k, v in (('Content-Type', KINDS['html']), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('Content-Security-Policy', GUARD.replace("connect-src 'none'", f"connect-src data: blob:; frame-src https: http://127.0.0.1:{host.port}").replace('font-src data:', 'font-src data: blob:') if rig else GUARD.replace("; frame-ancestors 'self'", '') if token in host.inside else GUARD), ('Permissions-Policy', 'microphone=(), camera=(), geolocation=()')):
                     self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
@@ -550,7 +600,7 @@ class Host:
                 name, size = self.path_in(), int(self.headers.get('Content-Length') or 0)
                 if name is None:
                     return
-                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 260_000:
+                if name != 'do' or self.headers.get('Origin') != f'http://127.0.0.1:{host.port}' or size > 8_000_000:
                     self.close_connection = True
                     self.reply(403)
                     return

@@ -213,6 +213,10 @@ class Mail:
                 me = got.get('me') or {}
                 self.d['me'] = {'id': str(me.get('id')), 'name': clean(me.get('name'), 20), 'code': clean(me.get('code'), 8)}
                 self.d['friends'] = [self._friend(f, before.get(f['id'])) for f in got.get('friends', [])]
+                for f in self.d['friends']:           # 친구의 편지 열쇠가 바뀌면 조용히 넘어가지 않고 알린다(PC를 바꿨거나, 우체국이 가로채는 것일 수도)
+                    old = before.get(f['id'])
+                    if old and old.get('key') and old['key'] != f['key']:
+                        print(L(f"[!] {f['name']}'s mail key changed. They may have a new PC, or someone could be tampering.", f"[!] {f['name']}의 편지 열쇠가 바뀌었어. PC를 새로 바꿨거나, 누군가 가로채는 것일 수도 있어."), flush=True)
                 self.d['asks'], self.d['blocked'] = ([{'id': str(p['id']), 'name': clean(p['name'], 20)} for p in got.get(k, [])] for k in ('asks', 'blocked'))
                 self.d['sent'] = int(got.get('sent') or 0)
                 batch = got.get('letters', [])
@@ -239,17 +243,20 @@ class Mail:
         return new
 
     def _open(self, x):
-        friend = next((f for f in self.d['friends'] if f['id'] == x['from']), None)
-        if not friend:
+        try:
+            friend = next((f for f in self.d['friends'] if f['id'] == x['from']), None)
+            if not friend:
+                return None
+            for key in filter(None, (friend['key'], friend.get('was'))):
+                try:
+                    got = unseal(self._private(), x['from'], self.d['me']['id'], key, x['id'], x['body'])
+                except (InvalidTag, ValueError, TypeError, RecursionError):      # 꾸며 낸 편지(너무 깊게 겹쳐 둔 것 포함)로 메일함을 멈추게 할 수 없다
+                    continue
+                text, stamps = clean(got.get('text'), LONG, True), _stamps(got.get('stamps'))
+                if text or stamps:
+                    return {'id': x['id'], 'who': friend['id'], 'name': friend['name'], 'at': int(x['at']), 'text': text, 'stamps': stamps, 'look': _look(got.get('look')), 'mine': False, 'read': False}
+        except (KeyError, ValueError, TypeError, RecursionError):      # 편지 하나가 이상해도 메일함 전체가 멈추지 않는다
             return None
-        for key in filter(None, (friend['key'], friend.get('was'))):
-            try:
-                got = unseal(self._private(), x['from'], self.d['me']['id'], key, x['id'], x['body'])
-            except (InvalidTag, ValueError):
-                continue
-            text, stamps = clean(got.get('text'), LONG, True), _stamps(got.get('stamps'))
-            if text or stamps:
-                return {'id': x['id'], 'who': friend['id'], 'name': friend['name'], 'at': int(x['at']), 'text': text, 'stamps': stamps, 'look': _look(got.get('look')), 'mine': False, 'read': False}
         return None
 
     async def news(self):

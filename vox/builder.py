@@ -539,12 +539,14 @@ class Studio:
             raise ToolError(L('I can\'t open this app\'s file.', '이 앱의 파일을 못 열겠어.')) from e
 
     def store(self, data, d=None, file=None):
-        """앱이 localStorage에 넣은 것. 글자만, 200KB까지."""
+        """앱이 localStorage에 넣은 것. 글자만, 200만 자까지. 저장했으면 True."""
         d = d or self.dir
         if (file or d and d.is_dir()) and isinstance(data, dict) and all(isinstance(v, str) for v in data.values()):
             text = json.dumps(data, ensure_ascii=False)
-            if len(text) < 200_000:
-                (file or d / '.vox/data.json').write_text(text)
+            if len(text) < 2_000_000:
+                (file or d / '.vox/data.json').write_text(text, encoding='utf-8')
+                return True
+        return False
 
     # -------------------------------------------- 보여 주기
     def view(self):
@@ -577,10 +579,13 @@ class Studio:
     @staticmethod
     def wrap(code, kept, trying=False):
         """코드에 VOX와 이어 주는 다리를 끼운다. kept는 앱이 저장해 둔 것이 있는 파일."""
-        try:
-            data = json.loads(kept.read_text())
-        except (OSError, ValueError):
-            data = {}
+        data = {}
+        for read in (lambda: kept.read_text(encoding='utf-8'), lambda: kept.read_text(errors='replace')):      # 6.1.0까지는 Windows에서 PC 기본 글자 방식으로 저장했다
+            try:
+                data = json.loads(read())
+                break
+            except (OSError, ValueError):
+                pass
         bridge = BRIDGE.replace('__DATA__', json.dumps(data).replace('<', '\\u003c').replace('\u2028', '').replace('\u2029', ''))
         m = re.search(r'<head[^>]*>', code, re.I) or re.search(r'<html[^>]*>', code, re.I) or re.match(r'\s*<!doctype[^>]*>', code, re.I)
         at = m.end() if m else 0

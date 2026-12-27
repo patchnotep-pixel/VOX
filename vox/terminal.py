@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass, field
 
 SHELLS = {'bash', 'zsh', 'fish', 'sh', 'dash', 'ksh', 'powershell', 'pwsh', 'cmd'}
+ASSISTANTS = {'claude', 'codex', 'gemini'}      # 말을 받는 AI 도우미. 이것들만 확인 없이 글을 보낸다
 # 보기만 하거나 프로그램을 켜기만 하는 명령. 나머지는 실행 전에 그대로 보여 주고 물어본다.
 HARMLESS = re.compile(r'(?!.*[\r\n\v\f])(?:(claude|codex|gemini)(\s+(-c|--continue|--resume|--version))?|pwd|whoami|hostname(\s+-[IifsdA])?|clear|top|htop|date(\s+(-[uRI]|\+[\w%:/.-]+))?|uptime(\s+-[ps])?|nvidia-smi(\s+-[Lq])?|'
                       r'(ls|dir|df|free|ps)(\s+-[\w-]+)*(\s+(?!\S*/\.\w|\.\w)[\w./~가-힣-]+)?|cd(\s+[\w./~ 가-힣-]+)?|'

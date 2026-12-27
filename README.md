@@ -22,7 +22,7 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 - **Desktop Mode**: Vox moves onto your PC's desktop. It sits in the corner, has a house with a 3D room you can decorate, and snaps its fingers to your music.
 - **Vox at work**: when Vox does something on the PC, it leaves the phone and turns into a cursor there, so you can see every click.
 - **Your PC on your phone**: watch the PC's screen, and control it with your finger.
-- **Vox's computer** (6.1): a pretend desktop called VoxOS in Vox's room. You can use it, and Vox uses it by itself.
+- **Vox's computer** (6.1): a pretend desktop called VoxOS in Vox's room. You can use it, and Vox uses it by itself. Since 6.1.1 it has games, wallpapers and desktop widgets, opens your Code Mode apps and web pages, and stays on when you go back to the room.
 - **Photos and files**: send them from the phone, or drop them on Vox.
 - **Alarms, timers and routines**, and a **home screen app** with an address that stays the same.
 
@@ -74,7 +74,7 @@ Press **Desktop** in the VOX window, and Vox comes to sit in the corner of your 
 - Take Vox by the hand to move it somewhere else, or stroke its head.
 - Drop files on Vox, or paste a picture with Ctrl+V.
 - When music plays on the PC, Vox snaps its fingers to the beat. Vox on your phone dances along. VOX listens to the sound going to the speakers, not to the microphone, and doesn't save it. You can turn the snapping and its sound off in Settings.
-- After 5 minutes without a word from you, Vox walks to its little house and sleeps. Knock on the door to call it back, or knock while it is out to call it home. Click the window to look into its room. Vox takes turns sleeping and playing on its computer there, and you can use that computer too: it runs VoxOS, a pretend desktop with Vox's own photos and films, sealed off from your real PC. Leave it alone for a moment, and Vox decides by itself what it feels like doing there: the AI model on your PC reads what is on that screen and picks each click. Or tell it what to do in the box at the top. In the room you can move the furniture and pick the wallpaper, blanket and roof.
+- After 5 minutes without a word from you, Vox walks to its little house and sleeps. Knock on the door to call it back, or knock while it is out to call it home. Click the window to look into its room. Vox takes turns sleeping and playing on its computer there, and you can use that computer too: it runs VoxOS, a pretend desktop with Vox's own photos and films, sealed off from your real PC. It stays on until you switch it off inside: leave the room or close the house, and it opens again where you left it. Install games from its App Center, decorate it with wallpapers, colors and widgets, open the apps you made in Code Mode, and open web pages in VOXbrowser (a site that refuses to be shown inside another page opens in your real browser when you press the button). Leave it alone for a moment, and Vox decides by itself what it feels like doing there: the AI model on your PC reads what is on that screen and picks each click. Or tell it what to do in the box at the top. In the room you can move the furniture and pick the wallpaper, blanket and roof.
 
 ## Vox at work on the PC
 

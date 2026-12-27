@@ -1142,7 +1142,16 @@ class Talk(Errands, Unpack, Rings, Bells):
         await self.send(t='status', rows=rows)
 
     async def new_pin(self, m):
-        """폰에서 PIN 바꾸기. 바꾼 기기만 남고 나머지는 다시 로그인한다."""
+        """폰에서 PIN 바꾸기. 지금 PIN을 맞게 눌러야 바꿀 수 있다(빌린 폰으로 몰래 못 바꾸게). 바꾼 기기만 남고 나머지는 다시 로그인한다."""
+        if self.lock.pin.size:                        # 지금 PIN부터 확인한다. 틀린 횟수를 세서 여기로 PIN을 마구 넣어 보지도 못한다
+            try:
+                await asyncio.to_thread(self.lock.prove, str(m.get('now', ''))[:16], getattr(self, 'device', ''))
+            except PermissionError as e:
+                await self.send(t='pin', ok=False, why=str(e))
+                return
+            except ValueError as e:
+                await self.send(t='pin', ok=False, why=str(e) if 'PIN' in str(e) else L('That\'s not your current PIN.', '지금 PIN이 아니야.'))
+                return
         try:
             await asyncio.to_thread(self.lock.pin.set, str(m.get('pin', ''))[:16])
         except ValueError as e:
@@ -1323,11 +1332,12 @@ class Talk(Errands, Unpack, Rings, Bells):
             await self.message(m, 'chat' if m.get('long') is True else 'widget')
 
     async def rig(self, m):
-        ident, goal = str(m.get('id'))[:20], str(m.get('goal') or '')[:300]
-        if self.job or not self.brain.ready:
+        ident, goal, own = str(m.get('id'))[:20], str(m.get('goal') or '')[:300], m.get('own') is True      # own: 아무도 안 시켰는데 복스가 혼자 하는 일
+        if self.job or not self.brain.ready or own and self.resting:      # 혼자 놀려고 쉬는 AI를 깨우지는 않는다
             tell('desk', m={'t': 'rig', 'id': ident, 'goal': goal, 'act': 'later'})
             return
-        self.stir()
+        if not own:
+            self.stir()
         try:
             if not goal:                         # 아무도 안 시켰다. 하고 싶은 것을 스스로 정한다
                 goal, said = await rig.wish(self.brain, m.get('seen'), m.get('lately'))
@@ -1612,6 +1622,7 @@ class App:
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024, compress=False, protocols=('vox',))
         await ws.prepare(req)
         self.talk.token, self.talk.phone, self.talk.hidden = token, self.gate.mark(device) if device else '', False
+        self.talk.device = device or ''               # PIN을 다시 확인할 때 이 기기가 아는 기기인지 세는 데 쓴다
         await self.talk.attach(ws)
         tell('phone', on=True)
         try:
@@ -1632,6 +1643,8 @@ class App:
             if self.talk.ws is ws:
                 tell('phone', on=False)
                 self.talk.ws = None
+                self.talk.partner = False        # 폰이 나갔으니 노래 듣기도 다시 본다
+                self.talk.tune()
                 self.talk.unseen()
                 self.talk.ear = None
                 self.talk.speaking = 0

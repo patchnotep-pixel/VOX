@@ -78,14 +78,34 @@ class Gate:
         data = _load(self.file)
         self.known = [x for x in data.get('known', []) if isinstance(x, str)][-30:]
         self.drivers = [x for x in data.get('drivers', []) if isinstance(x, str)][-10:]      # PC 앞에서 조종해도 된다고 허락받은 기기
-        self.fails, self.until = {True: 0, False: int(data.get('fails', 0))}, {True: 0, False: float(data.get('until', 0))}
+        self.fails, self.until = self._counts(data.get('fails'), int), self._counts(data.get('until'), float)
         self.sessions = {}
         self.looks = {}                  # PC 화면을 봐도 되는 로그인 표와 그 기한
         self.proved = '', 0              # 마지막으로 PIN을 다시 누른 로그인 표와 그때
         self.one = threading.Lock()      # 한꺼번에 여러 개를 던져도 하나씩 센다
 
+    @staticmethod
+    def _counts(saved, cast):
+        """잠금 횟수·기한을 (자물쇠, 아는 기기)별로 읽는다. 로그인('pin')과 조종('wheel') PIN을 따로 센다."""
+        out = {(name, mine): 0 for name in ('pin', 'wheel') for mine in (True, False)}
+        if isinstance(saved, dict):
+            for name in ('pin', 'wheel'):
+                part = saved.get(name) if isinstance(saved.get(name), dict) else {}
+                for mine, key in ((True, 'known'), (False, 'unknown')):
+                    try:
+                        out[(name, mine)] = cast(part.get(key) or 0)
+                    except (TypeError, ValueError):
+                        pass
+        elif saved is not None:                  # 예전 형식: 모르는 기기의 로그인 실패 하나만 적어 뒀다
+            try:
+                out[('pin', False)] = cast(saved)
+            except (TypeError, ValueError):
+                pass
+        return out
+
     def _keep(self):
-        _save(self.file, {'known': self.known[-30:], 'drivers': self.drivers[-10:], 'fails': self.fails[False], 'until': self.until[False]})
+        pack = lambda d: {name: {'known': d[(name, True)], 'unknown': d[(name, False)]} for name in ('pin', 'wheel')}  # noqa: E731
+        _save(self.file, {'known': self.known[-30:], 'drivers': self.drivers[-10:], 'fails': pack(self.fails), 'until': pack(self.until)})
 
     @staticmethod
     def mark(device):
@@ -121,6 +141,12 @@ class Gate:
             self._keep()
             self.looks[token] = time.monotonic() + self.LOOK
 
+    def prove(self, pin, device):
+        """지금 로그인 PIN이 맞는지, 틀린 횟수를 세면서 확인한다. 틀리면 예외를 올린다."""
+        with self.one:
+            self._check(pin, device)
+            self._keep()
+
     def fresh(self, token):
         """방금 PIN을 누르고 화면을 연 것이면 조종하려고 또 묻지는 않는다. 한 번만 봐준다."""
         (mine, at), self.proved = self.proved, ('', 0)
@@ -147,28 +173,29 @@ class Gate:
             self._keep()
 
     def _check(self, pin, device, lock=None):
-        """틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다. 맞으면 전에 로그인한 적이 있는 기기인지를 돌려준다."""
+        """틀리면 이유를 담아 막는다. 실패가 쌓일수록 잠기는 시간이 길어진다. 맞으면 전에 로그인한 적이 있는 기기인지를 돌려준다.
+        조종 PIN(lock=wheel)은 로그인 PIN과 따로 센다. 로그인에 성공해도 조종 PIN을 틀린 횟수는 풀리지 않는다."""
         now, mine = time.time(), self.mark(device) in self.known
+        key = ('wheel' if lock is not None else 'pin', mine)
         if not self.pin.size:
             raise PermissionError(L('Choose a PIN in the VOX app on the PC first.', '먼저 PC의 VOX 앱에서 PIN을 정해 줘.'))
-        if now < self.until[mine]:
-            left = int(self.until[mine] - now)
+        if now < self.until[key]:
+            left = int(self.until[key] - now)
             raise PermissionError(L(f'Too many wrong tries, so login is locked. Try again in {self.long(left)}, or choose a new PIN in the VOX app on the PC.',
                                     f'너무 많이 틀려서 잠겼어. {self.long(left)} 뒤에 다시 하거나, PC의 VOX 앱에서 PIN을 새로 정해 줘.'))
         if not (lock or self.pin).right(pin):
-            self.fails[mine] += 1
-            n = self.fails[mine]
+            self.fails[key] += 1
+            n = self.fails[key]
             if n % 5 == 0:
                 wait = self.WAITS[min(n // 5, len(self.WAITS)) - 1]
-                self.until[mine] = now + wait
+                self.until[key] = now + wait
                 self._keep()
                 print(L(f'⚠ {n} wrong PINs. Login is locked for {self.long(wait)}.', f'⚠ PIN이 {n}번 틀려서 {self.long(wait)} 동안 로그인을 잠갔어.'), flush=True)
                 self.tell('tries', n=n, mine=mine)
                 raise PermissionError(L(f'Five wrong tries. Locked for {self.long(wait)}.', f'다섯 번 틀려서 {self.long(wait)} 동안 잠겼어.'))
-            if not mine:
-                self._keep()
+            self._keep()                         # 틀린 횟수는 아는 기기든 아니든 저장한다(껐다 켜도 잠금이 이어진다)
             raise ValueError(L(f'Wrong PIN. {5 - n % 5} left.', f'PIN이 달라. {5 - n % 5}번 남았어.'))
-        self.fails[mine], self.until[mine] = 0, 0
+        self.fails[key], self.until[key] = 0, 0
         return mine
 
     @staticmethod
@@ -184,9 +211,9 @@ class Gate:
     def renewed(self, keep=None):
         """PIN이 바뀌었다. 잠긴 것을 풀고, 바꾼 기기만 빼고 모두 다시 로그인하게 한다."""
         self.pin.load()
-        self.forget(keep)
-        self.fails, self.until = {True: 0, False: 0}, {True: 0, False: 0}
-        self._keep()
+        self.fails = {(name, mine): 0 for name in ('pin', 'wheel') for mine in (True, False)}
+        self.until = {(name, mine): 0 for name in ('pin', 'wheel') for mine in (True, False)}
+        self.forget(keep)                        # forget이 저장까지 한다
 
     def forget(self, keep=None):
         self.sessions = {k: v for k, v in self.sessions.items() if k == keep}

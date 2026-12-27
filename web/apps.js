@@ -21,7 +21,7 @@ const apps = (() => {
   addEventListener('message', e => {               // 지금 띄운 칸에서 온, 정해진 모양의 것만 받는다
     const m = e.data; if (!frame || e.source !== frame.contentWindow || !m || typeof m !== 'object') return;
     if (m.vox === 'error' && typeof m.text === 'string') { note.textContent = t('bad') + m.text.slice(0, 160); clearTimeout(off); off = setTimeout(() => { note.textContent = ''; }, 6000); }
-    else if (m.vox === 'data' && m.data && typeof m.data === 'object') { const data = Object.fromEntries(Object.entries(m.data).map(([k, v]) => [String(k), String(v)])); if (JSON.stringify(data).length < 190000) ask({do: 'app-keep', token, data}); }
+    else if (m.vox === 'data' && m.data && typeof m.data === 'object') { const data = Object.fromEntries(Object.entries(m.data).map(([k, v]) => [String(k), String(v)])); if (JSON.stringify(data).length < 2000000) ask({do: 'app-keep', token, data}); }
   });
   return {show, hide, get isOpen() { return box.classList.contains('on'); }, name: () => t('title')};
 })();

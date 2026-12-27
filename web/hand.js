@@ -3,7 +3,7 @@
   const up = window.__up, wait = ms => new Promise(r => setTimeout(r, ms)), say = m => up.postMessage({vox: 'hand', ...m}, '*'), doc = document; let things = [], on = false, at = [innerWidth / 2, innerHeight * .8], tip = null, mine = 0;
   const text = e => (e.getAttribute('aria-label') || e.dataset.tip || e.title || e.placeholder || (e.innerText || '').trim() || e.value || e.dataset.path || '').replace(/\s+/g, ' ').trim().slice(0, 46);
   function look() {                       // 지금 보이고 눌리는 것들과 맨 앞 창의 글
-    const all = [...doc.querySelectorAll('button,a[href],input:not([type=hidden]):not([type=file]),textarea,select,[contenteditable=true],[data-path],[role=button],video')], names = new Set(), shown = [...doc.querySelectorAll('#windows > *')].filter(w => w.getBoundingClientRect().width > 40); things = [];
+    const all = [...doc.querySelectorAll('button:not([data-you]),a[href],input:not([type=hidden]):not([type=file]),textarea,select,[contenteditable=true],[data-path],[role=button],video')], names = new Set(), shown = [...doc.querySelectorAll('#windows > *')].filter(w => w.getBoundingClientRect().width > 40); things = [];
     for (const e of all) {
       if (e.dataset.app && e.closest('#dock') && shown.some(w => w.classList.contains(e.dataset.app) || w.getAttribute('aria-label') === e.getAttribute('aria-label'))) continue;      // 벌써 떠 있는 앱의 단추를 또 누르면 창이 내려간다
       const r = e.getBoundingClientRect(); if (r.width < 7 || r.height < 7 || e.disabled) continue; const x = r.left + r.width / 2, y = r.top + Math.min(r.height / 2, 60); if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;

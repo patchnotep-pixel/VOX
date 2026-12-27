@@ -25,21 +25,22 @@ You get your goal, what you did so far, and what is on the screen right now as a
 - scroll: scroll down where thing number n is.
 - wait: let something finish, for example a video.
 - done: the goal is reached.
-How this computer works: the dock has VOXbrowser, Files, the Terminal and more. In Files, the sidebar has Pictures and Videos. In the Terminal, type a command into the text box with "enter" true.
+How this computer works: the dock has VOXbrowser, Files (파일), the Terminal (터미널) and more. In Files, the sidebar has Pictures (사진) and Videos (비디오). In the Terminal, type a command into the text box with "enter" true. The computer may show Korean names: the Korean name is in brackets here.
 If you wrote or watched or found what the goal asks for, choose done. Never repeat an action that changed nothing.
 "say" is at most eight words in {language}, mumbled to yourself about what you are doing right now.{tone}'''
 TONE = lambda: L('', ' In Korean speak 반말 to yourself, like "이거 볼까?" or "오, 이거다!". Never use 요 or 습니다.')
 # 혼자 할 수 있는 일: 이름 → (무엇을 정해야 하는지, 하는 길). 무엇을 할지와 내용은 AI가 정하고, 길은 알려 준다
 DO = {
-    'watch a video': ('which of: Audition Video, Christmas Trailer, Lightsaber Game Pro, Mail Trailer', 'click Files, click Videos in its sidebar, open the file, wait a little to watch, done'),
-    'look at a photo': ('which kind of photo you want to see', 'click Files, click Pictures in its sidebar, open one file, done'),
-    'write in the Text Editor': ('the exact words to write in {language}: a diary line, a tiny poem, a secret plan or a complaint', 'click Show Apps, click Text Editor, type the words into the big text box, done'),
-    'run a command in the Terminal': ('one exact command such as neofetch, ls, date, whoami or echo with funny words', 'click Terminal, type the command into the text box with enter true, done'),
-    'do sums in the Calculator': ('the numbers', 'click Show Apps, click Calculator, press its buttons or type into its text box, press =, done'),
-    'change the wallpaper': ('what mood the picture should have', 'click Settings, click Appearance or Background in its list, click another picture, done'),
-    'listen to music in VOXmusic': ('what you hope to hear', 'click VOXmusic, look at the list, press Play if there is one, done'),
-    'browse the App Center': ('what kind of program you are looking for', 'click App Center, click one program to read about it, done'),
-    'check the clock': ('why', 'click Show Apps, click Clocks, look at one tab, done'),
+    'watch a video': ('which of: Audition Video, Christmas Trailer, Lightsaber Game Pro, Mail Trailer', 'click Files (파일), click Videos (비디오) in its sidebar, open the file, wait a little to watch, done'),
+    'look at a photo': ('which kind of photo you want to see', 'click Files (파일), click Pictures (사진) in its sidebar, open one file, done'),
+    'write in the Text Editor': ('the exact words to write in {language}: a diary line, a tiny poem, a secret plan or a complaint', 'click Show Apps (프로그램 표시), click Text Editor (텍스트 편집기), type the words into the big text box, done'),
+    'run a command in the Terminal': ('one exact command such as neofetch, ls, date, whoami or echo with funny words', 'click Terminal (터미널), type the command into the text box with enter true, done'),
+    'do sums in the Calculator': ('the numbers', 'click Show Apps (프로그램 표시), click Calculator (계산기), press its buttons or type into its text box, press =, done'),
+    'decorate the desktop': ('which wallpaper, color or desktop widget fits your mood', 'click Show Apps (프로그램 표시), click Decorate (꾸미기), click one wallpaper, color or widget, done'),
+    'listen to music in VOXmusic': ('what you hope to hear', 'click VOXmusic, look at the list, press Play (재생) if there is one, done'),
+    'play a game': ('which of: Memory Match (짝 맞추기), Mines (지뢰 찾기), Number Merge (숫자 합치기)', 'click App Center (앱 센터), click the game, click Install (설치) if it is there, click Open (열기), press a few of its buttons to play, done'),
+    'play the piano': ('what tune you feel like', 'click App Center (앱 센터), click Piano (피아노), click Install (설치) if it is there, click Open (열기), press some keys, done'),
+    'check the clock': ('why', 'click Show Apps (프로그램 표시), click Clocks (시계), look at one tab, done'),
 }
 DREAM = '''You are Vox, a playful little character with two glowing eyes. Nobody asks you for anything: you are home, it is {hour} o'clock, and you are sitting at your own computer.
 Decide by yourself what you feel like doing next. Follow your mood and curiosity, like someone relaxing at home. Be specific and a little silly.

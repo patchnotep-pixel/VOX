@@ -72,8 +72,10 @@ const settings = (() => {
   function pinRow() {
     if (pin === true) return [el('p', {className: 'row big', role: 'status', textContent: t('pinset')})];
     const out = [act('newpin', () => { asking = asking === 'pin' ? '' : 'pin'; pin = ''; draw(); if (asking) box().querySelector('.newpin input')?.focus(); }, DOWN)];
-    if (asking === 'pin') out.push(el('form', {className: 'repo newpin', on: {submit: e => { e.preventDefault(); const x = e.target.querySelector('input').value.trim(); if (x) tools.send({t: 'new-pin', pin: x}); }}},
-      el('p', {textContent: pin || t('pinask'), role: 'status'}), el('div', {className: 'row'}, el('input', {type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, placeholder: t('pinph'), 'aria-label': t('newpin'), autocomplete: 'off'}), el('button', {className: 'small', textContent: t('save')}))));
+    if (asking === 'pin') out.push(el('form', {className: 'repo newpin', on: {submit: e => { e.preventDefault(); const [now, next] = [...e.target.querySelectorAll('input')].map(i => i.value.trim()); if (now && next) tools.send({t: 'new-pin', now, pin: next}); }}},
+      el('p', {textContent: pin || t('pinask'), role: 'status'}),
+      el('div', {className: 'row'}, el('input', {type: 'password', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, placeholder: t('pinnow'), 'aria-label': t('pinnow'), autocomplete: 'off'})),
+      el('div', {className: 'row'}, el('input', {type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, placeholder: t('pinph'), 'aria-label': t('newpin'), autocomplete: 'off'}), el('button', {className: 'small', textContent: t('save')}))));
     return out;
   }
   const memory = () => el('div', {className: 'inside'}, ...(facts || []).map(f => el('div', {className: 'fact'}, el('span', {textContent: f}), el('button', {type: 'button', 'aria-label': `${t('drop')}: ${f}`, on: {click: () => tools.send({t: 'unlearn', text: f})}}, icon(X)))),

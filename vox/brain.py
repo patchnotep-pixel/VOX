@@ -26,7 +26,7 @@ from .desktop import SITE_HOSTS, SITES, ToolError, address, flat
 from .find import KNOWN
 from .lang import L, clock, here, now_line, words
 from .trip import LEASH, Moved, begin
-from .terminal import HARMLESS, LOOKS, SHELLS
+from .terminal import ASSISTANTS, HARMLESS, LOOKS, SHELLS
 
 MIND = os.getenv('VOX_MODEL', 'gemma4:e2b')
 EYES = os.getenv('VOX_EYES', 'qwen3.5:4b')
@@ -472,6 +472,10 @@ class Brain:
         program = await asyncio.to_thread(t.program)
         if program in SHELLS:
             raise ToolError(L('The program closed, so only the shell is left.', '프로그램이 꺼져서 셸만 남았어.'))      # 할 말이 셸 명령으로 실행되면 안 된다
+        look = await asyncio.to_thread(t.look)
+        if program not in ASSISTANTS and look.kind != 'input':      # 클로드·코덱스 같은 입력칸이 아니면(ssh·원격 셸·파이썬 REPL 등) 치는 글이 명령으로 실행될 수 있다
+            if not await self.confirm(L(f'The terminal isn\'t showing Claude/Codex, so what I type could run as a command. Send "{text[:160]}"?', f'터미널이 클로드·코덱스 입력칸이 아니라서, 치는 글이 명령으로 실행될 수 있어. "{text[:160]}" 보낼까?')):
+                raise NeedUser(L('Okay, I won\'t send it.', '알았어, 안 보낼게.'))
         if text.startswith('!') and not await self.confirm(L(f'This will run as a shell command. Send it?\n{text[:200]}', f'이건 셸 명령으로 실행돼. 보낼까?\n{text[:200]}')):
             raise NeedUser(L('Okay, I won\'t send it.', '알았어, 안 보낼게.'))
 
