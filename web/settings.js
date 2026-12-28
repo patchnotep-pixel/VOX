@@ -3,6 +3,7 @@
 const settings = (() => {
   const $ = id => document.getElementById(id), t = T.t, box = () => $('rows');
   let tunes = false, tools, v = {}, repo = '', version = '', facts = null, status = null, modelName = '', opened = new Set(), pin = '', bad = false, asking = '', timer = 0;
+  let acts = null, locked = [], safeAsk = null, lockWhy = '', safeWhy = '', skillNames = {}, devices = [];      // 7.0.0 안전: 한 일 기록, 잠근 폴더, PIN을 물어보는 중인 것
   const el = (tag, props = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, x] of Object.entries(props)) k === 'on' ? Object.entries(x).forEach(([n, f]) => e.addEventListener(n, f)) : k in e && k !== 'list' ? e[k] = x : e.setAttribute(k, x);
@@ -82,6 +83,29 @@ const settings = (() => {
     facts && !facts.length ? el('p', {textContent: t('nofacts')}) : null,
     el('form', {className: 'row', on: {submit: e => { e.preventDefault(); const i = e.target.querySelector('input'); if (i.value.trim()) tools.send({t: 'learn', text: i.value}); i.value = ''; }}}, el('input', {type: 'text', maxLength: 300, placeholder: t('factph'), 'aria-label': t('factph'), autocomplete: 'off'}), el('button', {className: 'small', textContent: t('add')})));
 
+  // ---------------------------------------------- 안전(7.0.0). 더 풀 때는 PC가 PIN을 물어본다
+  const KINDS = ['look', 'files', 'change', 'apps', 'hands', 'terminal'];
+  const kindRow = k => parts('p_' + k, 'k_' + k, [['on', t('m_on')], ['ask', t('m_ask')], ['off', t('m_off')]]);
+  function pinAsk() {
+    if (!safeAsk) return [];
+    const go = e => { e.preventDefault(); const p = e.target.querySelector('input').value.trim(); if (!p) return; const a = safeAsk;
+      tools.send(a.key === 'log' ? {t: 'safe-log-clear', pin: p} : a.key === 'device' ? {t: 'safe-device', id: a.id, chat: false, pin: p} : a.key === 'unlock' ? {t: 'safe-unlock', path: a.path, pin: p} : {t: 'safe-set', key: a.key, value: a.value, pin: p}); e.target.querySelector('input').value = ''; };
+    return [el('form', {className: 'repo newpin safepin', on: {submit: go}}, el('p', {textContent: safeAsk.why || t('pinsafe'), role: 'status'}),
+      el('div', {className: 'row'}, el('input', {type: 'password', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, placeholder: 'PIN', 'aria-label': 'PIN', autocomplete: 'off'}), el('button', {className: 'small', textContent: t('pinok')}), el('button', {type: 'button', className: 'small', textContent: t('cancel'), on: {click: () => { safeAsk = null; draw(); }}})))];
+  }
+  const ago = s => new Date(s * 1000).toLocaleString(v.lang, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+  const whoName = w => w.startsWith('skill:') ? `${t('who_skill')} ${skillNames[w.slice(6)] || w.slice(6)}` : t('who_' + (['phone', 'pc', 'routine'].includes(w) ? w : 'phone'));
+  const logFill = () => el('div', {className: 'inside actlog'}, ...(acts || []).slice(0, 80).map(r => el('div', {className: 'act ' + r.result}, el('span', {textContent: r.what}), el('small', {textContent: `${ago(r.at)} · ${whoName(r.who)} · ${t('r_' + r.result)}${r.note ? ' · ' + r.note : ''}`}))),
+    acts && !acts.length ? el('p', {textContent: t('lognone')}) : null, acts && acts.length ? twice('logclear', 'logsure', () => tools.send({t: 'safe-log-clear'})) : null);
+  const devFill = () => el('div', {className: 'inside'}, ...devices.map(d => { const bar = el('div', {className: 'parts'}, ...[[false, t('dev_all')], [true, t('dev_chat')]].map(([chat, name]) =>
+      el('button', {type: 'button', role: 'radio', 'aria-checked': d.chat === chat, textContent: name, disabled: d.me && chat, on: {click: () => { if (d.chat !== chat) tools.send({t: 'safe-device', id: d.id, chat}); }}})));
+    bar.style.setProperty('--n', 2); bar.style.setProperty('--i', d.chat ? 1 : 0);
+    return el('div', {className: 'row tall dev', role: 'radiogroup', 'aria-label': d.label}, el('span', {className: 'label'}, d.label, el('small', {textContent: (d.me ? t('dev_me') + ' · ' : '') + (d.last ? ago(d.last) : '')})), bar); }),
+    el('p', {className: 'row faint', textContent: t('dev_hint')}));
+  const lockFill = () => el('div', {className: 'inside'}, ...locked.map(f => el('div', {className: 'fact'}, el('span', {textContent: f.name}), el('button', {type: 'button', 'aria-label': `${t('unlock')}: ${f.name}`, on: {click: () => tools.send({t: 'safe-unlock', path: f.path})}}, icon(X)))),
+    !locked.length ? el('p', {textContent: t('lockednone')}) : null, lockWhy ? el('p', {className: 'warn', role: 'alert', textContent: lockWhy}) : null,
+    el('form', {className: 'row', on: {submit: e => { e.preventDefault(); const i = e.target.querySelector('input'); if (i.value.trim()) { lockWhy = ''; tools.send({t: 'safe-lock', path: i.value.trim()}); } i.value = ''; }}}, el('input', {type: 'text', maxLength: 300, placeholder: t('lockedph'), 'aria-label': t('lockedph'), autocomplete: 'off', autocapitalize: 'off'}), el('button', {className: 'small', textContent: t('lock')})));
+
   function draw() {
     if (!v.lang) return;
     const top = box().scrollTop, sec = n => n ? t('sec', n) : t('off');
@@ -94,6 +118,8 @@ const settings = (() => {
       group('s_listen', toggle('wake', 'wake', 'wake2'), pickOne('follow', 'follow', [0, 5, 8, 15, 30].map(n => [n, sec(n)])), parts('pause', 'pause', ['short', 'normal', 'long'].map(x => [x, t(x)])), toggle('laugh', 'laugh')),
       group('s_answer', parts('length', 'length', ['short', 'normal', 'long'].map(x => [x, t(x)])), parts('mood', 'mood', ['calm', 'normal', 'wild'].map(x => [x, t(x)])), write('name', 'name', 'nameph', 30), write('style', 'style', 'styleph', 300, true)),
       group('s_work', toggle('autotask', 'autotask'), toggle('askall', 'askall', 'askall2'), pickOne('search', 'search', [['google', 'Google'], ['naver', 'Naver'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing']])),
+      group('s_hands', ...pinAsk(), safeWhy ? el('p', {className: 'row warn', role: 'alert', textContent: safeWhy}) : null, toggle('handsoff', 'handsoff', 'handsoff2'), ...KINDS.map(kindRow), parts('p_power', 'k_power', [['ask', t('m_ask')], ['off', t('m_off')]]), toggle('pyskills', 'pyskills', 'pyskills2'),
+        fold('devices', 'devices', devFill), fold('locked', 'locked', lockFill), fold('actlog', 'actlog', logFill), el('p', {className: 'row faint', textContent: t('handshint')})),
       group('s_memory', toggle('remember', 'remember'), fold('facts', 'facts', memory), twice('erase', 'sure', () => tools.send({t: 'forget-all'}), 'erased')),
       group('s_chat', act(el('span', {className: 'label'}, t('chatmodel'), el('small', {textContent: modelName})), () => { close(); tools.models(); }, GO)),
       group('s_bell', ...(bells.rows({el, act, words, toggle, DOWN, fold: x => { asking = asking === x ? '' : x; draw(); }, unfolded: x => asking === x}) || [])),
@@ -108,7 +134,7 @@ const settings = (() => {
   const isOpen = () => $('settings').classList.contains('open');
   function open() {
     draw(); tools.tapes(VOICES.map(clip)); $('settings').classList.add('open'); $('settings').setAttribute('aria-hidden', 'false'); box().scrollTop = 0; document.body.classList.add('deep'); tools.layout(); $('shut').focus({preventScroll: true});
-    tools.send({t: 'facts'}); tools.send({t: 'status'}); clearInterval(timer); timer = setInterval(() => opened.has('status') && !document.hidden && tools.send({t: 'status'}), 5000);
+    tools.send({t: 'facts'}); tools.send({t: 'status'}); tools.send({t: 'safe-log'}); safeAsk = null; lockWhy = safeWhy = ''; clearInterval(timer); timer = setInterval(() => opened.has('status') && !document.hidden && tools.send({t: 'status'}), 5000);
   }
   function close() {
     if (!isOpen()) return;
@@ -130,6 +156,11 @@ const settings = (() => {
     if (m.t === 'status') { status = m.rows; if (isOpen()) draw2(); }
     if (m.t === 'pin') { pin = m.ok || m.why; if (m.ok) asking = ''; draw(); if (!m.ok) box().querySelector('.newpin input')?.focus(); }
     if (m.t === 'repo-bad') { bad = true; draw(); box().querySelector('.repo input')?.focus(); }
+    if (m.t === 'safe') {
+      if (m.pin) { safeAsk = {key: m.key, value: m.value ?? safeAsk?.value, path: m.path ?? safeAsk?.path, id: m.id ?? safeAsk?.id, why: m.why}; if (isOpen()) { draw(); box().querySelector('.safepin input')?.focus(); } }
+      else { if (m.ok || ['unlock', 'log', 'device'].includes(m.key) || m.key === safeAsk?.key) safeAsk = null; lockWhy = m.key === 'lock' && !m.ok ? m.why || '' : ''; safeWhy = m.key !== 'lock' && !m.ok ? m.why || '' : ''; if (isOpen()) draw(); }
+    }
+    if (m.t === 'safe-log') { acts = m.rows; locked = m.locked || []; skillNames = m.names || {}; devices = m.devices || []; if (isOpen()) draw(); }
   }
   let drawn = '';
   function draw2() { const d = [...box().querySelectorAll('.fold')][1]; d?.querySelector('.inside').replaceChildren(...status.map(x => el('p', {textContent: x}))); }

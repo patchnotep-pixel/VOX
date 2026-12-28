@@ -69,6 +69,11 @@ function audio() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
+function fanfare() {      // 배지를 받았을 때 짧게 세 음
+  if (!ctx || ctx.state !== 'running' || quietVoice || settings.v.chimes === false) return;
+  const t = ctx.currentTime;
+  [784, 988, 1319].forEach((f, i) => { const o = ctx.createOscillator(), a = ctx.createGain(), at = t + i * .09; o.type = 'triangle'; o.frequency.setValueAtTime(f, at); a.gain.setValueAtTime(.0001, at); a.gain.exponentialRampToValueAtTime(.06, at + .015); a.gain.exponentialRampToValueAtTime(.0001, at + (i === 2 ? .5 : .16)); o.connect(a); a.connect(ctx.destination); o.start(at); o.stop(at + .55); });
+}
 function chirp(up = true) {
   if (!ctx || ctx.state !== 'running' || quietVoice || settings.v.chimes === false) return;
   const o = ctx.createOscillator(), a = ctx.createGain(), t = ctx.currentTime;
@@ -216,7 +221,7 @@ function talk(open) {
 }
 function menu(open) { body.classList.toggle('veil', open); $('menu').classList.toggle('open', open); $('menu').setAttribute('aria-hidden', !open); $('more').setAttribute('aria-expanded', open); if (open) stir(); }
 $('more').onclick = () => { audio(); menu(!$('menu').classList.contains('open')); };
-$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } if (b.id === 'topc') { menu(false); talk(false); pc.open(); return; } if (b.id === 'tomail') { menu(false); mail.open(); return; } if (b.id === 'toalarm') { menu(false); alarm.open(); return; } if (b.id === 'todress') { menu(false); dress.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
+$('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; audio(); if (b.id === 'toset') { menu(false); settings.open(); return; } if (b.id === 'topc') { menu(false); talk(false); pc.open(); return; } if (b.id === 'tomail') { menu(false); mail.open(); return; } if (b.id === 'toalarm') { menu(false); alarm.open(); return; } if (b.id === 'toskill') { menu(false); skill.open(); return; } if (b.id === 'tobadge') { menu(false); badge.open(); return; } if (b.id === 'tomind') { menu(false); mind.open(); return; } if (b.id === 'topanic') { menu(false); send({t: 'panic'}); face.set('surprised'); return; } if (b.id === 'todress') { menu(false); dress.open(); return; } setSide(b.dataset.pick); send({t: 'mode', mode: b.dataset.pick}); menu(false); if (b.dataset.pick === 'code') { talk(true); face.set('curious'); } if (b.dataset.pick === 'task') glanceTasks(); };
 const glanceTasks = () => innerWidth > innerHeight ? face.look(.9, -.2) : face.look(.45, -1);
 document.addEventListener('pointerdown', e => { if ($('menu').classList.contains('open') && !e.target.closest('#menu,#more')) { menu(false); e.stopPropagation(); e.preventDefault(); shield = now(); } }, true);
 let swipe = null;       // 메뉴를 닫으려고 누른 손길이 복스를 깨우지 않게
@@ -225,7 +230,11 @@ $('tasks').addEventListener('pointermove', e => { if (swipe && e.clientX - swipe
 
 // ------------------------------------------------ PC가 알려 준 것
 function told(m) {
-  if (['hello', 'settings', 'facts', 'status', 'pin', 'repo-bad', 'models', 'chat'].includes(m.t)) settings.told(m);
+  if (['hello', 'settings', 'facts', 'status', 'pin', 'repo-bad', 'models', 'chat', 'safe', 'safe-log'].includes(m.t)) settings.told(m);
+  if (m.t.startsWith('skill')) { skill.told(m); return; }
+  if (m.t.startsWith('mind')) { mind.told(m); return; }
+  if (m.t === 'panic') { navigator.vibrate?.(60); return; }
+  if (m.t.startsWith('badge')) { badge.told(m); return; }
   if (m.t === 'hello' || m.t === 'bell') bells.told(m);
   if (m.t.startsWith('mail')) { mail.told(m); return; }
   if (m.t.startsWith('alarm') || m.t === 'ring') { alarm.told(m); return; }
@@ -327,7 +336,7 @@ function sized() { const want = look === 'drive' && wheelPin || +body.dataset.pi
 sized();
 function pinLook(drive) { look = drive ? 'drive' : true; body.setAttribute('data-look', ''); mode('pin'); digits = ''; dots(); if (!pc.away()) face.set('curious'); say(T.t(drive ? wheelPin ? 'pinwheel' : 'pindrive' : 'pinagain'), {dim: true}); }
 function lookDone() { look = false; mode('home'); say(); rest(); }
-function pin(message = '') { look = false; body.removeAttribute('data-look'); pc.reset(); settings.close(); dress.close(); mail.close(); alarm.close(); alarm.quiet(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
+function pin(message = '') { look = false; body.removeAttribute('data-look'); pc.reset(); settings.close(); dress.close(); mail.close(); alarm.close(); skill.close(); badge.close(); mind.close(); alarm.quiet(); talk(false); chat.close(); studio.sheet(false); menu(false); setSide('normal'); mode('pin'); digits = ''; dots(); face.set('curious'); say(message, {dim: true}); }
 function dots() { sized(); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < digits.length)); }
 async function key(k) {
   if (checking) return;
@@ -357,7 +366,7 @@ $('face').onclick = async e => {
   if (alarm.ringing) { send({t: 'tap'}); return; }
   if (asking) return;
   taps = [...taps.filter(t => now() - t < 1600), now()];
-  if (taps.length >= 4) { taps = []; server = 'idle'; face.set(Math.random() < .7 ? 'laughing' : 'angry'); return; }
+  if (taps.length >= 4) { taps = []; server = 'idle'; face.set(Math.random() < .7 ? 'laughing' : 'angry'); send({t: 'boop'}); return; }
   if (!stream && !starting) { wantMic = true; if (!(await micOn())) { rest(); return; } }
   send({t: 'tap'});
 };
@@ -395,6 +404,8 @@ settings.init({send, layout, tapes, demo: play, shield: () => { shield = now(); 
 bells.init({send, draw: settings.redraw});
 pc.init({wheel: () => wheelPin > 0, send, layout, rest, say: text => say(text), hushed: text => { if (caption.textContent.replace(/\s+/g, ' ') === text) say(); }, linked: () => linked, busy: () => checking, pin: pinLook, audio: () => { audio(); keepOn(); stir(); }});
 mail.init({send, layout, rest, shield: () => { shield = now(); }});
+skill.init({send, layout}); mind.init({send, layout});
+badge.init({send, layout, chime: fanfare, cheer: () => { if (server !== 'idle' || speech || alarm.ringing || asleep) return; face.set('happy'); const n = face.state; setTimeout(() => { if (server === 'idle' && face.state === n) rest(); }, 2600); }});
 alarm.init({send, layout, rest, audio: () => { stir(); return audio(); }, out: () => out.input, clear: () => { hush(); menu(false); settings.close(); dress.close(); mail.close(); studio.sheet(false); }, shield: () => { shield = now(); }});
 dress.init({layout, rest, stir, shield: () => { shield = now(); }});
 chat.init({send, layout, hold: what => what ? face.carry(what) : face.carrying !== 'letter' && face.carry(''), shield: () => { shield = now(); }, audio: () => { audio(); keepOn(); stir(); }});

@@ -30,6 +30,7 @@ unzip -qjo "$work"/msvc_runtime-*.whl '*/data/Scripts/msvcp140*.dll' '*/data/Scr
 
 install -m644 vox/*.py "$files/app/vox/"; rm -f "$files/app/vox/linux.py"
 install -d "$files/app/vox/ready"; install -m644 vox/ready/*.html "$files/app/vox/ready/"; install -m644 web/* "$files/app/web/"; install -m644 requirements.txt repo.txt "$files/app/"
+install -d "$files/app/skills"; install -m644 skills/*.voxskill "$files/app/skills/"
 install -d "$files/app/voice"; install -m644 voice/*.voice voice/LICENSES.txt "$files/app/voice/"
 if [[ -f voice/voxvoice.exe ]]; then install -m755 voice/voxvoice.exe "$files/app/voice/"; else echo '목소리 프로그램이 없어 가벼운 목소리만 넣는다 (voice/build/build.sh windows)' >&2; fi
 

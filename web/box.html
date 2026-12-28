@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VOX skill</title></head><body>
+<script nonce="NONCE">
+'use strict';
+/* JS 스킬이 도는 칸(7.0.0). 출처가 없는 칸(sandbox) 안에서 worker를 하나 띄워 그 안에서만 돈다.
+   CSP로 인터넷, 이 PC의 주소, 저장소를 모두 막는다. 스킬이 할 수 있는 건 vox.do()로 부탁하는 것뿐이고, 부탁은 VOX가 권한을 보고 들어준다.
+   끝나지 않는 스킬은 시간이 되면 worker째로 끈다. */
+(() => {
+  function prelude() {
+    for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'BroadcastChannel', 'WebTransport', 'Worker', 'SharedWorker']) {
+      try { Object.defineProperty(self, k, {value: undefined, configurable: false, writable: false}); } catch (e) { /* 없는 것 */ }
+    }
+    let n = 0, input = {}, lang = 'en', go = null;
+    const wait = new Map(), ready = new Promise(r => { go = r; }), post = postMessage.bind(self);
+    self.onmessage = e => {
+      const d = e.data || {};
+      if (d.t === 'start') { input = Object.freeze(d.input || {}); lang = d.lang; go(); }
+      else if (d.t === 'ret' && wait.has(d.n)) { const [ok, no] = wait.get(d.n); wait.delete(d.n); if (d.ok) ok(d.value); else no(new Error(String(d.value))); }
+    };
+    const call = (op, args) => new Promise((ok, no) => { n += 1; wait.set(n, [ok, no]); post({t: 'op', op, n, args}); });
+    const done = (ok, v) => {
+      let value = v === undefined ? null : v;
+      try { value = JSON.parse(JSON.stringify(value)); } catch (e) { value = String(v); }
+      try { post({t: 'end', ok, value}); } catch (e) { post({t: 'end', ok: false, value: 'The skill returned something that can\'t be sent.'}); }
+    };
+    self.vox = Object.freeze({
+      get input() { return input; }, get lang() { return lang; },
+      do: (tool, args = {}) => call('do', {tool: String(tool), args}), ask: q => call('ask', {text: String(q)}), say: t => call('say', {text: String(t)}),
+      look: q => call('do', {tool: 'look_screen', args: {question: String(q)}}), files: p => call('files', {path: String(p)}),
+      t: (en, ko) => lang === 'ko' ? ko : en, ready, done
+    });
+  }
+  let w = null, timer = 0;
+  const up = x => parent.postMessage(x, '*');
+  const stop = () => { clearTimeout(timer); if (w) w.terminate(); };
+  addEventListener('message', e => {
+    if (e.source !== parent) return;
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'run' && !w && typeof d.code === 'string') {
+      const src = '(' + prelude + ')();\nconst vox = self.vox;\n(async () => { await vox.ready; try { const out = await (async function () {\n' + d.code + '\n}).call(undefined); vox.done(true, out); } catch (e) { vox.done(false, String(e && e.message || e)); } })();\n';
+      w = new Worker(URL.createObjectURL(new Blob([src], {type: 'text/javascript'})));
+      w.onmessage = ev => { const x = ev.data; if (!x || typeof x !== 'object') return; if (x.t === 'end') { stop(); up({t: 'end', ok: x.ok === true, value: x.value}); } else if (x.t === 'op') up({t: 'op', op: String(x.op), n: x.n | 0, args: x.args}); };
+      w.onerror = ev => { ev.preventDefault(); stop(); up({t: 'end', ok: false, value: String(ev.message || 'error')}); };
+      w.postMessage({t: 'start', input: d.input || {}, lang: d.lang === 'ko' ? 'ko' : 'en'});
+      timer = setTimeout(() => { stop(); up({t: 'end', ok: false, value: 'timeout'}); }, Math.min(300, Math.max(5, d.limit | 0)) * 1000);
+    } else if (d.t === 'ret' && w) w.postMessage({t: 'ret', n: d.n, ok: d.ok, value: d.value});
+  });
+})();
+</script>
+</body></html>

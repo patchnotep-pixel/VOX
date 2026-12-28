@@ -31,6 +31,7 @@ from .memory import Memory
 from .models import Library
 from .prepare import HOME
 from .settings import Settings
+from .shield import Shield
 from .speech import Speech
 
 LOCAL = '--local' in sys.argv       # 이 PC에서만 시험할 때. 인터넷에 열지 않는다.
@@ -281,6 +282,7 @@ async def main():
     speech, brain = Speech(settings), Brain(desktop, memory, engine.url, settings)
     gate = Gate(settings, HOME, tell)
     brain.card, speech.clear = speech, brain.close_eyes
+    brain.shield = Shield(settings, HOME, desktop)
     talk = Talk(speech, brain, Library(engine, HOME, settings), settings, gate, HOME)
     speech.load(log, HOME)
 
@@ -308,14 +310,14 @@ async def main():
         """귀, 목소리, 머리가 준비되는 대로 창에 알린다."""
         last = None
         while True:
-            now = {**talk.ready(), 'nap': talk.resting, 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers']}
+            now = {**talk.ready(), 'nap': talk.resting, 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers'], 'handsoff': settings['handsoff'] is True}
             if now != last:
                 last = now
                 tell('ready', **now)
             await asyncio.sleep(.5)
 
     done = asyncio.Event()
-    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.idle()), asyncio.create_task(talk.mail.run()), asyncio.create_task(talk.alarms.run()), asyncio.create_task(talk.tower.run())]
+    tasks = [asyncio.create_task(engine.run(log, warm)), asyncio.create_task(report()), asyncio.create_task(talk.idle()), asyncio.create_task(talk.mail.run()), asyncio.create_task(talk.alarms.run()), asyncio.create_task(talk.cues()), asyncio.create_task(talk.tower.run())]
     door = None
     if LOCAL:
         runner = await serve(App(gate, talk, [f'127.0.0.1:{net.PORT}', f'localhost:{net.PORT}'], 'http').build())

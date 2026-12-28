@@ -1,0 +1,29 @@
+{
+ "vox_skill": 1,
+ "id": "coin",
+ "name": {
+  "en": "Coin flip",
+  "ko": "동전 던지기"
+ },
+ "about": {
+  "en": "Flips a coin: heads or tails.",
+  "ko": "동전을 던져서 앞면인지 뒷면인지 알려 줘."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "flip a coin",
+   "toss a coin",
+   "heads or tails"
+  ],
+  "ko": [
+   "동전 던져",
+   "동전 던지기",
+   "앞면 뒷면"
+  ]
+ },
+ "needs": [],
+ "code": "const heads = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 0;\nreturn {say: heads ? vox.t('Heads!', '앞면!') : vox.t('Tails!', '뒷면!'), emotion: 'surprised'};"
+}

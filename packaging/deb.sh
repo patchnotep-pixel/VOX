@@ -9,6 +9,7 @@ lib=$root/usr/lib/vox
 install -d "$lib/vox" "$lib/web" "$root/usr/bin" "$root/DEBIAN" "$root/usr/share/doc/vox" "$root/usr/lib/sysctl.d"
 install -m644 vox/*.py "$lib/vox/"; rm -f "$lib/vox/"{windows,console,corner,speaker}.py
 install -d "$lib/vox/ready"; install -m644 vox/ready/*.html "$lib/vox/ready/"; install -m644 web/* "$lib/web/"; install -m644 requirements.txt repo.txt "$lib/"
+install -d "$lib/skills"; install -m644 skills/*.voxskill "$lib/skills/"
 install -d "$lib/voice"; install -m644 voice/*.voice voice/LICENSES.txt "$lib/voice/"
 if [[ -f voice/voxvoice ]]; then install -m755 voice/voxvoice "$lib/voice/"; else echo '목소리 프로그램이 없어 가벼운 목소리만 넣는다 (voice/build/build.sh linux)' >&2; fi
 install -Dm644 packaging/app.vox.VOX.desktop "$root/usr/share/applications/app.vox.VOX.desktop"

@@ -25,6 +25,7 @@ from . import settings as conf
 from .desktop import SITE_HOSTS, SITES, ToolError, address, flat
 from .find import KNOWN
 from .lang import L, clock, here, now_line, words
+from .shield import told
 from .trip import LEASH, Moved, begin
 from .terminal import ASSISTANTS, HARMLESS, LOOKS, SHELLS
 
@@ -108,6 +109,7 @@ class Brain:
 
     # ------------------------------------------------ 모델 호출
     confirm = None                   # 지금 부탁을 처리하는 동안 사용자에게 묻는 함수
+    shield = None                    # 할 수 있는 일을 지키는 곳(shield.py)
 
     card = None                      # 그래픽카드 자리를 나눠 쓰는 목소리(speech)
 
@@ -718,8 +720,9 @@ class Brain:
         self.memory.add(text, say)
         return emotion, say, detail
 
-    async def act(self, text, steps, ui, known=''):
-        """steps를 실행하고 (결과 목록, 사용자가 거절했는지)를 돌려준다. 실패하면 이유를 보고 다른 방법을 찾는다."""
+    async def act(self, text, steps, ui, known='', fixed=False):
+        """steps를 실행하고 (결과 목록, 사용자가 거절했는지)를 돌려준다. 실패하면 이유를 보고 다른 방법을 찾는다.
+        fixed: 스킬처럼 정해진 순서 그대로만 한다. 알아낸 걸 보고 다시 짜지도, 실패하면 다른 길을 찾지도 않는다."""
         results, tried, fails, began, leash = [], set(), 0, time.monotonic(), LEASH.get()
         for _ in range(MAX_ROUNDS):
             again, before = False, set(tried)
@@ -730,29 +733,41 @@ class Brain:
                 tried.add(key)
                 if step['do'] in ('open_app', 'close_app'):
                     await self.learn_name(step['name'])       # 끌지 물어보기 전에 어느 앱인지부터 안다
+                verdict, why = self.shield.check(step) if self.shield else ('ok', '')
+                if verdict == 'no':                         # 설정이나 스킬 권한에 막힌 일. 다른 길로 돌아가지 않고 이유를 말한다
+                    self.shield.log(step, 'blocked', why)
+                    raise NeedUser(why)
                 question = await asyncio.to_thread(self.pc.risk, step)
-                if not question and self.set['askall'] and step['do'] in words().ASK:
-                    question = words().ASK[step['do']].format(**{k: str(v)[:160] for k, v in step.items()})
+                if not question and (verdict == 'ask' or self.set['askall']):
+                    question = words().ASK[step['do']].format(**{k: str(v)[:160] for k, v in step.items()}) if step['do'] in words().ASK else L(f'Can I do this? {told(step)}', f'이거 해도 돼? {told(step)}')
                 if not question and step['do'] == 'open_url' and (known or any(ok and (s['do'] in INFO or s['do'] == 'terminal_run') for s, ok, _ in results)):
                     url, host = address(step['url'])            # 읽은 글이 시켜서 여는 주소일 수도 있다
                     if host and host not in SITE_HOSTS and not re.search(rf'(?<![a-z0-9.-]){re.escape(host.removeprefix("www."))}(?![a-z0-9-])', f'{text} {self.asked} {self.whole}'.lower().replace('www.', '')):
                         question = L(f'I got this address from something I read, not from you. Open it?\n{url[:200]}', f'네가 말한 게 아니라 내가 읽은 글에서 나온 주소야. 열까?\n{url[:200]}')
                 if question and not await ui.confirm(question):
+                    if self.shield:
+                        self.shield.log(step, 'denied')
                     return results, True
                 await ui.step(step)
                 try:
                     out = await self.do(step)
+                    if self.shield:
+                        self.shield.log(step, 'done')
                     results.append((step, True, out))
-                    if step['do'] in INFO and n + 1 < len(steps):
+                    if step['do'] in INFO and n + 1 < len(steps) and not fixed:
                         again = True                        # 알아낸 걸 보고 남은 일을 다시 정한다
                         break
-                except NeedUser:
+                except NeedUser as e:
+                    if self.shield:
+                        self.shield.log(step, 'failed', e)
                     raise
                 except ToolError as e:
+                    if self.shield:
+                        self.shield.log(step, 'failed', e)
                     results.append((step, False, str(e)))
                     again, fails = True, fails + 1
                     break
-            if not again and len(steps) > 1 and steps[-1]['do'] in TYPED:
+            if not again and not fixed and len(steps) > 1 and steps[-1]['do'] in TYPED:
                 try:
                     good, reason = await self.verify(text)
                     if not good:
@@ -760,7 +775,7 @@ class Brain:
                         again, fails = True, fails + 1
                 except ToolError:
                     pass
-            if not again or fails and time.monotonic() - began - (leash.slept if leash else 0) > PATIENCE:
+            if fixed or not again or fails and time.monotonic() - began - (leash.slept if leash else 0) > PATIENCE:
                 break
             steps = await self.plan(text, results, known)
             if any(not ok and s['do'] in ('trash_file', 'move_file', 'copy_file', 'read_file', 'open_file') for s, ok, _ in results):

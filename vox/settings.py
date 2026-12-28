@@ -22,6 +22,10 @@ RULES = {
     'hat': ('none', {'none', 'santa', 'beanie', 'crown', 'wizard', 'chef', 'cowboy', 'party', 'cap', 'grad', 'frog'}), 'stickers': ('', re.compile(r'(?:[a-z]{2,12},[lrabhs],-?\d{1,3},-?\d{1,3},\d{2,3},-?\d{1,3}(?:;(?!$)|$)){0,24}')),
     'text': ('normal', {'small', 'normal', 'large', 'huge'}), 'captions': (True, bool), 'screen': (True, bool), 'doze': (4, {0, 2, 4, 10, 30}),
     'stay': (24, {1, 24, 168}), 'rest': (10, {0, 5, 10, 30}),
+    # 7.0.0 안전: 종류마다 on(위험한 것만 묻기), ask(매번 묻기), off(못 하게). 손 떼기. 파이썬 스킬(전부 할 수 있으니 기본은 끔)
+    'p_look': ('on', {'on', 'ask', 'off'}), 'p_files': ('on', {'on', 'ask', 'off'}), 'p_change': ('on', {'on', 'ask', 'off'}), 'p_apps': ('on', {'on', 'ask', 'off'}),
+    'p_hands': ('on', {'on', 'ask', 'off'}), 'p_terminal': ('on', {'on', 'ask', 'off'}), 'p_power': ('ask', {'ask', 'off'}),
+    'handsoff': (False, bool), 'pyskills': (False, bool),
 }
 
 

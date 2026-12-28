@@ -1,6 +1,7 @@
 """알람과 루틴에 관한 말을 알아듣고, 때가 되면 PC와 폰에서 함께 울린다. 정해진 말투로 알아들으니 AI가 쉬고 있어도 된다."""
 import asyncio
 import hashlib
+import os
 import re
 import time
 
@@ -272,6 +273,7 @@ class Rings:
             if OFF.match(text) and len(text) < 30:
                 return True
         if x := self.alarms.called(text):
+            self.alarms.note(x, 'phrase')
             await self.carry(x['steps'][0], True, x)
             return True
         waiting, self.waiting_time = self.waiting_time, None
@@ -512,16 +514,19 @@ class Rings:
         await self.say(line, emotion, detail)
         self.follow_up()
 
-    async def start_routine(self, x, timed=False):
+    async def start_routine(self, x, timed=False, how=None):
         """때가 되었거나 화면에서 눌러서 시작하는 루틴. 하던 일이 있으면 끝나기를 기다린다."""
+        how = how or ('time' if timed else 'button')
         for _ in range(1200):
             if not (self.job or self.speaking or self.asking or self.ringing or self.mode == 'code' and self.building):
                 break
             await asyncio.sleep(.5)
         else:
             self.alarms.lost(x, time.time())
+            self.alarms.note(x, how, 'missed')
             await self.alarms_show()
             return
+        self.alarms.note(x, how)
         self.stir()
         clock = time.localtime()
         self.job = asyncio.create_task(self._run(f'{when.clock(clock.tm_hour, clock.tm_min)} · {x["name"]}' if timed else x['phrase'] or x['name'], True, steps=x))
@@ -704,7 +709,41 @@ class Rings:
             self.voicing = asyncio.create_task(self.say(line, emotion, aside=True))
 
     # -------------------------------------------- 화면에서 누른 것
-    RINGS = {'alarms', 'alarm-set', 'alarm-on', 'alarm-drop', 'alarm-seen', 'timer', 'ring-off', 'ring-later', 'routine'}
+    RINGS = {'alarms', 'alarm-set', 'alarm-on', 'alarm-drop', 'alarm-seen', 'timer', 'ring-off', 'ring-later', 'routine', 'routines-pause'}
+    CUE_GAP = {'start': 0, 'phone': 1800, 'download': 60}      # 같은 루틴이 같은 까닭으로 다시 돌기까지 기다리는 초
+
+    async def cue(self, kind):
+        """조건 루틴(7.0.0). 자동화를 멈춰 두었으면 돌리지 않는다."""
+        if not getattr(self, 'alarms', None) or self.alarms.paused:
+            return
+        last = getattr(self, 'cue_last', None) or {}
+        self.cue_last = last
+        for x in self.alarms.cued(kind):
+            if kind == 'start' and (x['id'], kind) in last or time.time() - last.get((x['id'], kind), 0) < self.CUE_GAP[kind]:
+                continue
+            last[(x['id'], kind)] = time.time()
+            asyncio.create_task(self.start_routine(x, how=kind))
+
+    async def cues(self):
+        """VOX가 켜질 때와 다운로드 폴더를 지켜본다. 다운로드 폴더는 8초마다 이름만 본다."""
+        for _ in range(900):
+            if self.brain.ready:
+                break
+            await asyncio.sleep(1)
+        await self.cue('start')
+        seen, part = None, re.compile(r'\.(part|crdownload|tmp|download|partial)$|^\.', re.I)
+        while True:
+            await asyncio.sleep(8)
+            try:
+                where = self.brain.pc.folder('DOWNLOAD')      # 루틴을 만들기 전에 온 파일로 착각하지 않게 늘 한 장 찍어 둔다
+                now = {e.name for e in os.scandir(where) if e.is_file() and not part.search(e.name)}
+                if seen is not None and now - seen and self.alarms.cued('download'):
+                    await asyncio.sleep(3)              # 다 받을 때까지 조금 기다린다
+                    await self.cue('download')
+                seen = now
+            except Exception as e:                      # noqa: BLE001 — 폴더를 못 봐도 다른 알람은 돈다
+                print(f'· cue: {type(e).__name__} {e}', flush=True)
+                await asyncio.sleep(30)
 
     async def alarms_show(self):
         await self.send(t='alarms', **self.alarms.view())
@@ -719,7 +758,7 @@ class Rings:
             await self.ring_end('later', minutes * 60 if type(minutes) is int and 1 <= minutes <= 60 else 300)
             return
         if t == 'alarm-set' and isinstance(m.get('item'), dict):
-            new = {k: m['item'].get(k) for k in ('id', 'kind', 'name', 'time', 'days', 'steps', 'phrase', 'on')}
+            new = {k: m['item'].get(k) for k in ('id', 'kind', 'name', 'time', 'days', 'steps', 'phrase', 'on', 'when')}
             old = self.alarms.get(new['id']) if isinstance(new['id'], str) else None
             if new['kind'] != 'timer' and not self.alarms.put({**new, 'every': old['every'] if old and not new['time'] else 0, 'at': old['at'] if old and (old['every'] and not new['time'] or old['time'] == new['time'] and old['days'] == new['days'] and new['on']) else 0, 'long': old['long'] if old else 0,
                                                                'line': old['line'] if old and old['name'] == ' '.join(str(new['name'] or '').split()) else '', 'sure': bool(old and old['sure'] and old['steps'] == new['steps'])}):
@@ -733,6 +772,11 @@ class Rings:
             self.alarms.save()
         elif t == 'timer' and type(m.get('seconds')) in (int, float) and 1 <= m['seconds'] <= 86400:
             self.alarms.put({'id': None, 'kind': 'timer', 'at': time.time() + m['seconds'], 'long': m['seconds'], 'name': m.get('name')})
+        elif t == 'routines-pause':
+            self.alarms.paused = m.get('on') is True
+            self.alarms.save()
+            if getattr(self, 'shield', None):
+                self.shield.ledger.add('phone', {'what': L('Paused all routines', '루틴 모두 멈춤') if self.alarms.paused else L('Routines run again', '루틴 다시 돌림')}, 'setting')
         elif t == 'routine' and x and x['steps'] and not self.job:
             asyncio.create_task(self.start_routine(x))
             return

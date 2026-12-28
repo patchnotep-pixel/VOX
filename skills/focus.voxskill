@@ -1,0 +1,41 @@
+{
+ "vox_skill": 1,
+ "id": "focus",
+ "name": {
+  "en": "Focus music",
+  "ko": "집중 음악"
+ },
+ "about": {
+  "en": "Plays calm music for studying or work at a soft volume.",
+  "ko": "공부나 일할 때 들을 잔잔한 음악을 작은 소리로 틀어 줘."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "steps",
+ "say": {
+  "en": [
+   "focus music",
+   "focus time",
+   "play focus music",
+   "study music"
+  ],
+  "ko": [
+   "집중 음악",
+   "집중 모드",
+   "집중 음악 틀어",
+   "공부 음악 틀어"
+  ]
+ },
+ "needs": [],
+ "steps": [
+  {
+   "do": "play_video",
+   "query": "lofi study music"
+  },
+  {
+   "do": "volume",
+   "action": "set",
+   "percent": 35
+  }
+ ]
+}

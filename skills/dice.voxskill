@@ -1,0 +1,38 @@
+{
+ "vox_skill": 1,
+ "id": "dice",
+ "name": {
+  "en": "Dice",
+  "ko": "주사위"
+ },
+ "about": {
+  "en": "Rolls one or more dice.",
+  "ko": "주사위를 하나 또는 여러 개 굴려."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "roll a dice",
+   "roll a die",
+   "roll the dice",
+   "roll dice",
+   "roll {count} dice"
+  ],
+  "ko": [
+   "주사위 굴려",
+   "주사위 던져",
+   "주사위 {count}개 굴려",
+   "주사위 {count}개 던져"
+  ]
+ },
+ "needs": [],
+ "inputs": {
+  "count": {
+   "en": "How many",
+   "ko": "몇 개"
+  }
+ },
+ "code": "const WORDS = {one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1, '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10};\nconst count = x => { const s = String(x || '').trim().toLowerCase(); return /^\\d+$/.test(s) ? +s : WORDS[s] || NaN; };\nconst roll = n => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % n;\nlet n = vox.input.count ? count(vox.input.count) : 1;\nif (!(n >= 1 && n <= 10)) return {say: vox.t('I can roll from 1 to 10 dice.', '주사위는 1개부터 10개까지 굴릴 수 있어.'), emotion: 'confused'};\nconst r = Array.from({length: n}, () => roll(6)), sum = r.reduce((a, b) => a + b, 0);\nreturn {say: n === 1 ? vox.t(`You rolled a ${r[0]}.`, `${r[0]} 나왔어!`) : vox.t(`${r.join(', ')}. That's ${sum} in total.`, `${r.join(', ')}. 합치면 ${sum}이야.`), emotion: 'happy'};"
+}

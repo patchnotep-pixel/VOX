@@ -65,6 +65,45 @@ class Memory:
                                    'order by s desc, t.id desc limit ?', (*args, before or time.time(), limit)).fetchall()
         return [(time.strftime('%Y-%m-%d', time.localtime(a)), u, v) for a, u, v, _ in rows]
 
+    # ------------------------------------------------ 기억 관리 화면(7.0.0)
+    def find_facts(self, q='', limit=300):
+        with self.lock:
+            rows = self.db.execute('select id,at,text from fact where text like ? order by at desc limit ?', (f'%{q}%', limit)).fetchall()
+        return [{'id': i, 'at': round(a), 'text': x} for i, a, x in rows]
+
+    def edit_fact(self, ident, text):
+        """고친 글이 이미 있는 기억과 같으면 둘을 하나로 합친다."""
+        text = re.sub(r'\s+', ' ', text).strip()[:300]
+        if not text:
+            return False
+        with self.lock:
+            same = self.db.execute('select id from fact where text=? and id<>?', (text, ident)).fetchone()
+            if same:
+                self.db.execute('delete from fact where id=?', (ident,))
+                return True
+            return self.db.execute('update fact set text=?, at=? where id=?', (text, time.time(), ident)).rowcount == 1
+
+    def drop_fact(self, ident):
+        with self.lock:
+            return self.db.execute('delete from fact where id=?', (ident,)).rowcount == 1
+
+    def find_turns(self, q='', before=None, limit=40):
+        """지난 대화. 새것부터. before는 그보다 오래된 것만 볼 때 쓰는 id다."""
+        with self.lock:
+            rows = self.db.execute('select id,at,user,vox from turn where (user like ? or vox like ?) and id<? order by id desc limit ?',
+                                   (f'%{q}%', f'%{q}%', before or 2 ** 62, limit + 1)).fetchall()
+        return [{'id': i, 'at': round(a), 'user': u, 'vox': v} for i, a, u, v in rows[:limit]], len(rows) > limit
+
+    def drop_turn(self, ident):
+        with self.lock:
+            return self.db.execute('delete from turn where id=?', (ident,)).rowcount == 1
+
+    def export(self):
+        with self.lock:
+            facts = [{'at': round(a), 'text': x} for a, x in self.db.execute('select at,text from fact order by at')]
+            turns = [{'at': round(a), 'user': u, 'vox': v} for a, u, v in self.db.execute('select at,user,vox from turn order by id')]
+        return {'app': 'VOX', 'kind': 'memories', 'made': round(time.time()), 'facts': facts, 'talks': turns}
+
     def forget(self):
         with self.lock:
             self.db.executescript('delete from turn; delete from fact; vacuum;')

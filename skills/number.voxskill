@@ -1,0 +1,39 @@
+{
+ "vox_skill": 1,
+ "id": "number",
+ "name": {
+  "en": "Random number",
+  "ko": "숫자 뽑기"
+ },
+ "about": {
+  "en": "Picks a random number between two numbers.",
+  "ko": "두 숫자 사이에서 아무 숫자나 하나 뽑아."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "pick a number between {a} and {b}",
+   "random number between {a} and {b}",
+   "pick a number from {a} to {b}"
+  ],
+  "ko": [
+   "{a}부터 {b} 사이 숫자 골라",
+   "{a}부터 {b}까지 숫자 하나 뽑아",
+   "{a}에서 {b} 사이 숫자 뽑아"
+  ]
+ },
+ "needs": [],
+ "inputs": {
+  "a": {
+   "en": "From",
+   "ko": "부터"
+  },
+  "b": {
+   "en": "To",
+   "ko": "까지"
+  }
+ },
+ "code": "const WORDS = {one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1, '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10};\nconst count = x => { const s = String(x || '').trim().toLowerCase(); return /^\\d+$/.test(s) ? +s : WORDS[s] || NaN; };\nconst roll = n => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % n;\nlet a = count(vox.input.a), b = count(vox.input.b);\nif (!Number.isFinite(a) || !Number.isFinite(b)) return {say: vox.t('Tell me two numbers, like 1 and 100.', '1이랑 100처럼 숫자 두 개를 말해 줘.'), emotion: 'confused'};\nif (a > b) [a, b] = [b, a];\nif (b - a > 1e9) return {say: vox.t('That range is too big.', '범위가 너무 커.'), emotion: 'confused'};\nreturn {say: vox.t(`${a + roll(b - a + 1) - 1}!`, `${a + roll(b - a + 1) - 1}!`), emotion: 'happy'};"
+}

@@ -29,9 +29,15 @@ from .rings import LATER, OFF, Rings
 from .speech import RATE, Ear, give_back, split_wake
 from .tower import SITE, Bells, Tower
 from .unpack import Unpack
+from .safe import HANDSOFF, KEYS as SAFE_KEYS, Safe
+from .skilled import MAKE, Skilled
+from .badged import Badged
+from .minded import Minded
+from .skills import Bad
+from .shield import ORIGIN, WHO, chat_only
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
-FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'tower.js': 'tower.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'alarm.js': 'alarm.js', 'bell.mp3': 'bell.mp3', 'bells.webp': 'bells.webp', 'pc.js': 'pc.js', 'helm.js': 'helm.js', 'chat.js': 'chat.js', 'bag.js': 'bag.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
+FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'tower.js': 'tower.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'alarm.js': 'alarm.js', 'skill.js': 'skill.js', 'badge.js': 'badge.js', 'mind.js': 'mind.js', **{f'tester-{c}.webp': f'tester-{c}.webp' for c in ('blue', 'pink', 'mint', 'violet')}, 'bell.mp3': 'bell.mp3', 'bells.webp': 'bells.webp', 'pc.js': 'pc.js', 'helm.js': 'helm.js', 'chat.js': 'chat.js', 'bag.js': 'bag.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
          'hands.webp': 'hands.webp', 'snap.webp': 'snap.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png',
          **{n: n for n in (f'voice-{c}-{v}.mp3' for c in ('en', 'ko') for v in conf.VOICES)},
          **{n: n for n in ('stickers.webp', 'hats.webp', *(f'hat-{h}.webp' for h in conf.RULES['hat'][1] if h != 'none'))}}
@@ -48,7 +54,7 @@ def edition():
     return h.hexdigest()[:16]
 
 
-class Talk(Errands, Unpack, Rings, Bells):
+class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
     """한 사용자와의 대화 흐름. 화면(클라이언트)이 바뀌어도 이어진다."""
 
     def __init__(self, speech, brain, library, settings, gate, home=None):
@@ -63,9 +69,21 @@ class Talk(Errands, Unpack, Rings, Bells):
         self.voicing = None          # 목소리를 바꾼 뒤 들려주는 중
         self.mail = Mail(home, settings, self.mail_show, self.mail_came, lambda: self.ws is not None) if home else None
         self.tower = Tower(home, lambda **k: tell('tower', **k)) if home else None
+        self.skills_ready(home or Path(__import__('tempfile').mkdtemp()))
+        self.badges_ready(home or self.book.dir.parent)
+        if getattr(brain, 'shield', None):
+            brain.shield.ledger.hook = self.badge_row      # PC에서 한 일과 스킬은 활동 기록을 보고 센다
         self.earlier = [], False
         if home:
             self.rings(home)
+            put = self.alarms.put
+
+            def kept(x):                     # 알람이나 루틴을 하나 저장하면 배지를 센다
+                r = put(x)
+                if r and x.get('kind') != 'timer':
+                    self.badge('alarm')
+                return r
+            self.alarms.put = kept
         self.parcels, self.spoke = Parcels(home) if home else None, -9999      # 폰이나 PC에서 받은 파일, 마지막으로 파일 이야기를 한 때
         self.turns = []              # 말로 했든 글로 했든 주고받은 말 전부. 메시지 창에 그대로 보인다
         self.paper = False           # 폰에서 메시지 창을 열어 두었는지
@@ -157,6 +175,9 @@ class Talk(Errands, Unpack, Rings, Bells):
         talking, self.speaking = bool(self.speaking), 0      # 끊긴 기기에 들려주던 말은 더 기다리지 않는다
         await self.send(t='hello', wheel=self.lock.wheel.size, ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, away=self.away, see=self.lock.looking(self.token), helm=self.helm.on(self.token), held=self.paused(), tasks=self.tasks, chat=self.shown(), bag=[p.card() for p in self.parcels.unsent()] if self.parcels else [], draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
                         app=self.studio.view(), making=self.making, tunes=music.able(), settings=self.set.all(), version=NAME, repo=conf.repo(), bell=self.bell_view())
+        await self.send(t='badge-count', **self.badges.count())
+        await self.badge_gifts()
+        asyncio.create_task(self.cue('phone'))
         if self.mail:
             await self.mail_show()
         if self.asking:
@@ -324,6 +345,8 @@ class Talk(Errands, Unpack, Rings, Bells):
 
     # -------------------------------------------- 처리
     async def ask(self, text, aloud=False, desk='', files=()):
+        if aloud and not desk and text.strip():
+            self.badge('voice')
         text = text.strip()[:6000 if desk == 'chat' or not desk and self.paper or self.mode == 'code' else 600]
         if not text and not files:
             return
@@ -340,6 +363,8 @@ class Talk(Errands, Unpack, Rings, Bells):
             self.asleep, self.hushed = False, bool(desk) or self.writing and not aloud      # PC에서 글로 물으면 폰이 갑자기 말하지 않는다
             self.leash, self.handy = Leash(), False
             LEASH.set(self.leash)
+            WHO.set('routine' if steps else 'pc' if desk else 'phone')
+            ORIGIN.set('routine' if steps else 'pc' if desk else f'phone:{self.phone}')
             if fix:
                 self.stir()
                 await self.risen()
@@ -352,6 +377,8 @@ class Talk(Errands, Unpack, Rings, Bells):
             else:
                 files = []
             self.note('user', text, files)
+            if not steps:
+                self.badge('talk')
             await self.send(t='heard', text=text, desk=desk, **({'files': [p.card() for p in files]} if files else {}))
             await self.face('thinking')
             if self.mode == 'code' and not steps:
@@ -368,6 +395,9 @@ class Talk(Errands, Unpack, Rings, Bells):
                 if left is True:
                     return
                 text = left                     # 알람은 적어 두었고, 남은 말은 지금 할 일이다
+            if HANDSOFF.match(text):
+                await self.hands_off_now()
+                return
             if words(text).SLEEP.match(text) and not self.writing:
                 await self.say(L('Good night. Call me if you need me.', '응, 잘 자. 필요하면 불러.'), 'tired')
                 self.asleep = True
@@ -383,7 +413,17 @@ class Talk(Errands, Unpack, Rings, Bells):
                 else:
                     await self.say(L('Okay, I\'ll keep it all.', '알았어, 그대로 둘게.'), 'happy')
                 return
+            if not steps and not files and self.mode != 'code' and (hit := self.book.match(text)):
+                await self.use_skill(*hit, text, aloud)      # 스킬은 AI가 쉬고 있어도 돈다
+                return
             await self.risen()
+            if not steps and not files and self.mode != 'code' and MAKE.search(text) and len(text) > 14 and self.brain.ready:
+                try:
+                    emotion, line = await self.make_skill(text)
+                except Bad as e:
+                    emotion, line = 'confused', str(e)
+                await self.say(line, emotion)
+                return
             if files and not text:
                 await self.received(files)
                 return
@@ -519,6 +559,8 @@ class Talk(Errands, Unpack, Rings, Bells):
                 bad = best[2]
             self.building = False
             await self.send(t='app', app=studio.view(), show=True, fine=bad == [])
+            if not bad:
+                self.badge('app')
             if bad:
                 await self.send(t='app-bad', text=plainly(bad[0]), raw=bad[0])
         if aloud and self.sound:
@@ -1060,6 +1102,9 @@ class Talk(Errands, Unpack, Rings, Bells):
 
     async def set_(self, m):
         key, before = m.get('key'), self.set.all()
+        if key in SAFE_KEYS:                        # 안전 설정은 따로 다룬다(느슨하게 바꾸려면 PIN)
+            await self.safe_set(m)
+            return
         if not isinstance(key, str) or not self.set.set(key, m.get('value')):
             await self.share()                      # 받을 수 없는 값이면 화면을 원래대로 돌려놓는다
             return
@@ -1074,6 +1119,12 @@ class Talk(Errands, Unpack, Rings, Bells):
         """바꾼 설정을 바로 적용한다."""
         new = self.set.all()
         self.brain.memory.keep = new['remember']
+        if new['hat'] != before['hat'] or new['eyes'] != before['eyes']:
+            self.badge('look')
+        if new['hat'] != before['hat']:
+            self.badge('hat', value=new['hat'])
+        if new['handsoff'] and not before['handsoff']:
+            self.badge('safe')
         await self.share()
         if any(new[k] != before[k] for k in ('groove', 'snap')):
             self.tune()
@@ -1177,6 +1228,8 @@ class Talk(Errands, Unpack, Rings, Bells):
             loop = asyncio.get_running_loop()
 
             def both(m):                         # 듣는 실에서 부른다
+                if m.get('t') == 'beat' and m.get('on') and self.partner and self.ws:
+                    loop.call_soon_threadsafe(self.badge, 'dance')
                 tell('desk', m={**m, 'snap': self.set['snap']})
                 loop.call_soon_threadsafe(lambda: self.ws and self.partner and asyncio.create_task(self.send(**m)))
             self.groove = music.Groove(both, lambda sound: self.speech.laugh.music(sound) if self.speech.laugh else 1)
@@ -1196,7 +1249,7 @@ class Talk(Errands, Unpack, Rings, Bells):
         await self.share()
 
     # -------------------------------------------- 클라이언트가 보낸 것
-    PASSING = {'ping', 'seen', 'bell', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail', 'alarms', 'ring-off', 'ring-later', 'dance'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
+    PASSING = {'ping', 'seen', 'bell', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail', 'alarms', 'ring-off', 'ring-later', 'dance', 'boop', 'mind'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
 
     async def message(self, m, desk=''):
         t = m.get('t')
@@ -1207,6 +1260,8 @@ class Talk(Errands, Unpack, Rings, Bells):
         elif t == 'dance':
             self.partner = m.get('on') is True
             self.tune()
+        elif t == 'boop':                        # 머리를 빠르게 톡톡 쳐서 간지럽혔다(폰에서만 웃는다)
+            self.badge('boop')
         elif t == 'gate':
             await self.gate()
         elif t == 'tap' and self.mail and self.ringing:      # 자명종처럼 머리를 톡 치면 조금 뒤에 다시
@@ -1285,7 +1340,13 @@ class Talk(Errands, Unpack, Rings, Bells):
             await self.ring_message(m)
         elif t in self.BELLS and not desk:
             await self.bell_message(m)
-        elif t in self.SETTINGS:
+        elif t in self.SKILLS:
+            await self.skill_message(m)
+        elif t in self.BADGE:
+            await self.badge_message(m)
+        elif t in self.MIND:
+            await self.mind_message(m)
+        elif t in self.SETTINGS or t in self.SAFE:
             await getattr(self, 'set_' if t == 'set' else t.replace('-', '_'))(m)
         elif t == 'sleep':
             self.asleep, self.awake_until = True, 0
@@ -1326,6 +1387,10 @@ class Talk(Errands, Unpack, Rings, Bells):
             self.helm.leave('pc')
         elif t == 'confirm' and self.helm.answer(m.get('id'), m.get('ok')):      # 폰이 조종해도 되는지. PC에서만 대답할 수 있다
             pass
+        elif t == 'box':                         # VOX 창의 떼어 놓은 칸에서 도는 JS 스킬
+            await self.box_message(m)
+        elif t == 'handsoff':                    # PC 앞에서는 PIN 없이 손 떼기를 켜고 끈다
+            await self.safe_set({'key': 'handsoff', 'value': m.get('on') is True}, pc=True)
         elif t in self.AT_DESK:
             if self.mode == 'code' and t in ('text', 'new', 'models', 'model'):      # 앱 만들기는 폰에서 본다. 여기서는 평소처럼
                 await self.set_mode('normal')
@@ -1509,6 +1574,8 @@ class App:
             talk.loop = asyncio.get_running_loop()
             if await asyncio.to_thread(talk.brain.pc.screen.locked):
                 raise ToolError(L('The PC is locked.', 'PC가 잠겨 있어.'))
+            if talk.shield.limited(self.gate.mark(device) if device else ''):
+                raise ToolError(chat_only())
             return web.json_response({'ok': True, 'helm': talk.helm.sit(token, device, self.kind(req), sure)})
         except ToolError as e:
             return web.json_response({'ok': True, 'helm': 'no', 'why': str(e)})
@@ -1581,7 +1648,11 @@ class App:
             return web.json_response({'error': L(f'I couldn\'t save that file on the PC. ({e.strerror})', f'PC에 파일을 저장하지 못했어. ({e.strerror})')}, status=400)
         finally:
             p.busy = False
-        return web.json_response({'at': p.got, **({'item': await finish(parcels, p)} if p.got == p.size else {})})
+        if p.got == p.size:
+            item = await finish(parcels, p)
+            self.talk.badge('parcel')
+            return web.json_response({'at': p.got, 'item': item})
+        return web.json_response({'at': p.got})
 
     async def peek(self, req):
         """맡긴 사진의 작은 그림."""
@@ -1623,6 +1694,7 @@ class App:
         await ws.prepare(req)
         self.talk.token, self.talk.phone, self.talk.hidden = token, self.gate.mark(device) if device else '', False
         self.talk.device = device or ''               # PIN을 다시 확인할 때 이 기기가 아는 기기인지 세는 데 쓴다
+        self.talk.shield.seen(self.talk.phone, req.headers.get('User-Agent', '')[:300])      # 기기 목록(설정 › 안전 › 기기)
         await self.talk.attach(ws)
         tell('phone', on=True)
         try:

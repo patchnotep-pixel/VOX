@@ -1,0 +1,31 @@
+{
+ "vox_skill": 1,
+ "id": "morning",
+ "name": {
+  "en": "Morning brief",
+  "ko": "아침 브리핑"
+ },
+ "about": {
+  "en": "Shows today's weather and the news on the PC.",
+  "ko": "PC에 오늘 날씨랑 뉴스를 띄워 줘."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "morning brief",
+   "morning briefing",
+   "start my morning"
+  ],
+  "ko": [
+   "아침 브리핑",
+   "아침 브리핑 해",
+   "오늘 아침 준비"
+  ]
+ },
+ "needs": [
+  "apps"
+ ],
+ "code": "await vox.do('web_search', {query: vox.t('weather today', '오늘 날씨'), site: vox.t('google', 'naver')});\nawait vox.do('open_url', {url: vox.t('https://news.google.com', 'https://news.naver.com')});\nreturn {say: vox.t('Good morning! The weather and the news are up on your PC.', '좋은 아침! PC에 날씨랑 뉴스 띄워 놨어.'), emotion: 'happy'};"
+}

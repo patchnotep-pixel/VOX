@@ -1,0 +1,35 @@
+{
+ "vox_skill": 1,
+ "id": "tidy",
+ "name": {
+  "en": "Tidy Downloads",
+  "ko": "다운로드 정리"
+ },
+ "about": {
+  "en": "Sorts the files in Downloads into folders by type. Asks before moving anything.",
+  "ko": "다운로드 폴더의 파일을 종류별 폴더로 나눠. 옮기기 전에 먼저 물어봐."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "tidy my downloads",
+   "tidy downloads",
+   "clean up my downloads",
+   "sort my downloads"
+  ],
+  "ko": [
+   "다운로드 정리해",
+   "다운로드 폴더 정리해",
+   "다운로드 폴더 정리",
+   "다운로드 정리"
+  ]
+ },
+ "needs": [
+  "files",
+  "change"
+ ],
+ "code": "const TYPES = {\n  images: [['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'svg', 'avif'], 'Images', '사진'],\n  docs: [['pdf', 'doc', 'docx', 'txt', 'md', 'hwp', 'hwpx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'odt'], 'Documents', '문서'],\n  videos: [['mp4', 'mov', 'mkv', 'webm', 'avi'], 'Videos', '동영상'],\n  music: [['mp3', 'wav', 'flac', 'm4a', 'ogg'], 'Music', '음악'],\n  archives: [['zip', 'rar', '7z', 'tar', 'gz', 'xz'], 'Archives', '압축 파일'],\n  installers: [['exe', 'msi', 'deb', 'rpm', 'appimage', 'dmg'], 'Installers', '설치 파일']};\nconst items = await vox.files('Downloads'), plan = {};\nfor (const f of items) {\n  if (f.folder || f.name.startsWith('.')) continue;\n  const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';\n  for (const [k, [list]] of Object.entries(TYPES)) if (list.includes(ext)) { (plan[k] ||= []).push(f.name); break; }\n}\nconst total = Object.values(plan).reduce((a, b) => a + b.length, 0);\nif (!total) return vox.t('Your Downloads folder is already tidy.', '다운로드 폴더는 이미 깔끔해.');\nconst name = k => vox.t(TYPES[k][1], TYPES[k][2]);\nconst summary = Object.entries(plan).map(([k, l]) => `${name(k)} ${l.length}`).join(', ');\nif (!await vox.ask(vox.t(`Move ${total} files in Downloads into folders? (${summary})`, `다운로드의 파일 ${total}개를 폴더로 나눌까? (${summary})`))) return vox.t('Okay, I left everything where it was.', '알았어, 그대로 뒀어.');\nlet moved = 0, skipped = 0;\nfor (const [k, list] of Object.entries(plan)) {\n  const dir = 'Downloads/' + name(k);\n  try { await vox.do('make_folder', {path: dir}); } catch (e) { /* 이미 있다 */ }\n  for (const n of list) { try { await vox.do('move_file', {source: 'Downloads/' + n, target: dir + '/' + n}); moved += 1; } catch (e) { skipped += 1; } }\n}\nreturn {say: vox.t(`Done! I moved ${moved} files into folders.` + (skipped ? ` ${skipped} stayed where they were.` : ''), `다 했어! 파일 ${moved}개를 폴더로 옮겼어.` + (skipped ? ` ${skipped}개는 그대로 뒀어.` : '')), emotion: 'success'};",
+ "limit": 240
+}

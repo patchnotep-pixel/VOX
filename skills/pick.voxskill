@@ -1,0 +1,37 @@
+{
+ "vox_skill": 1,
+ "id": "pick",
+ "name": {
+  "en": "Pick for me",
+  "ko": "골라 줘"
+ },
+ "about": {
+  "en": "Picks one thing from a list you say.",
+  "ko": "말한 것 중에 하나를 골라 줘."
+ },
+ "version": "1.0.0",
+ "author": "VOX",
+ "kind": "js",
+ "say": {
+  "en": [
+   "pick one of {list}",
+   "pick between {list}",
+   "choose between {list}",
+   "choose one of {list}"
+  ],
+  "ko": [
+   "{list} 중에 하나 골라",
+   "{list} 중에 골라",
+   "{list} 중에 뭐가 좋을까",
+   "{list} 중에 뭐 할까"
+  ]
+ },
+ "needs": [],
+ "inputs": {
+  "list": {
+   "en": "The choices",
+   "ko": "고를 것들"
+  }
+ },
+ "code": "const list = String(vox.input.list || '').split(/\\s*(?:,|\\/|\\bor\\b|\\band\\b|\\bvs\\.?|아니면|이랑|하고|랑|과|와|중에)\\s*/i).map(x => x.trim()).filter(Boolean);\nif (list.length < 2) return {say: vox.t('Give me at least two things to pick from.', '고를 걸 두 개 이상 말해 줘.'), emotion: 'confused'};\nconst one = list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];\nreturn {say: vox.t(`I pick ${one}!`, `${one}! 이걸로 해.`), emotion: 'happy'};"
+}

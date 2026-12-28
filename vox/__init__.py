@@ -1,8 +1,8 @@
 import os
 import sys
 
-VERSION = '6.2.0'
-STAGE = ''
+VERSION = '7.0.0'
+STAGE = 'Alpha'
 NAME = f'{VERSION} {STAGE}'.strip()
 
 if sys.platform == 'win32':

@@ -15,6 +15,16 @@ Speech recognition, conversation, screen analysis and speech synthesis all run o
 
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
+## New in 7 (7.0.0 Alpha)
+
+- **Hands off**: one switch, and Vox only chats. For each kind of job (apps and websites, files, the mouse and keyboard, the terminal, switching the PC off), choose whether Vox does it, asks first, or never does it. Lock folders Vox mustn't touch, read the activity log, and set a phone to chat only.
+- **Skills**: small `.voxskill` files that teach Vox something new. Seven official skills come with VOX, you can add and share skill files, and Vox can make a new skill when you describe it. Skill code runs in a sandbox.
+- **Badges**: 27 badges for things you do with Vox, five of them secret, with a pop-up and a little chime when you earn one. Everyone who uses the alpha, or used VOX before 7.0, gets the Alpha Tester badge. Badges are kept only on your PC.
+- **Memories**: search, add, edit and delete what Vox remembers and your past chats, one at a time, and save them all as a file.
+- **Automation**: routines can start when VOX starts, when your phone connects, or when a new file lands in Downloads. See recent runs, and pause all routines with one switch.
+- **Emergency stop**: one red button at the top of the menu stops everything and turns on Hands off.
+- **For skill makers**: a test run that does nothing on the PC, a safety check before adding a skill file, and the [skill guide](docs/skills.md).
+
 ## New in 6
 
 ![Vox in the corner of the desktop, Vox's cursor at work, the PC on the phone, and Vox's room](docs/six.webp)
@@ -181,12 +191,12 @@ Like VOX? **Star on GitHub** is at the top of Settings.
 
 Get the installer from [Releases](https://github.com/patchnotep-pixel/VOX/releases).
 
-**Windows**: open `VOX-Setup-6.1.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
+**Windows**: open `VOX-Setup-7.0.0.exe`. The installer isn't signed, so Windows may show a blue warning. Choose **More info** → **Run anyway**.
 
 **Debian and Ubuntu**:
 
 ```bash
-sudo apt install ./vox_6.1.0_amd64.deb
+sudo apt install ./vox_7.0.0_amd64.deb
 ```
 
 Then open **VOX** from the Start menu or the app list.
@@ -228,6 +238,9 @@ If the first way doesn't work, the VOX window shows a **Switch to Cloudflare Mod
 - VOX asks first before it shuts down the PC, moves files to the trash, clicks buttons that pay, delete or send, or runs terminal commands that could be risky.
 - It also asks before it types into a terminal, the Run box or the start menu, before it opens an address inside your home network, and before it opens an address that it found in a file or on the screen instead of hearing it from you.
 - VOX doesn't open programs, scripts or installers as files, and doesn't move or delete standard folders such as Documents.
+- Hands off, the job switches and locked folders are checked on the PC before every action, whatever the AI says. Making them less strict from the phone (using the hands again, turning a job back on, unlocking a folder, clearing the log) asks for the PIN again.
+- A phone set to chat only can talk to Vox but can't make it do anything on the PC, change safety settings or reset badges.
+- Skills can only do what their steps allow. JavaScript skills run in a sandbox without network or files; Python skills run only from the skills folder on the PC and only when you turn that on.
 - Updates are checked against a signing key built into VOX. A file that was changed on the way isn't installed.
 - The app window's page is only reachable from this PC, with a secret address that changes at every start.
 - VOX never fills in password or login screens in the terminal. It hands them to you.
@@ -309,11 +322,14 @@ vox/
   alarm.py, rings.py, when.py     Alarms, timers and routines
   tower.py        The home screen app and its notifications
   signed.py       Checks the signature of an update
+  shield.py, safe.py   Hands off, job switches, locked folders, the activity log
+  skills.py, skilled.py   Skills: files, the sandbox, making one by talking
+  badges.py, badged.py    Badges: what earns them, and telling the phone
   en.py, ko.py    Prompts, word patterns and replies in each language
   lang.py         Current language
   settings.py     Settings and their allowed values
   speech.py       Speech recognition, speech synthesis, laughter detection
-  memory.py       Memory
+  memory.py, minded.py   Memory, and the Memories screen
   engine.py       Runs a private Ollama instance
   net.py, acme.py HTTPS, certificates, ports
   cloud.py        The way through Cloudflare
@@ -353,6 +369,6 @@ rm -rf ~/.local/share/vox
 ## Build the installers
 
 ```bash
-./packaging/deb.sh        # vox_6.1.0_amd64.deb
-./packaging/windows.sh    # VOX-Setup-6.1.0.exe, built on Linux with NSIS and Zig
+./packaging/deb.sh        # vox_7.0.0_amd64.deb
+./packaging/windows.sh    # VOX-Setup-7.0.0.exe, built on Linux with NSIS and Zig
 ```

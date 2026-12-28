@@ -19,7 +19,7 @@ const W = {
   of: ['{} of {} GB', '{} / {}GB'], brain: ['Getting my brain', '머리를 받는 중'], nap: ['Resting. Say “Hey, Vox” and I\'ll wake up.', '쉬는 중이야. “헤이, 복스” 하고 부르면 깰게.'], waking: ['Waking up my brain. I can chat in a moment.', '머리를 깨우는 중이야. 조금 뒤면 대화할 수 있어.'], ears: ['Getting my ears and voice ready.', '귀랑 목소리를 준비하고 있어.'],
   tries: ['Someone typed a wrong PIN {} times.', '누가 PIN을 {}번 틀렸어.'], unseen: ['The outside check couldn\'t get in.', '바깥에서 확인해 보니 들어오지 못했어.'],
   fivemore: ['5 more minutes', '5분만 더'], fivelater: ['Again in 5 minutes', '5분 뒤에 다시'], imup: ['I\'m up', '일어났어'], no: ['No', '아니'], yes: ['Yes', '응'], ok: ['Got it', '알았어'], timesup: ['Time\'s up', '시간 다 됐어'],
-  qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], desk: ['Desktop', 'Desktop'], deskon: ['Look at the bottom right of your screen!', '화면 오른쪽 아래를 봐!'], deskoff: ['Back in here.', '다시 여기로 들어왔어.'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
+  qr: ['QR code', 'QR 코드'], scan: ['Point your iPhone camera here', '아이폰 카메라로 비춰 줘'], pin: ['PIN', 'PIN'], desk: ['Desktop', 'Desktop'], deskon: ['Look at the bottom right of your screen!', '화면 오른쪽 아래를 봐!'], deskoff: ['Back in here.', '다시 여기로 들어왔어.'], more: ['More', '더 보기'], login: ['Open when I log in', '로그인하면 자동으로 켜기'], keep: ['Keep running when closed', '창을 닫아도 계속 켜 두기'], hands: ['Hands off (Vox won\'t touch the PC)', '손 떼기 (복스가 PC를 안 건드림)'], log: ['Show the log', '기록 보기'], quit: ['Turn off Vox', '복스 끄기'], sure: ['Click again to turn off', '한 번 더 누르면 꺼'], lang: ['Language', '언어'],
 };
 let s = {step: 'boot', ready: {}}, ko = document.documentElement.lang === 'ko', said = '', flash = 0;
 const t = (k, ...x) => x.reduce((a, b) => a.replace('{}', b), W[k][ko ? 1 : 0]);
@@ -87,7 +87,7 @@ function fresh() {
   b.classList.toggle('busy', ['get', 'ask', 'restart'].includes(k)); b.style.setProperty('--v', v);
 }
 function words() {
-  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['todesk', 'desk'], ['app', 'app'], ['wheelpin', 'wheelpin'], ['myapps', 'myapps'], ['login', 'login'], ['keep', 'keep'], ['check', 'check'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
+  for (const [id, k] of [['toqr', 'qr'], ['topin', 'pin'], ['todesk', 'desk'], ['app', 'app'], ['wheelpin', 'wheelpin'], ['myapps', 'myapps'], ['login', 'login'], ['keep', 'keep'], ['hands', 'hands'], ['check', 'check'], ['log', 'log'], ['quit', 'quit']]) $(id).querySelector('span').textContent = t(k);
   for (const [id, k] of [['addr', 'copy'], ['more', 'more'], ['tongue', 'lang'], ['toqr', 'qr'], ['topin', 'pin'], ['todesk', 'desk']]) $(id).setAttribute('aria-label', t(k));
   $('ways').setAttribute('aria-label', t('ways')); for (const b of $('ways').querySelectorAll('[data-way]')) b.firstElementChild.textContent = t(b.dataset.way); for (const b of $('menu').querySelectorAll('.tag')) b.textContent = t(b.dataset.tip + 'tag');
   $('helm').querySelector('span').textContent = t('steered'); $('helm').querySelector('button').textContent = t('cut'); $('undrive').firstElementChild.textContent = t('undrive');
@@ -104,7 +104,7 @@ function told(m) {
   if (m.pin && kind === 'pin' && choosing && !busy && $('later').hidden) pick(false);       // 다른 곳에서 이미 정했다
   if (m.fresh) { cheer = m.fresh; } if (cheer && s.step === 'open' && !choosing) { const v = cheer; cheer = ''; loudly = [t('updated', v), performance.now() + 6000]; setTimeout(() => { glad('success', 2600); }, 700); setTimeout(draw, 6050); }
   if (before.update?.stage !== 'fail' && s.update?.stage === 'fail') glad('sad', 2600);
-  $('todesk').hidden = !s.deskable; $('todesk').setAttribute('aria-pressed', !!s.desk); $('check').setAttribute('aria-checked', !!s.check); fresh(); $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
+  $('todesk').hidden = !s.deskable; $('todesk').setAttribute('aria-pressed', !!s.desk); $('check').setAttribute('aria-checked', !!s.check); $('hands').setAttribute('aria-checked', !!s.handsoff); fresh(); $('login').setAttribute('aria-checked', !!s.login); for (const b of $('ways').querySelectorAll('[data-way]')) b.setAttribute('aria-checked', (b.dataset.way === 'cloud') === !!s.cloud); $('keep').setAttribute('aria-checked', !!s.keep); $('ver').textContent = 'VOX ' + (s.version || '');
   if (before.step !== 'open' && s.step === 'open' && before.step !== 'boot' && !choosing) glad('success', 1500);
   if (s.step === 'open' && (before.step !== 'open' || before.url !== s.url)) setTimeout(scan, 60);
   if (before.app && !before.app.on && s.app?.on && s.step === 'open' && !choosing) { menu(false); qr(true); glad('success', 1600); }
@@ -193,6 +193,7 @@ $('way').onclick = () => { send({do: 'cloud', on: true}); face.set('happy'); moo
 $('check').onclick = () => send({do: 'auto', on: !s.check}); $('look').onclick = () => send({do: 'look'}); $('undrive').onclick = () => { menu(false); send({do: 'undrive'}); }; $('helm').querySelector('button').onclick = () => send({do: 'talk', m: {t: 'helm-cut'}});
 $('renew').onclick = () => { if ($('renew').classList.contains('busy')) return; if (!s.update.able) { send({do: 'page'}); return; } send({do: 'update'}); glad('happy', 1600); };
 $('keep').onclick = () => send({do: 'keep', on: !s.keep});
+$('hands').onclick = () => { s.handsoff = !s.handsoff; $('hands').setAttribute('aria-checked', s.handsoff); send({do: 'talk', m: {t: 'handsoff', on: s.handsoff}}); };      /* PC 앞의 사람은 PIN 없이 켜고 끈다 */
 $('log').onclick = $('seelog').onclick = () => { menu(false); send({do: 'log'}); };
 $('quit').onclick = () => { if (armed) { menu(false); send({do: 'quit'}); return; } $('quit').classList.add('hot'); $('quit').firstElementChild.textContent = t('sure'); armed = setTimeout(disarm, 4000); };
 $('act').onclick = () => { send({do: s.step === 'busy' ? 'takeover' : 'again'}); face.set('thinking'); mood = performance.now() + 1500; };
@@ -214,5 +215,5 @@ words(); layout();
 // 처음 0.9초는 인사하는 모습을 보여 주고, 그동안 온 소식은 모았다가 온 차례대로 전한다
 const feed = new EventSource('events'); let early = [];
 setTimeout(() => { const all = early; early = null; all.forEach(told); }, 900);
-feed.onmessage = e => { const m = JSON.parse(e.data); early ? early.push(m) : told(m); };
+feed.onmessage = e => { const m = JSON.parse(e.data); if (m.box) { skillbox.told(m.box); return; } early ? early.push(m) : told(m); };
 })();

@@ -31,7 +31,7 @@ from .signed import number
 from .update import Update
 
 WEB, SITE = ROOT / 'web', 'https://heyvox.pages.dev/#download'
-FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'apps.js', 'apps.css', 'rig.js', 'rig.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
+FILES = {'': 'desk.html', 'widget': 'widget.html', 'talk': 'talk.html', 'hang': 'hang.html', 'home': 'home.html', 'room': 'room.html', **{n: n for n in ('desk.js', 'desk.css', 'widget.js', 'widget.css', 'hang.js', 'hang.css', 'home.js', 'home.css', 'home.webp', 'house.js', 'room.js', 'room.css', 'room3d.js', 'deco.js', 'room.bin', 'talk.js', 'talk.css', 'apps.js', 'apps.css', 'skillbox.js', 'rig.js', 'rig.css', 'chat.js', 'bag.js', 'lang.js', 'style.css', 'face.js', 'wear.js', 'hands.webp', 'snap.webp', 'bells.webp', 'cover.webp', 'stickers.webp', 'inter.woff2', 'inter-ext.woff2', 'icon.png', *(f'hat-{h}.webp' for h in RULES['hat'][1] if h != 'none'))}}
 KINDS = {'html': 'text/html; charset=utf-8', 'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'webp': 'image/webp', 'png': 'image/png', 'woff2': 'font/woff2', 'bin': 'application/octet-stream'}
 
 
@@ -149,6 +149,13 @@ class Host:
             for q, _ in self.watchers:
                 q.put(new)
 
+    def to_window(self, m):
+        """이 앱 창의 페이지에만 전한다. 상태로 남기지 않는다."""
+        with self.lock:
+            for q, near in self.watchers:
+                if not near:
+                    q.put(m)
+
     def pass_on(self, m):
         """대화에서 일어난 일을 작은 복스와 PC 대화 창에만 전한다. 여기에는 남기지 않는다."""
         with self.lock:
@@ -218,7 +225,7 @@ class Host:
             self.tell(step=step, what={'certificate': L('Getting a security certificate', '보안 인증서를 받는 중'), 'cloud': L('Connecting through Cloudflare', 'Cloudflare로 잇는 중')}.get(m['s'], ''), **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
         elif ev == 'ready':
             lang.use(m['lang'])
-            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, nap=m.get('nap') is True, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''))
+            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, nap=m.get('nap') is True, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''), handsoff=m.get('handsoff') is True)
             if m['mind'] == 'ready':
                 self.tell(get=None)
         elif ev == 'get':
@@ -235,6 +242,8 @@ class Host:
             self.tell(tries=m['n'])
         elif ev == 'desk':
             self.pass_on(m['m'])
+        elif ev == 'box':                       # JS 스킬. 이 창의 페이지(skillbox.js)만 받는다
+            self.to_window({'box': m['m']})
         elif ev == 'ring':
             self.toll(m if m['on'] else None)
         elif ev == 'ask':                       # 미리 허락받은 일을 하기 전에 30초 동안 물어본다
@@ -339,6 +348,10 @@ class Host:
             if m.get('inside') is True:          # 복스 컴퓨터 안에서 연다. 그 칸은 출처가 없어서(sandbox) frame-ancestors로는 늘 막히므로 이 주소만 뺀다. 주소는 비밀 글자라 다른 곳은 모른다
                 self.inside = {*list(self.inside)[-19:], token}
             return {'url': f'/made/{token}', 'token': token}
+        elif what == 'box':                      # JS 스킬을 돌릴 칸. 한 번만 열 수 있는 주소
+            token = secrets.token_urlsafe(24)
+            self.boxes = [*getattr(self, 'boxes', [])[-9:], token]
+            return {'url': f'/box/{token}'}
         elif what == 'rig':                      # 복스의 컴퓨터. 앱처럼 떼어 놓고 띄운다
             token = secrets.token_urlsafe(24)
             self.apps = dict([*self.apps.items()][-20:]) | {token: 'rig'}
@@ -579,9 +592,30 @@ class Host:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def box(self):
+                """JS 스킬이 도는 칸. 출처가 없는 칸(sandbox) 안의 worker에서 돌고, 인터넷도 이 PC도 못 부른다."""
+                token = self.path[5:].partition('?')[0]
+                boxes = getattr(host, 'boxes', [])
+                if self.headers.get('Host') != f'127.0.0.1:{host.port}' or token not in boxes:
+                    self.reply(404)
+                    return
+                boxes.remove(token)
+                nonce = secrets.token_urlsafe(16)
+                body = (WEB / 'box.html').read_text('utf-8').replace('NONCE', nonce).encode()
+                self.send_response(200)
+                for k, v in (('Content-Type', KINDS['html']), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'),
+                             ('Content-Security-Policy', f"sandbox allow-scripts; default-src 'none'; script-src 'nonce-{nonce}' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:{host.port}"),
+                             ('Permissions-Policy', 'microphone=(), camera=(), geolocation=()')):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_GET(self):
                 if self.path.startswith('/made/'):
                     self.made()
+                    return
+                if self.path.startswith('/box/'):
+                    self.box()
                     return
                 name = self.path_in()
                 if name is None:
