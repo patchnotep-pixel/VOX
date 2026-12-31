@@ -130,7 +130,7 @@ class Host:
         except (OSError, ValueError):
             self.own = {}
         self.state = {'wheel': self.wheel.size, 'step': 'setup', 'what': '', 'done': 0, 'total': 0, 'url': '', 'qr': [], 'lines': [], 'phone': False, 'face': 'idle', 'nap': False, 'ready': {}, 'tries': 0, 'pin': self.pin.size,
-                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'home': housed(self.own.get('home')), 'desk': False, 'app': None, 'ring': None, 'ask': None, 'helm': False, 'drivers': 0, 'deskable': WINDOWS or bool(os.getenv('DISPLAY')), 'version': NAME, 'windows': WINDOWS}
+                      'lang': own.get('lang', 'en'), 'eyes': own.get('eyes', 'blue'), 'hat': own.get('hat', 'none'), 'paws': own.get('paws', 'eyes'), 'stickers': own.get('stickers', ''), 'login': self.autostart(), 'keep': self.own.get('keep', True), 'check': self.own.get('check', True), 'looked': '', 'update': None, 'fresh': self.fresh(), 'cloud': self.own.get('cloud') is True, 'home': housed(self.own.get('home')), 'desk': False, 'app': None, 'ring': None, 'ask': None, 'helm': False, 'drivers': 0, 'deskable': WINDOWS or bool(os.getenv('DISPLAY')), 'version': NAME, 'windows': WINDOWS}
 
     def fresh(self):
         """방금 새 버전으로 바뀌었으면 그 버전. 한 번만 알려 준다."""
@@ -225,7 +225,7 @@ class Host:
             self.tell(step=step, what={'certificate': L('Getting a security certificate', '보안 인증서를 받는 중'), 'cloud': L('Connecting through Cloudflare', 'Cloudflare로 잇는 중')}.get(m['s'], ''), **{k: m[k] for k in ('url', 'qr', 'lines') if k in m})
         elif ev == 'ready':
             lang.use(m['lang'])
-            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, nap=m.get('nap') is True, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), stickers=m.get('stickers', ''), handsoff=m.get('handsoff') is True)
+            self.tell(ready={k: m[k] for k in ('hear', 'voice', 'mind')}, nap=m.get('nap') is True, lang=m['lang'], eyes=m['eyes'], hat=m.get('hat', 'none'), paws=m.get('paws', 'eyes'), stickers=m.get('stickers', ''), handsoff=m.get('handsoff') is True)
             if m['mind'] == 'ready':
                 self.tell(get=None)
         elif ev == 'get':

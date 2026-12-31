@@ -310,7 +310,7 @@ async def main():
         """귀, 목소리, 머리가 준비되는 대로 창에 알린다."""
         last = None
         while True:
-            now = {**talk.ready(), 'nap': talk.resting, 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'stickers': settings['stickers'], 'handsoff': settings['handsoff'] is True}
+            now = {**talk.ready(), 'nap': talk.resting, 'lang': settings['lang'], 'eyes': settings['eyes'], 'hat': settings['hat'], 'paws': settings['paws'], 'stickers': settings['stickers'], 'handsoff': settings['handsoff'] is True}
             if now != last:
                 last = now
                 tell('ready', **now)

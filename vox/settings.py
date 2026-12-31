@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from . import lang
+from .points import ALL_EYES, ALL_HATS, ALL_PAWS
 
 ROOT = Path(__file__).resolve().parent.parent
 VOICES = tuple(k + str(n) for k in 'FM' for n in range(1, 6))
@@ -18,8 +19,8 @@ RULES = {
     'remember': (True, bool),
     'news': (True, bool),
     'bell_alarm': (True, bool), 'bell_done': (True, bool), 'bell_ask': (True, bool), 'bell_mail': (True, bool),
-    'eyes': ('blue', {'blue', 'mint', 'violet', 'pink', 'amber', 'white'}), 'hands': (True, bool), 'trip': (True, bool), 'groove': (True, bool), 'snap': (False, bool), 'motion': ('normal', {'calm', 'normal', 'lively'}),
-    'hat': ('none', {'none', 'santa', 'beanie', 'crown', 'wizard', 'chef', 'cowboy', 'party', 'cap', 'grad', 'frog'}), 'stickers': ('', re.compile(r'(?:[a-z]{2,12},[lrabhs],-?\d{1,3},-?\d{1,3},\d{2,3},-?\d{1,3}(?:;(?!$)|$)){0,24}')),
+    'eyes': ('blue', set(ALL_EYES)), 'paws': ('eyes', set(ALL_PAWS)), 'hands': (True, bool), 'trip': (True, bool), 'groove': (True, bool), 'snap': (False, bool), 'motion': ('normal', {'calm', 'normal', 'lively'}),
+    'hat': ('none', set(ALL_HATS)), 'stickers': ('', re.compile(r'(?:[a-z]{2,12},[lrabhs],-?\d{1,3},-?\d{1,3},\d{2,3},-?\d{1,3}(?:;(?!$)|$)){0,24}')),
     'text': ('normal', {'small', 'normal', 'large', 'huge'}), 'captions': (True, bool), 'screen': (True, bool), 'doze': (4, {0, 2, 4, 10, 30}),
     'stay': (24, {1, 24, 168}), 'rest': (10, {0, 5, 10, 30}),
     # 7.0.0 안전: 종류마다 on(위험한 것만 묻기), ask(매번 묻기), off(못 하게). 손 떼기. 파이썬 스킬(전부 할 수 있으니 기본은 끔)

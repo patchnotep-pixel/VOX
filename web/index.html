@@ -87,6 +87,7 @@
   <button id="topc" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="12" rx="2.800"/><path d="M12 16.500v3.500M8.500 20h7"/></svg><span data-t="pcview">PC screen</span><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
   <button id="toalarm" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 7.800V13l3.300 2M5.200 3.800 2.800 6M18.800 3.800 21.200 6"/><circle cx="12" cy="13" r="8"/></svg><span data-t="alarms">Alarms and routines</span><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
   <button id="toskill" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.2 9l5.8.4-4.5 3.7 1.4 5.7L12 15.7l-4.9 3.1 1.4-5.7L4 9.4 9.8 9z"/></svg><span data-t="skills">Skills</span><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
+  <button id="tostore" role="menuitem"><svg viewBox="0 0 24 24"><path d="M5.500 8.500h13l-1 11h-11zM9 8.500V7a3 3 0 0 1 6 0v1.500"/></svg><span data-t="store">Store</span><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
   <button id="tobadge" role="menuitem"><svg viewBox="0 0 24 24"><path d="M8.5 3.5h7l-1.6 5.2M8.5 3.5l1.6 5.2"/><circle cx="12" cy="14.5" r="5.8"/><path d="m12 12 .9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z"/></svg><span data-t="badges">Badges</span><em id="badgecount" hidden></em><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
   <button id="tomind" role="menuitem"><svg viewBox="0 0 24 24"><path d="M9 4.5a3.3 3.3 0 0 0-3.3 3.3A3.4 3.4 0 0 0 4 13a3.3 3.3 0 0 0 2.2 3.4A3.2 3.2 0 0 0 12 18V6.3A3.2 3.2 0 0 0 9 4.5zM15 4.5a3.3 3.3 0 0 1 3.3 3.3A3.4 3.4 0 0 1 20 13a3.3 3.3 0 0 1-2.2 3.4A3.2 3.2 0 0 1 12 18M12 6.3v13.2"/></svg><span data-t="mind">Memories</span><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
   <button id="tomail" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3.500" y="5.500" width="17" height="13" rx="3"/><path d="m4.500 7.500 7.500 6 7.500-6"/></svg><span data-t="mailbox">Mailbox</span><em id="mailcount" hidden></em><svg class="tick" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg></button>
@@ -115,6 +116,11 @@
   <div id="skilltabs" class="parts" role="radiogroup" data-l="skills"><button type="button" role="radio" data-tab="mine" data-t="sk_mine">My skills</button><button type="button" role="radio" data-tab="gallery" data-t="sk_gallery">Official</button></div>
   <div id="skillrows" class="body"></div>
   <input id="skillfile" type="file" accept=".voxskill,.json,application/json" hidden>
+</section>
+<section id="store" class="pane sheet" role="dialog" aria-modal="true" aria-labelledby="storetitle" aria-hidden="true">
+  <header><h1 id="storetitle" data-t="store">Store</h1><button id="storeshut" class="shut" type="button" data-l="close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button></header>
+  <div id="storetabs" class="parts" role="radiogroup" data-l="store"><button type="button" role="radio" data-tab="vox" data-t="st_vox">VOX</button><button type="button" role="radio" data-tab="skill" data-t="st_skill">Skills</button></div>
+  <div id="storebody" class="body"></div>
 </section>
 <section id="mind" class="pane sheet" role="dialog" aria-modal="true" aria-labelledby="mindtitle" aria-hidden="true">
   <header><h1 id="mindtitle" data-t="mind">Memories</h1><button id="mindshut" class="shut" type="button" data-l="close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button></header>
@@ -166,6 +172,7 @@
 <script src="mail.js"></script>
 <script src="alarm.js"></script>
 <script src="skill.js"></script>
+<script src="store.js"></script>
 <script src="badge.js"></script>
 <script src="mind.js"></script>
 <script src="helm.js"></script>

@@ -7,13 +7,19 @@
  --st:env(safe-area-inset-top);--sr:env(safe-area-inset-right);--sb:env(safe-area-inset-bottom);--sl:env(safe-area-inset-left);
  --spring:cubic-bezier(.22,1.28,.36,1);--ease:cubic-bezier(.2,.9,.3,1)}
 body,.blue{--e1:#00c7ff;--em:#0081ff;--e2:#003bff}
-.mint,[data-eyes=mint]{--e1:#5dffd6;--em:#00d9a3;--e2:#008f78}.violet,[data-eyes=violet]{--e1:#cdb0ff;--em:#8f5bff;--e2:#4d1cf0}.pink,[data-eyes=pink]{--e1:#ffaed8;--em:#ff5aa8;--e2:#d61a74}.amber,[data-eyes=amber]{--e1:#ffe07a;--em:#ffae1a;--e2:#f56a00}.white,[data-eyes=white]{--e1:#fff;--em:#dbe6f6;--e2:#8ea6c6}
+.mint,[data-eyes=mint]{--e1:#5dffd6;--em:#00d9a3;--e2:#008f78}.violet,[data-eyes=violet]{--e1:#cdb0ff;--em:#8f5bff;--e2:#4d1cf0}.pink,[data-eyes=pink]{--e1:#ffaed8;--em:#ff5aa8;--e2:#d61a74}.amber,[data-eyes=amber]{--e1:#ffe07a;--em:#ffae1a;--e2:#f56a00}.white,[data-eyes=white]{--e1:#fff;--em:#dbe6f6;--e2:#8ea6c6}.ruby,[data-eyes=ruby]{--e1:#ff9aa8;--em:#ff2d55;--e2:#b0002a}.lime,[data-eyes=lime]{--e1:#e6ff8a;--em:#9be01c;--e2:#4f9a00}.sunset,[data-eyes=sunset]{--e1:#ffc38a;--em:#ff7a3d;--e2:#d6301a}.gold,[data-eyes=gold]{--e1:#fff1a8;--em:#ffcc33;--e2:#c98a00}.ice,[data-eyes=ice]{--e1:#e8fdff;--em:#9fe9ff;--e2:#4bb5e6}.galaxy,[data-eyes=galaxy]{--e1:#ffb8f2;--em:#a35cff;--e2:#3b1fbf}
 body{--t:1;--ink:rgba(var(--p),.2);--ac:#0a6cf5;--on:#fff;--soft:#7cc3ff;--mine:#0a2c5c;--p:112,142,188}
 [data-eyes=mint]{--ac:#2fe0b2;--on:#00241b;--soft:#6ff0cf;--mine:#06392f;--p:112,168,156}
 [data-eyes=violet]{--ac:#6f42f0;--soft:#c3a9ff;--mine:#2c1a66;--p:142,128,190}
 [data-eyes=pink]{--ac:#d3246f;--soft:#ffa3d0;--mine:#551238;--p:182,128,156}
 [data-eyes=amber]{--ac:#ffb020;--on:#2a1500;--soft:#ffd071;--mine:#4b2a05;--p:182,156,118}
 [data-eyes=white]{--ac:#e6edf8;--on:#10151d;--soft:#dce6f5;--mine:#2b3442;--p:146,158,176}
+[data-eyes=ruby]{--ac:#e0244a;--on:#fff;--soft:#ff9aaa;--mine:#5a1020;--p:186,124,132}
+[data-eyes=lime]{--ac:#8ccc1a;--on:#142400;--soft:#c8f06a;--mine:#2c4206;--p:150,172,118}
+[data-eyes=sunset]{--ac:#f2652e;--on:#fff;--soft:#ffb38a;--mine:#5a2410;--p:186,140,118}
+[data-eyes=gold]{--ac:#f5bd1e;--on:#2a1d00;--soft:#ffe07a;--mine:#4b3a05;--p:182,166,118}
+[data-eyes=ice]{--ac:#5cc6ee;--on:#00202c;--soft:#bff2ff;--mine:#0c3a4a;--p:128,160,176}
+[data-eyes=galaxy]{--ac:#8a4dff;--on:#fff;--soft:#d2a8ff;--mine:#2a1466;--p:150,128,190}
 [data-text=small]{--t:.88}[data-text=large]{--t:1.2}[data-text=huge]{--t:1.45}
 
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -286,7 +292,7 @@ button.write[disabled]{opacity:.4}
 .mini{position:relative;flex:none;width:46px;height:46px;border-radius:16px;background:#000;display:flex;align-items:flex-end;justify-content:center;gap:7px;padding-bottom:8px}
 .mini i{width:8px;height:16px;border-radius:4px;background:linear-gradient(var(--e1),var(--em),var(--e2))}
 .mini.blue{--e1:#00c7ff;--em:#0081ff;--e2:#003bff}
-.mini b{position:absolute;left:5px;top:3px;width:36px;height:30px;background:url(hats.webp) 0 0/500% 200%;pointer-events:none}
+.mini b{position:absolute;left:5px;top:3px;width:36px;height:30px;background:url(hats.webp) 0 0/500% 300%;pointer-events:none}
 .mini b[hidden]{display:none}
 .mini.big{width:66px;height:66px;border-radius:22px;gap:10px;padding-bottom:11px}
 .mini.big i{width:12px;height:23px;border-radius:6px}
@@ -320,7 +326,10 @@ button.stamp:active{transform:scale(.85)}
 .wearables button:active{transform:scale(.88)}
 .wearables i{display:block;width:100%;max-width:74px;aspect-ratio:1;background:url(stickers.webp) 0 0/1000% 500%}
 .wearables.hats{grid-template-columns:repeat(4,minmax(0,1fr))}
-.wearables.hats i{max-width:84px;aspect-ratio:1.2;background:url(hats.webp) 0 0/500% 200%}
+.wearables.hats i{max-width:84px;aspect-ratio:1.2;background:url(hats.webp) 0 0/500% 300%}
+.wearables.hats button.locked i{opacity:.45;filter:grayscale(.7)}
+.wearables.hats button .price{display:flex;align-items:center;justify-content:center;gap:3px;color:var(--ac);font-weight:700;font-size:12px}
+.wearables.hats button .price svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .wearables.hats i.bare{background:none;display:flex;align-items:center;justify-content:center;gap:9px}
 .wearables.hats i.bare::before,.wearables.hats i.bare::after{content:"";width:14px;height:30px;border-radius:7px;background:linear-gradient(var(--e1),var(--em),var(--e2))}
 .wearables span{font-size:13.5px;font-weight:500;color:rgba(255,255,255,.82);margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -716,27 +725,27 @@ body[data-missed] #more::after{content:"";position:absolute;right:12px;top:12px;
 /* 스킬과 안전(7.0.0) */
 #skill h1{flex:1}
 #skilltabs{flex:none;margin:4px 14px 10px;--n:2}
-#skillrows .say,#skillrows .meta{font-size:14px;color:var(--mute);word-break:keep-all;overflow-wrap:anywhere}
-#skillrows .warn,.sheet .warn{color:#ffb4a8;font-size:14.5px;word-break:keep-all}
-#skillrows .acts{display:flex;flex-wrap:wrap;gap:8px;padding:6px 15px 4px}
-#skillrows .acts .small{margin:0;height:40px;padding:0 16px;border-radius:20px;background:var(--fill2);color:inherit}
-#skillrows .acts .small.go{background:var(--ac);color:var(--on)}
-#skillrows .offer .row .small{flex:none;border-radius:18px;height:38px;margin:0;padding:0 16px;background:var(--fill2);color:inherit}
-#skillrows .needs{margin:2px 0 6px;padding:0 15px 0 36px;font-size:15px;line-height:1.5}
-#skillrows .check .inside{padding:12px 0 10px}
-#skillrows .check .big{font-size:19px;font-weight:650}
-#skillrows .foot{padding:2px 18px 18px;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
-#skillrows .row.tall .label small,#rows .row .label small{display:block}
+:is(#skillrows,#storebody) .say,:is(#skillrows,#storebody) .meta{font-size:14px;color:var(--mute);word-break:keep-all;overflow-wrap:anywhere}
+:is(#skillrows,#storebody) .warn,.sheet .warn{color:#ffb4a8;font-size:14.5px;word-break:keep-all}
+:is(#skillrows,#storebody) .acts{display:flex;flex-wrap:wrap;gap:8px;padding:6px 15px 4px}
+:is(#skillrows,#storebody) .acts .small{margin:0;height:40px;padding:0 16px;border-radius:20px;background:var(--fill2);color:inherit}
+:is(#skillrows,#storebody) .acts .small.go{background:var(--ac);color:var(--on)}
+:is(#skillrows,#storebody) .offer .row .small{flex:none;border-radius:18px;height:38px;margin:0;padding:0 16px;background:var(--fill2);color:inherit}
+:is(#skillrows,#storebody) .needs{margin:2px 0 6px;padding:0 15px 0 36px;font-size:15px;line-height:1.5}
+:is(#skillrows,#storebody) .check .inside{padding:12px 0 10px}
+:is(#skillrows,#storebody) .check .big{font-size:19px;font-weight:650}
+:is(#skillrows,#storebody) .foot{padding:2px 18px 18px;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+:is(#skillrows,#storebody) .row.tall .label small,#rows .row .label small{display:block}
 .sheet .actlog .act{padding:7px 15px;border-top:1px solid rgba(255,255,255,.06)}
 .sheet .actlog .act span{display:block;font-size:15px;overflow-wrap:anywhere}
 .sheet .actlog .act small{display:block;font-size:12.5px;color:var(--mute);margin-top:1px}
 .sheet .actlog .act.blocked span,.sheet .actlog .act.denied span{color:#ffb4a8}
 .sheet .actlog .act.failed span{color:#ffd28a}
 .sheet .safepin p{color:#ffd28a}
-#skillrows .offer{display:block;padding:0;min-height:0}
-#skillrows .offer>.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 15px}
-#skillrows .offer>.inside{padding:0 0 10px}
-#skillrows .offer>.inside>p{padding:0 15px;font-size:14.5px;color:var(--mute)}
+:is(#skillrows,#storebody) .offer{display:block;padding:0;min-height:0}
+:is(#skillrows,#storebody) .offer>.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 15px}
+:is(#skillrows,#storebody) .offer>.inside{padding:0 0 10px}
+:is(#skillrows,#storebody) .offer>.inside>p{padding:0 15px;font-size:14.5px;color:var(--mute)}
 .sheet .safepin .row{display:flex;align-items:center;gap:8px}
 .sheet .safepin .row input{flex:1;min-width:0}
 .sheet .safepin .row .small{flex:none;white-space:nowrap;margin:0;height:40px;padding:0 16px;border-radius:20px;background:var(--fill2);color:inherit}
@@ -825,11 +834,67 @@ img.medal{border-radius:50%;object-fit:cover;-webkit-user-drag:none;user-select:
 #alarm .runlog small{color:var(--mute)}
 
 /* 스킬 시험 실행과 보안 검사(7.0.0) */
-#skill .tryout,#skill .scan{margin:10px 0 4px;padding:10px 14px;border-radius:15px;background:rgba(0,0,0,.25)}
-#skill .tryout.bad,#skill .scan.high{background:rgba(255,80,80,.16)}
-#skill .scan li.high{color:#ffb3b3;font-weight:600}
-#skill .scan .clean{color:#8ff0b8}
+:is(#skill,#store) .tryout,:is(#skill,#store) .scan{margin:10px 0 4px;padding:10px 14px;border-radius:15px;background:rgba(0,0,0,.25)}
+:is(#skill,#store) .tryout.bad,:is(#skill,#store) .scan.high{background:rgba(255,80,80,.16)}
+:is(#skill,#store) .scan li.high{color:#ffb3b3;font-weight:600}
+:is(#skill,#store) .scan .clean{color:#8ff0b8}
 
 /* 긴급 정지(7.0.0) */
 #menu #topanic{background:rgba(255,59,48,.24);color:#ffd7d4;font-weight:650}
 #menu #topanic svg{color:#ff6b61}
+
+/* 스킬 마켓(7.0.0) */
+:is(#skill,#store) .mksort{--n:3;margin:0 0 12px}
+:is(#skill,#store) .mkt .label,:is(#skill,#store) .mkrev .label{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0}
+:is(#skill,#store) .mkt .label small{color:var(--mute);font-size:13px}
+:is(#skill,#store) .mkt .label small.meta{font-size:12px;opacity:.85}
+:is(#skill,#store) .mkt svg{width:18px;height:18px;flex:none;opacity:.55}
+:is(#skill,#store) .mkt .got{flex:none;font-size:12.5px;font-weight:600;color:var(--soft)}
+:is(#skill,#store) .mkback svg{order:-1;width:20px;height:20px}
+:is(#skill,#store) .mkback{justify-content:flex-start}
+:is(#skill,#store) .mkshow .inside{padding:14px 15px}
+:is(#skill,#store) .mkrate{padding:12px 15px 14px}
+:is(#skill,#store) .mkrate h2{padding:0 0 8px}
+:is(#skill,#store) .stars{display:flex;gap:4px;margin-bottom:10px}
+:is(#skill,#store) .stars button{width:44px;height:44px;border-radius:14px;font-size:24px;line-height:1;color:var(--mute);background:var(--fill2)}
+:is(#skill,#store) .stars button.on{color:#ffcc33}
+:is(#skill,#store) .mkrate textarea{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;padding:10px 12px;border-radius:14px;border:0;background:var(--fill2);color:inherit;font:inherit;font-size:15px}
+:is(#skill,#store) .mkrev .label b{font-weight:600}
+:is(#skill,#store) .mkrev .label small{color:var(--mute);font-size:12.5px}
+:is(#skill,#store) .mkflag .inside{padding:12px 15px}
+:is(#skill,#store) .acts{flex-wrap:wrap}
+/* 7.0.0 스토어: VOX 칸(복스포인트로 사는 눈 색, 손 색, 모자) */
+#store h1{flex:1}
+#storetabs{flex:none;margin:4px 14px 10px;--n:2}
+#store .bond{display:grid;gap:7px;margin:0 0 12px;padding:16px 18px;border-radius:22px;background:linear-gradient(135deg,rgba(var(--p),.24),rgba(var(--p),.07))}
+#store .bond .have{display:flex;align-items:center;gap:8px}
+#store .bond .have svg{width:26px;height:26px;fill:none;stroke:var(--ac);stroke-width:2;stroke-linecap:round}
+#store .bond .have b{font-size:30px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+#store .bond .have small{color:var(--mute);font-size:14px}
+#store .bond .lv{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#store .bond .lv b{color:var(--ac);font-size:15px}
+#store .bond .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+#store .bond .bar i{display:block;width:var(--w,0);height:100%;border-radius:4px;background:linear-gradient(90deg,var(--e1),var(--em),var(--e2));transition:width .6s var(--spring)}
+#store .bond p{margin:0;color:var(--mute);font-size:13px}
+#store details.how{margin:0 0 14px;padding:10px 16px;border-radius:16px;background:rgba(255,255,255,.04)}
+#store details.how summary{cursor:pointer;font-weight:600;font-size:14px}
+#store details.how ul{margin:8px 0 2px;padding-left:18px;color:var(--mute);font-size:13px;line-height:1.7}
+#store .group h2{margin:4px 2px 8px}
+#store .wares{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:2px 0 8px}
+#store .ware{display:grid;justify-items:center;align-content:start;gap:6px;min-height:104px;padding:12px 6px 10px;border:2px solid transparent;border-radius:18px;background:rgba(255,255,255,.05);color:inherit;font:inherit;transition:background .2s,border-color .2s,transform .2s var(--spring)}
+#store .ware:active{transform:scale(.96)}
+#store .ware.on{border-color:var(--ac)}
+#store .ware.hot{border-color:var(--soft);background:rgba(var(--p),.28)}
+#store .ware.short{opacity:.62}
+#store .ware .name{font-size:13px;font-weight:600;text-align:center;line-height:1.25}
+#store .ware .tag{display:flex;align-items:center;gap:3px;color:var(--mute);font-size:12px}
+#store .ware .tag svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#store .ware .tag.price,#store .ware .tag.on{color:var(--ac);font-weight:700}
+#store .ware .tag.short{color:var(--mute)}
+#store .ware i{display:flex;height:34px;align-items:center;justify-content:center}
+#store .ware i.eye{gap:6px}
+#store .ware i.eye::before,#store .ware i.eye::after{content:"";width:12px;height:28px;border-radius:6px;background:linear-gradient(var(--e1),var(--em),var(--e2))}
+#store .ware i.paw{gap:3px}
+#store .ware i.paw::before,#store .ware i.paw::after{content:"";width:16px;height:22px;border-radius:9px 9px 7px 7px;background:radial-gradient(circle at 40% 30%,var(--e1),var(--em) 60%,var(--e2))}
+#store .ware i.hat{width:62px;height:52px;background:url(hats.webp) 0 0/500% 300%}
+#store .foot{color:var(--mute);font-size:12px;text-align:center;margin:10px 0 18px}

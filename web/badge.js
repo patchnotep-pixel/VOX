@@ -42,7 +42,7 @@ const badge = (() => {
   const DAYS = {days3: '3', days7: '7', days30: '30'};
 
   // 메달 하나. 받은 것은 갈래 빛깔, 못 받은 것은 회색, 숨긴 것은 물음표
-  const TINT = {blue: 'blue', pink: 'pink', mint: 'mint', violet: 'violet', amber: 'pink', white: 'violet'};
+  const TINT = {blue: 'blue', pink: 'pink', mint: 'mint', violet: 'violet', amber: 'pink', white: 'violet', ruby: 'pink', lime: 'mint', sunset: 'pink', gold: 'pink', ice: 'blue', galaxy: 'violet'};
   function medal(b, size = 58) {
     if (b.gift) {                       /* 선물 배지는 그림이다. 색은 복스 눈 색을 따른다 */
       const i = el('img', {src: `tester-${TINT[document.body.dataset.eyes] || 'blue'}.webp`, alt: '', className: 'medal got art', draggable: false, css: {width: size + 'px', height: size + 'px'}});

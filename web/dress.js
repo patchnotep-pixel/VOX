@@ -4,14 +4,16 @@ const dress = (() => {
   const $ = id => document.getElementById(id), t = T.t; let tools, tab = 'hats', fingers = new Map(), grab = null, pinch = null;
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, x] of Object.entries(props)) k in e ? e[k] = x : e.setAttribute(k, x); e.append(...kids); return e; };
   const isOpen = () => $('dress').classList.contains('open'), v = () => settings.v;
+  const coin = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', 'M12 3.5a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM9 12h6M12 9v6'); s.append(p); return s; };
   function draw() {
     const box = $('closet'), top = box.scrollTop, hat = v().hat || 'none';
     for (const b of $('dresstabs').children) b.setAttribute('aria-checked', b.dataset.tab === tab);
     $('dresstabs').style.setProperty('--i', tab === 'hats' ? 0 : 1);
     if (tab === 'hats') box.replaceChildren(el('div', {className: 'wearables hats', role: 'radiogroup', 'aria-label': t('hats')}, ...Object.keys(wear.HATS).map((name, i) => {
-      const b = el('button', {type: 'button', role: 'radio', 'aria-checked': name === hat, 'aria-label': t('hat_' + name)}, el('i', {className: name === 'none' ? 'bare' : ''}), el('span', {textContent: t('hat_' + name)}));
-      if (i) b.firstChild.style.backgroundPosition = `${(i - 1) % 5 * 25}% ${Math.floor((i - 1) / 5) * 100}%`;
-      b.onclick = () => { for (const x of b.parentNode.children) x.setAttribute('aria-checked', x === b); wear.put({hat: name, stickers: wear.keep()}); settings.put('hat', name); face.set('happy'); setTimeout(() => isOpen() && face.set('idle'), 1300); tools.layout(); };
+      const mine = store.owns('hat', name), cost = store.price('hat', name);
+      const b = el('button', {type: 'button', role: 'radio', className: mine ? '' : 'locked', 'aria-checked': name === hat, 'aria-label': mine ? t('hat_' + name) : `${t('hat_' + name)}, ${t('st_cost', cost)}`}, el('i', {className: name === 'none' ? 'bare' : ''}), mine ? el('span', {textContent: t('hat_' + name)}) : el('span', {className: 'price'}, coin(), String(cost)));
+      if (i) b.firstChild.style.backgroundPosition = `${(i - 1) % 5 * 25}% ${Math.floor((i - 1) / 5) * 50}%`;
+      b.onclick = () => { if (!mine) { close(); store.open('vox'); return; } for (const x of b.parentNode.children) x.setAttribute('aria-checked', x === b); wear.put({hat: name, stickers: wear.keep()}); settings.put('hat', name); face.set('happy'); setTimeout(() => isOpen() && face.set('idle'), 1300); tools.layout(); };
       return b;
     })));
     else box.replaceChildren(el('p', {className: 'how', textContent: t(wear.list.length >= wear.MOST ? 'stickfull' : 'stickhow', wear.MOST)}), ...wear.SETS.flatMap((set, n) => [el('h2', {textContent: t('set_' + set)}), el('div', {className: 'wearables'}, ...wear.STICKERS.slice(n * 10, n * 10 + 10).map((id, i) => {

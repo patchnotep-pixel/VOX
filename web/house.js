@@ -3,9 +3,9 @@
    저장하는 모양: {wall, paper, floor, quilt, patch, roof, things: [[이름, x, y, 방향, 더]]}. x와 y는 25cm 칸, 벽에 거는 것은 y가 높이. host.py가 같은 규칙으로 한 번 더 확인한다. */
 const house = (() => {
   // 눈 색: 밝은 색, 가운데 색, 어두운 색 (face.js와 같다)
-  const DYES = {blue: ['#00c7ff', '#0081ff', '#003bff'], mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6']};
+  const DYES = {blue: ['#00c7ff', '#0081ff', '#003bff'], mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6'], ruby: ['#ff9aa8', '#ff2d55', '#b0002a'], lime: ['#e6ff8a', '#9be01c', '#4f9a00'], sunset: ['#ffc38a', '#ff7a3d', '#d6301a'], gold: ['#fff1a8', '#ffcc33', '#c98a00'], ice: ['#e8fdff', '#9fe9ff', '#4bb5e6'], galaxy: ['#ffb8f2', '#a35cff', '#3b1fbf']};
   // 벽: [바탕, 무늬]. eyes는 눈 색을 따라간다
-  const EYEWALL = {blue: ['#3b5599', '#4d6bb8'], mint: ['#2c7568', '#3b9080'], violet: ['#5c4a99', '#7460b5'], pink: ['#a0517f', '#bd6b99'], amber: ['#94683d', '#b07f50'], white: ['#66728a', '#7d8aa3']};
+  const EYEWALL = {blue: ['#3b5599', '#4d6bb8'], mint: ['#2c7568', '#3b9080'], violet: ['#5c4a99', '#7460b5'], pink: ['#a0517f', '#bd6b99'], amber: ['#94683d', '#b07f50'], white: ['#66728a', '#7d8aa3'], ruby: ['#8f3d4b', '#a8525f'], lime: ['#5a7a2c', '#6f913c'], sunset: ['#94523a', '#ad684c'], gold: ['#8f7a3a', '#a8904c'], ice: ['#4b7a8c', '#5f91a3'], galaxy: ['#4d3a8c', '#6450a8']};
   const WALLS = {eyes: null, navy: ['#324682', '#435a9e'], violet: ['#5c4a99', '#7460b5'], rose: ['#cf6f92', '#e698b3'], forest: ['#3a7859', '#4e9470'], night: ['#1c1f52', '#4b50a8'], sand: ['#bba687', '#cfbd9f'], snow: ['#cfd6e4', '#e6ebf4']};
   const PAPERS = ['plain', 'stripe', 'dot', 'star', 'heart', 'cloud', 'leaf', 'check', 'berry'];
   // 바닥: [무늬 번호, 색, 색]

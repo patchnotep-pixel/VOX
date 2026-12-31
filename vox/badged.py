@@ -13,6 +13,8 @@ class Badged:
 
     def badge(self, ev, n=1, value=None):
         """어느 실에서 불러도 된다. 새로 받은 배지가 있으면 폰에 알린다."""
+        if ev in ('talk', 'boop', 'dance') and hasattr(self, 'points'):
+            self.earn(ev, n)                    # 복스와 친해지는 일은 복스포인트도 쌓는다
         try:
             loop = asyncio.get_running_loop()
             self.badge_loop = loop
@@ -40,6 +42,8 @@ class Badged:
     async def badge_tell(self, new):
         count = self.badges.count()
         for k in new:
+            if hasattr(self, 'points'):
+                self.earn('badge')
             c = self.badges.card(k)
             print(L(f'· New badge: {c["name"]}', f'· 새 배지: {c["name"]}'), flush=True)
             await self.send(t='badge', **c, count=count)

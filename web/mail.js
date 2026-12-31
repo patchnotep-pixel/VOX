@@ -15,7 +15,7 @@ const mail = (() => {
   // 보낸 복스의 작은 모습: 눈 색과 모자
   function mini(look = {}, big = false) {
     const names = Object.keys(wear.HATS), i = names.indexOf(look.hat) - 1, hat = el('b');
-    if (i >= 0) hat.style.backgroundPosition = `${i % 5 * 25}% ${Math.floor(i / 5) * 100}%`; else hat.hidden = true;
+    if (i >= 0) hat.style.backgroundPosition = `${i % 5 * 25}% ${Math.floor(i / 5) * 50}%`; else hat.hidden = true;
     return el('span', {className: `mini ${look.eyes || 'blue'}${big ? ' big' : ''}`, 'aria-hidden': 'true'}, hat, el('i'), el('i'));
   }
   function stamp(id, props = {}) { const n = wear.STICKERS.indexOf(id), e = el(props.onclick ? 'button' : 'span', {className: 'stamp', ...props}); if (props.onclick) e.type = 'button'; if (n < 0) e.hidden = true; e.style.backgroundPosition = `${n % 10 / 9 * 100}% ${Math.floor(n / 10) * 25}%`; return e; }

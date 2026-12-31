@@ -45,7 +45,7 @@ const gb = n => (n / 1e9).toFixed(1), FACES = {boot: 'booting', setup: 'working'
 let mood = 0;
 function draw() {
   if (body.dataset.step !== s.step) { body.dataset.step = s.step; mood = 0; if (s.step !== 'open') qr(false); }
-  body.toggleAttribute('data-phone', s.step === 'open' && s.phone); body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal', hat: s.hat, stickers: s.stickers});
+  body.toggleAttribute('data-phone', s.step === 'open' && s.phone); body.dataset.eyes = s.eyes || 'blue'; face.style({eyes: s.eyes, hands: true, motion: 'normal', hat: s.hat, stickers: s.stickers, paws: s.paws});
   if (choosing) return;
   if (!s.pin && !['busy', 'bye', 'boot'].includes(s.step)) { pick(true); return; }
   const part = s.step === 'setup' ? s : s.step === 'open' && s.get ? s.get : null, load = part ? part.total ? 'part' : 'wait' : s.step === 'opening' ? 'wait' : '';

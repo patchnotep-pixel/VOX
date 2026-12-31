@@ -33,11 +33,13 @@ from .safe import HANDSOFF, KEYS as SAFE_KEYS, Safe
 from .skilled import MAKE, Skilled
 from .badged import Badged
 from .minded import Minded
+from .marketed import Marketed
+from .stored import Stored
 from .skills import Bad
 from .shield import ORIGIN, WHO, chat_only
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
-FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'tower.js': 'tower.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'alarm.js': 'alarm.js', 'skill.js': 'skill.js', 'badge.js': 'badge.js', 'mind.js': 'mind.js', **{f'tester-{c}.webp': f'tester-{c}.webp' for c in ('blue', 'pink', 'mint', 'violet')}, 'bell.mp3': 'bell.mp3', 'bells.webp': 'bells.webp', 'pc.js': 'pc.js', 'helm.js': 'helm.js', 'chat.js': 'chat.js', 'bag.js': 'bag.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
+FILES = {'': 'index.html', 'main.js': 'main.js', 'lang.js': 'lang.js', 'tower.js': 'tower.js', 'settings.js': 'settings.js', 'face.js': 'face.js', 'wear.js': 'wear.js', 'dress.js': 'dress.js', 'mail.js': 'mail.js', 'alarm.js': 'alarm.js', 'skill.js': 'skill.js', 'store.js': 'store.js', 'badge.js': 'badge.js', 'mind.js': 'mind.js', **{f'tester-{c}.webp': f'tester-{c}.webp' for c in ('blue', 'pink', 'mint', 'violet')}, 'bell.mp3': 'bell.mp3', 'bells.webp': 'bells.webp', 'pc.js': 'pc.js', 'helm.js': 'helm.js', 'chat.js': 'chat.js', 'bag.js': 'bag.js', 'code.js': 'code.js', 'mic.js': 'mic.js', 'style.css': 'style.css',
          'hands.webp': 'hands.webp', 'snap.webp': 'snap.webp', 'cover.webp': 'cover.webp', 'inter.woff2': 'inter.woff2', 'inter-ext.woff2': 'inter-ext.woff2', 'icon.png': 'icon.png',
          **{n: n for n in (f'voice-{c}-{v}.mp3' for c in ('en', 'ko') for v in conf.VOICES)},
          **{n: n for n in ('stickers.webp', 'hats.webp', *(f'hat-{h}.webp' for h in conf.RULES['hat'][1] if h != 'none'))}}
@@ -54,7 +56,7 @@ def edition():
     return h.hexdigest()[:16]
 
 
-class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
+class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded, Marketed, Stored):
     """한 사용자와의 대화 흐름. 화면(클라이언트)이 바뀌어도 이어진다."""
 
     def __init__(self, speech, brain, library, settings, gate, home=None):
@@ -71,6 +73,7 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
         self.tower = Tower(home, lambda **k: tell('tower', **k)) if home else None
         self.skills_ready(home or Path(__import__('tempfile').mkdtemp()))
         self.badges_ready(home or self.book.dir.parent)
+        self.points_ready(home or self.book.dir.parent)
         if getattr(brain, 'shield', None):
             brain.shield.ledger.hook = self.badge_row      # PC에서 한 일과 스킬은 활동 기록을 보고 센다
         self.earlier = [], False
@@ -174,7 +177,7 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
             asyncio.create_task(self.brain.open_eyes())
         talking, self.speaking = bool(self.speaking), 0      # 끊긴 기기에 들려주던 말은 더 기다리지 않는다
         await self.send(t='hello', wheel=self.lock.wheel.size, ready=self.ready(), busy=bool(self.job) and not talking, state=self.state if self.job else 'idle', mode=self.mode, away=self.away, see=self.lock.looking(self.token), helm=self.helm.on(self.token), held=self.paused(), tasks=self.tasks, chat=self.shown(), bag=[p.card() for p in self.parcels.unsent()] if self.parcels else [], draft=self.draft, model=self.library.coder if self.mode == 'code' else self.library.current,
-                        app=self.studio.view(), making=self.making, tunes=music.able(), settings=self.set.all(), version=NAME, repo=conf.repo(), bell=self.bell_view())
+                        app=self.studio.view(), making=self.making, tunes=music.able(), settings=self.set.all(), version=NAME, repo=conf.repo(), bell=self.bell_view(), shop=self.points.shop())
         await self.send(t='badge-count', **self.badges.count())
         await self.badge_gifts()
         asyncio.create_task(self.cue('phone'))
@@ -1098,15 +1101,15 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
     SETTINGS = {'set', 'defaults', 'facts', 'learn', 'unlearn', 'forget-all', 'status', 'new-pin', 'leave-all', 'repo'}
 
     async def share(self):
-        await self.send(t='settings', settings=self.set.all(), repo=conf.repo(), tunes=music.able())
+        await self.send(t='settings', settings=self.set.all(), repo=conf.repo(), tunes=music.able(), shop=self.points.shop())
 
     async def set_(self, m):
         key, before = m.get('key'), self.set.all()
         if key in SAFE_KEYS:                        # 안전 설정은 따로 다룬다(느슨하게 바꾸려면 PIN)
             await self.safe_set(m)
             return
-        if not isinstance(key, str) or not self.set.set(key, m.get('value')):
-            await self.share()                      # 받을 수 없는 값이면 화면을 원래대로 돌려놓는다
+        if not isinstance(key, str) or not self.wear_allowed(key, m.get('value')) or not self.set.set(key, m.get('value')):
+            await self.share()                      # 받을 수 없는 값(사지 않은 눈 색이나 모자도)이면 화면을 원래대로 돌려놓는다
             return
         await self.changed(before)
 
@@ -1249,7 +1252,7 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
         await self.share()
 
     # -------------------------------------------- 클라이언트가 보낸 것
-    PASSING = {'ping', 'seen', 'bell', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail', 'alarms', 'ring-off', 'ring-later', 'dance', 'boop', 'mind'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
+    PASSING = {'ping', 'seen', 'bell', 'status', 'played', 'sound', 'gate', 'sleep', 'facts', 'mic', 'mail', 'alarms', 'ring-off', 'ring-later', 'dance', 'boop', 'mind', 'market', 'market-get', 'store'}      # 폰이 알아서 보내는 것. 이것만으로는 깨지 않는다
 
     async def message(self, m, desk=''):
         t = m.get('t')
@@ -1336,6 +1339,10 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
             self.errs = {x for x in getattr(self, 'errs', ()) if not x.done()}
             if len(self.errs) < 8:
                 self.errs.add(asyncio.create_task(self.mailbox(m)))
+        elif t in self.MARKET and self.mail:          # 마켓도 우체국에 있어서 느릴 수 있다. 다른 일을 막지 않게 따로 한다
+            self.errs = {x for x in getattr(self, 'errs', ()) if not x.done()}
+            if len(self.errs) < 8:
+                self.errs.add(asyncio.create_task(self.market_message(m)))
         elif t in self.RINGS and self.mail:
             await self.ring_message(m)
         elif t in self.BELLS and not desk:
@@ -1346,6 +1353,8 @@ class Talk(Errands, Unpack, Rings, Bells, Safe, Skilled, Badged, Minded):
             await self.badge_message(m)
         elif t in self.MIND:
             await self.mind_message(m)
+        elif t in self.STORE:
+            await self.store_message(m)
         elif t in self.SETTINGS or t in self.SAFE:
             await getattr(self, 'set_' if t == 'set' else t.replace('-', '_'))(m)
         elif t == 'sleep':

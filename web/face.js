@@ -56,7 +56,7 @@ const face = (() => {
   const WANDER = {idle: 1, muted: 1, listening: .35, speaking: .5, confirmation: .3, bored: .8, tired: .4, curious: .7, booting: 0, peeking: .55};
 
   // 설정에서 고를 수 있는 눈 색. 처음 색은 원래 캐릭터 그대로.
-  const DYES = {blue: ['#00c7ff', '#0081ff', '#003bff'], mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6']};
+  const DYES = {blue: ['#00c7ff', '#0081ff', '#003bff'], mint: ['#5dffd6', '#00d9a3', '#008f78'], violet: ['#cdb0ff', '#8f5bff', '#4d1cf0'], pink: ['#ffaed8', '#ff5aa8', '#d61a74'], amber: ['#ffe07a', '#ffae1a', '#f56a00'], white: ['#ffffff', '#dbe6f6', '#8ea6c6'], ruby: ['#ff9aa8', '#ff2d55', '#b0002a'], lime: ['#e6ff8a', '#9be01c', '#4f9a00'], sunset: ['#ffc38a', '#ff7a3d', '#d6301a'], gold: ['#fff1a8', '#ffcc33', '#c98a00'], ice: ['#e8fdff', '#9fe9ff', '#4bb5e6'], galaxy: ['#ffb8f2', '#a35cff', '#3b1fbf']};
   // 손 그림은 검정과 파랑뿐이라서, 파란 만큼만 눈 색으로 바꾸면 손도 눈과 같은 색이 된다. 색을 고를 때 한 번만 칠해 둔다.
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   let inkHands = null, inkCover = null, snaps = null, inkSnap = null;
@@ -73,7 +73,8 @@ const face = (() => {
     }
     q.putImageData(all, 0, 0); return c;
   }
-  function dip() { inkHands = ink(hands, dye); inkCover = ink(cover, dye); inkSnap = snaps && ink(snaps, dye); }
+  let paw = null;                                       // 손 색(7.0.0 스토어). 없으면 눈 색을 따라간다
+  function dip() { inkHands = ink(hands, paw || dye); inkCover = ink(cover, dye); inkSnap = snaps && ink(snaps, paw || dye); }
 
   // 혼자 있을 때 보여 주는 재주. [걸리는 시간, 그리는 법]. p는 0에서 1, f는 이번 장면에만 얹는 움직임, to는 용수철이 따라갈 표정.
   // f: round 공처럼 동그래진 정도, l·r 눈마다 {x, y 옮기기, w, h 곱하기, bend}, roll 고개 기울기, hl·hr 손 들기
@@ -436,7 +437,7 @@ const face = (() => {
   return {
     pause(on) { paused = on; if (!on && !waiting) { waiting = true; last = performance.now(); requestAnimationFrame(frame); } },
     set, names: Object.keys(states), get state() { return state; }, get age() { return now - since; },
-    style({eyes, hands: h, motion, hat, stickers}) { hurry(1500); if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue; if (next !== dye) { dye = next; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; }, set rate(n) { few = n; },
+    style({eyes, hands: h, motion, hat, stickers, paws}) { hurry(1500); if (!posing) wear.put({hat, stickers}); const next = DYES[eyes] || DYES.blue, hand = paws && paws !== 'eyes' && DYES[paws] || null; if (next !== dye || hand !== paw) { dye = next; paw = hand; dip(); } showHands = h !== false; calm = still ? .3 : {calm: .35, lively: 1.6}[motion] || 1; }, set rate(n) { few = n; },
     // 꾸미기 화면이 쓴다: 화면의 한 점이 얼굴 그림에서 어디인지
     posing(on) { hurry(); posing = on; if (on) { trick = null; delete canvas.dataset.trick; } }, spot: (x, y) => ({x: (x - seat.x) / seat.s, y: (y - seat.y) / seat.s, unit: 1 / seat.s}), get now() { return now; },
     carry(what) { if (what === carrying) return; hurry(); carrying = what; if (what) { held = what; if (what === 'letter') wear.need(); } }, get carrying() { return carrying; },

@@ -15,7 +15,7 @@ Speech recognition, conversation, screen analysis and speech synthesis all run o
 
 VOX speaks English by default. To switch everything to Korean (screen, voice, listening and commands), open `…` → **Settings** → **Language** → **한국어**.
 
-## New in 7 (7.0.0 Alpha)
+## New in 7 (7.0.0 Alpha 2)
 
 - **Hands off**: one switch, and Vox only chats. For each kind of job (apps and websites, files, the mouse and keyboard, the terminal, switching the PC off), choose whether Vox does it, asks first, or never does it. Lock folders Vox mustn't touch, read the activity log, and set a phone to chat only.
 - **Skills**: small `.voxskill` files that teach Vox something new. Seven official skills come with VOX, you can add and share skill files, and Vox can make a new skill when you describe it. Skill code runs in a sandbox.
@@ -23,6 +23,7 @@ VOX speaks English by default. To switch everything to Korean (screen, voice, li
 - **Memories**: search, add, edit and delete what Vox remembers and your past chats, one at a time, and save them all as a file.
 - **Automation**: routines can start when VOX starts, when your phone connects, or when a new file lands in Downloads. See recent runs, and pause all routines with one switch.
 - **Emergency stop**: one red button at the top of the menu stops everything and turns on Hands off.
+- **Store**: a new menu item with two tabs. In **VOX**, get new eye colors, hand colors and hats (halo, bunny ears, headphones, top hat) with VOX Points. You earn VOX Points by spending time with Vox (chatting, saying hi each day, head pats, dancing, badges), and your friendship level grows with them. They stay on your PC and can't be bought with money, and the colors and hats Vox already had stay free. **Skills** is the skill market: find skills other people shared, add one after the same safety check as a file, rate and review them, and share your own (you sign in with your mailbox account).
 - **For skill makers**: a test run that does nothing on the PC, a safety check before adding a skill file, and the [skill guide](docs/skills.md).
 
 ## New in 6
@@ -325,6 +326,8 @@ vox/
   shield.py, safe.py   Hands off, job switches, locked folders, the activity log
   skills.py, skilled.py   Skills: files, the sandbox, making one by talking
   badges.py, badged.py    Badges: what earns them, and telling the phone
+  points.py, stored.py    VOX Points, friendship level and the Store
+  marketed.py     The skill market
   en.py, ko.py    Prompts, word patterns and replies in each language
   lang.py         Current language
   settings.py     Settings and their allowed values
